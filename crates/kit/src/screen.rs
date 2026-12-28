@@ -17,6 +17,28 @@ const LETTERING: [f32; 3] = [34.0, 56.0, 84.0];
 /// Full HD, as a multiple of the virtual screen.
 const SHARPEST: f32 = 1.5;
 
+const BLIT_VERTEX: &str = "#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+varying lowp vec2 uv;
+varying lowp vec4 color;
+uniform mat4 Model;
+uniform mat4 Projection;
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1);
+    color = color0 / 255.0;
+    uv = texcoord;
+}";
+
+const BLIT_FRAGMENT: &str = "#version 100
+varying lowp vec2 uv;
+varying lowp vec4 color;
+uniform sampler2D Texture;
+void main() {
+    gl_FragColor = color * texture2D(Texture, uv);
+}";
+
 #[derive(Clone, Copy)]
 pub enum Align {
     Left,
@@ -27,6 +49,7 @@ pub enum Align {
 pub struct Screen {
     font: Font,
     canvas: RenderTarget,
+    blit: Material,
     /// Canvas pixels in one virtual pixel.
     scale: f32,
     /// Where the canvas goes in the window.
@@ -48,9 +71,23 @@ fn canvas(scale: f32) -> RenderTarget {
 impl Screen {
     pub(crate) fn new() -> Result<Screen, macroquad::Error> {
         let font = include_bytes!("../../../assets/fonts/LilitaOne-Regular.ttf");
+        let blit = load_material(
+            ShaderSource::Glsl {
+                vertex: BLIT_VERTEX,
+                fragment: BLIT_FRAGMENT,
+            },
+            MaterialParams {
+                pipeline_params: PipelineParams {
+                    color_blend: None,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )?;
         Ok(Screen {
             font: load_ttf_font_from_bytes(font)?,
             canvas: canvas(1.0),
+            blit,
             // Not a real size, so the first frame prepares everything.
             scale: 0.0,
             place: Rect::new(0.0, 0.0, WIDTH, HEIGHT),
@@ -120,6 +157,10 @@ impl Screen {
     /// Runs `draw` with the picture turned head over heels: `tall` is 1 for the
     /// right way up, -1 for upside down, and in between while turning.
     pub fn tumble(&self, tall: f32, draw: impl FnOnce()) {
+        if (tall - 1.0).abs() < 1e-4 {
+            draw();
+            return;
+        }
         // Never quite flat, as nothing can be drawn with no height.
         let tall = if tall.abs() < 0.02 { 0.02 } else { tall };
         self.tall.set(tall);
@@ -129,21 +170,34 @@ impl Screen {
         self.aim(0.0, WIDTH);
     }
 
+    /// Runs `draw` with alpha blending turned off, for opaque shapes.
+    pub fn opaque(&self, draw: impl FnOnce()) {
+        gl_use_material(&self.blit);
+        draw();
+        gl_use_default_material();
+    }
+
     /// Puts the finished canvas in the window.
     pub(crate) fn present(&self) {
         set_default_camera();
-        clear_background(crate::palette::INK);
-        draw_texture_ex(
-            &self.canvas.texture,
-            self.place.x,
-            self.place.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(self.place.size()),
-                flip_y: true,
-                ..Default::default()
-            },
-        );
+        // Skip clearing the backbuffer when the canvas fills it, since the
+        // opaque blit below overwrites every pixel.
+        if self.place.x > 0.5 || self.place.y > 0.5 {
+            clear_background(crate::palette::INK);
+        }
+        self.opaque(|| {
+            draw_texture_ex(
+                &self.canvas.texture,
+                self.place.x,
+                self.place.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(self.place.size()),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+        });
     }
 
     /// The canvas as last presented.

@@ -350,13 +350,15 @@ impl Game for WoolChase {
         let start = self.sim.travelled - DUSTY_X;
         // The status stays the right way up.
         kit.screen.tumble(self.tall(), || {
-            self.rooms.draw(kit, start, self.clock);
-            for surface in &self.sim.surfaces {
-                let left = self.on_screen(surface.start);
-                if left < WIDTH + 40.0 {
-                    self.draw_surface(surface, start);
+            kit.screen.opaque(|| {
+                self.rooms.draw(kit, start, self.clock);
+                for surface in &self.sim.surfaces {
+                    let left = self.on_screen(surface.start);
+                    if left < WIDTH + 40.0 {
+                        self.draw_surface(surface, start);
+                    }
                 }
-            }
+            });
             for thing in &self.sim.things {
                 let x = self.on_screen(thing.x);
                 let reach = thing.kind.size().0 / 2.0 + 60.0;
@@ -365,7 +367,7 @@ impl Game for WoolChase {
                 }
             }
             self.draw_dusty();
-            kit.bursts.draw();
+            kit.screen.opaque(|| kit.bursts.draw());
         });
         self.draw_ruby(kit);
         self.draw_status(kit);

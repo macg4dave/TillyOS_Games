@@ -14,8 +14,10 @@ pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
 
     loop {
         kit.begin();
-        draw_rectangle(0.0, 0.0, WIDTH, HEIGHT, palette::LAVENDER);
-        draw_poly(930.0, 400.0, 90, 300.0, 0.0, Color::from_hex(0x9A74C4));
+        kit.screen.opaque(|| {
+            draw_rectangle(0.0, 0.0, WIDTH, HEIGHT, palette::LAVENDER);
+            draw_poly(930.0, 400.0, 90, 300.0, 0.0, Color::from_hex(0x9A74C4));
+        });
         let breath = 1.0 + (get_time() as f32 * 2.0).sin() * 0.006;
         let pose = draw::Pose {
             squash: breath,

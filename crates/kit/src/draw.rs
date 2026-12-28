@@ -113,6 +113,10 @@ impl Sheet {
 /// A solid rectangle with rounded corners.
 pub fn panel(area: Rect, radius: f32, colour: Color) {
     let Rect { x, y, w, h } = area;
+    if radius <= 0.0 {
+        draw_rectangle(x, y, w, h, colour);
+        return;
+    }
     draw_rectangle(x + radius, y, w - radius * 2.0, h, colour);
     draw_rectangle(x, y + radius, radius, h - radius * 2.0, colour);
     draw_rectangle(x + w - radius, y + radius, radius, h - radius * 2.0, colour);
@@ -122,6 +126,6 @@ pub fn panel(area: Rect, radius: f32, colour: Color) {
         (x + radius, y + h - radius),
         (x + w - radius, y + h - radius),
     ] {
-        draw_circle(x, y, radius, colour);
+        draw_poly(x, y, 12, radius, 0.0, colour);
     }
 }

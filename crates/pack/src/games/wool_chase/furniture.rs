@@ -26,6 +26,16 @@ const STEEL: Color = Color::from_hex(0xC9D3DE);
 const DARK_STEEL: Color = Color::from_hex(0x8593A6);
 const CREAM: Color = Color::from_hex(0xF6EBDD);
 
+/// Blends `a` toward `b` by `amount`, so highlights stay opaque.
+fn mix(a: Color, b: Color, amount: f32) -> Color {
+    Color::new(
+        a.r + (b.r - a.r) * amount,
+        a.g + (b.g - a.g) * amount,
+        a.b + (b.b - a.b) * amount,
+        1.0,
+    )
+}
+
 /// An outlined box with rounded corners.
 fn boxed(x: f32, y: f32, wide: f32, tall: f32, radius: f32, colour: Color) {
     let outside = Rect::new(x - LINE, y - LINE, wide + LINE * 2.0, tall + LINE * 2.0);
@@ -82,7 +92,7 @@ pub fn sofa(spot: Spot) {
         top + 5.0,
         wide - 40.0,
         7.0,
-        CREAM.with_alpha(0.45),
+        mix(fabric, CREAM, 0.45),
     );
     let (cushions, each) = parts(left + 48.0, wide - 96.0, 190.0);
     for x in cushions {
@@ -452,7 +462,13 @@ pub fn garden_bench(spot: Spot) {
     for row in 0..3_u8 {
         let y = top + f32::from(row) * 38.0;
         boxed(left, y, wide, 24.0, 8.0, fabric);
-        draw_rectangle(left + 8.0, y + 4.0, wide - 16.0, 4.0, CREAM.with_alpha(0.5));
+        draw_rectangle(
+            left + 8.0,
+            y + 4.0,
+            wide - 16.0,
+            4.0,
+            mix(fabric, CREAM, 0.5),
+        );
     }
     boxed(left - 2.0, top + 128.0, wide + 4.0, 26.0, 8.0, fabric);
 }
