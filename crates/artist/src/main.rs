@@ -1,9 +1,10 @@
-//! Draws sprite sheets for the games.
+//! Draws props for the games.
 //!
-//! `cargo run -p artist -- target/art` writes `assets/pictures/wool.png` and the
-//! app icon, and larger check pictures to the folder given.
+//! `cargo run -p artist -- target/art` writes the wool, the trophy, the big fish and
+//! the app icon to `assets`, and larger check pictures to the folder given.
 
 mod icon;
+mod prizes;
 mod wool;
 
 use resvg::tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
@@ -73,6 +74,12 @@ fn main() -> Result<(), Failure> {
     let pictures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pictures");
     sheet(&wool_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("wool.png"))?;
     std::fs::write(pictures.join("../icon/tillyos-games.svg"), icon::draw())?;
+    for (name, svg, size) in [
+        ("you-win.png", prizes::trophy(), prizes::TROPHY),
+        ("big-fish.png", prizes::fish(), prizes::FISH),
+    ] {
+        paint(&svg, size, size.0 as u32)?.save_png(pictures.join(name))?;
+    }
     paint(&icon::draw(), (128.0, 128.0), 512)?.save_png(folder.join("icon.png"))?;
     Ok(())
 }
