@@ -15,7 +15,19 @@ pub struct Spot {
     pub shade: Color,
 }
 
-pub type Piece = fn(Spot);
+pub struct Piece {
+    pub draw: fn(Spot),
+    /// Whether she bounces on it.
+    pub soft: bool,
+}
+
+pub const fn hard(draw: fn(Spot)) -> Piece {
+    Piece { draw, soft: false }
+}
+
+pub const fn soft(draw: fn(Spot)) -> Piece {
+    Piece { draw, soft: true }
+}
 
 /// Below the bottom of the screen, even while it shakes.
 const DOWN: f32 = HEIGHT + 60.0;

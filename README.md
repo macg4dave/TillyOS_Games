@@ -6,7 +6,7 @@ Small, friendly 2D games for TillyOS, starring Ruby and her cat Dusty. They are 
 
 ### Dusty's Wool Chase
 
-Run across desks and shelves, grab the wool and jump over whatever is in the way. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
+Run across desks and shelves, grab the wool and jump over whatever is in the way. Beds and sofas are bouncy, and the widest gaps take a double jump. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
 
 | Key | Does |
 | --- | --- |

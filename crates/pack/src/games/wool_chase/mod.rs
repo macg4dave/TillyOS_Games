@@ -275,12 +275,17 @@ impl Game for WoolChase {
                 jump: pressed(Action::Main),
                 hold: held(Action::Main),
                 drop: held(Action::Down),
+                ..Input::default()
             }
         };
     }
 
     fn step(&mut self, kit: &mut Kit) {
         let before = self.sim.travelled;
+        self.input.soft = self
+            .sim
+            .desk()
+            .is_some_and(|desk| self.rooms.soft_at(before, desk.start, desk.end));
         self.sim.step(self.input);
         // One press is one jump, however many steps this frame has.
         self.input.jump = false;
@@ -309,6 +314,11 @@ impl Game for WoolChase {
                     self.landed = 0.0;
                     kit.sounds.play(Sound::Land);
                     kit.bursts.throw(paws, 5, 130.0, FRAME);
+                }
+                Event::Rebound => {
+                    self.landed = 0.0;
+                    kit.sounds.play(Sound::Spring);
+                    kit.bursts.throw(paws, 8, 180.0, FRAME);
                 }
                 Event::Pick { x, y, look } => {
                     let step = (self.sim.streak.saturating_sub(1) % 6) as u8;

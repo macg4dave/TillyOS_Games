@@ -31,6 +31,18 @@ const SHORT_JUMP: f32 = 350.0;
 const RESCUE: f32 = 1560.0;
 const BELOW: f32 = 860.0;
 
+/// Something soft gives back this share of the speed she lands with. The most
+/// it gives still passes under a lemon.
+const SPRING: f32 = 0.5;
+const MOST_SPRING: f32 = 600.0;
+/// Landing slower than this, she just stops.
+const SETTLE: f32 = 400.0;
+
+/// How many desks out of a hundred follow a gap that takes a double jump, and
+/// where the first may be.
+const WIDE_GAPS: u32 = 28;
+const FIRST_WIDE_GAP: f32 = 4000.0;
+
 /// Grace periods, in seconds, so near misses go the player's way.
 const LATE_JUMP: f32 = 0.09;
 const EARLY_JUMP: f32 = 0.12;
@@ -97,6 +109,8 @@ pub enum Event {
     Jump,
     AirJump,
     Land,
+    /// Landed on something soft, and off again.
+    Rebound,
     Pick {
         x: f32,
         y: f32,
@@ -128,6 +142,8 @@ pub struct Input {
     pub jump: bool,
     pub hold: bool,
     pub drop: bool,
+    /// The furniture below her is soft.
+    pub soft: bool,
 }
 
 pub struct Sim {
@@ -147,6 +163,8 @@ pub struct Sim {
     pub rise: f32,
     pub grounded: bool,
     air_jump: bool,
+    /// Rebounding from something soft. She can jump as if from the ground.
+    springing: bool,
     /// Whether letting go of the button may shorten this jump.
     cuttable: bool,
     late: f32,
@@ -194,6 +212,7 @@ impl Sim {
             rise: 0.0,
             grounded: true,
             air_jump: true,
+            springing: false,
             cuttable: false,
             late: 0.0,
             early: 0.0,
@@ -262,10 +281,9 @@ impl Sim {
         self.surfaces.retain(|surface| surface.end > behind);
         self.things.retain(|thing| thing.x > behind);
         self.build();
-        if self.score() >= self.next_treat {
+        if self.score() >= self.next_treat && self.bring_fish() {
             // Skips any it has passed, so only one comes at a time.
             self.next_treat = (self.score() / TREAT_EVERY + 1) * TREAT_EVERY;
-            self.bring_fish();
         }
     }
 
@@ -274,9 +292,10 @@ impl Sim {
             self.early = EARLY_JUMP;
         }
         if self.early > 0.0 {
-            if self.grounded || self.late > 0.0 {
+            if self.grounded || self.springing || self.late > 0.0 {
                 self.leap(JUMP, Event::Jump);
-            } else if self.air_jump {
+            } else if self.air_jump && (self.cuttable || self.rise < SHORT_JUMP) {
+                // Not during a rescue, which it would cut short.
                 self.air_jump = false;
                 self.leap(AIR_JUMP, Event::AirJump);
             }
@@ -289,6 +308,7 @@ impl Sim {
     fn leap(&mut self, speed: f32, event: Event) {
         self.rise = speed;
         self.grounded = false;
+        self.springing = false;
         self.cuttable = true;
         self.early = 0.0;
         self.late = 0.0;
@@ -317,20 +337,38 @@ impl Sim {
                     && self.y >= surface.top
             });
             if let Some(surface) = landing {
+                let speed = -self.rise;
+                self.springing = input.soft && !surface.shelf && speed > SETTLE;
+                self.grounded = !self.springing;
                 self.y = surface.top;
-                self.rise = 0.0;
-                self.grounded = true;
                 self.air_jump = true;
-                self.events.push(Event::Land);
+                if self.springing {
+                    self.rise = (speed * SPRING).min(MOST_SPRING);
+                    self.cuttable = false;
+                    self.events.push(Event::Rebound);
+                } else {
+                    self.rise = 0.0;
+                    self.events.push(Event::Land);
+                }
             } else if self.y > BELOW {
                 self.hurt();
                 self.events.push(Event::Fall);
                 self.y = BELOW;
                 self.rise = RESCUE;
                 self.cuttable = false;
+                self.springing = false;
                 self.air_jump = true;
             }
         }
+    }
+
+    /// The desk she is on or above, if she is not over a gap.
+    pub fn desk(&self) -> Option<&Surface> {
+        self.surfaces.iter().find(|surface| {
+            !surface.shelf
+                && surface.start - PAW <= self.travelled
+                && self.travelled <= surface.end + PAW
+        })
     }
 
     fn surface_at(&self, x: f32, top: f32) -> Option<&Surface> {
@@ -425,10 +463,16 @@ impl Sim {
     fn build(&mut self) {
         while self.built < self.travelled + AHEAD {
             let pace = pace_at(self.built);
-            let gap = self.rng.gen_range(0.28, 0.48) * pace;
+            // Too far for one jump. The far side is about level, to keep it so.
+            let wide = self.built > FIRST_WIDE_GAP && self.rng.gen_range(0, 100) < WIDE_GAPS;
+            let (gap, climb, drop) = if wide {
+                (self.rng.gen_range(1.0, 1.12) * pace, -60.0, 20.0)
+            } else {
+                (self.rng.gen_range(0.28, 0.48) * pace, -100.0, 110.0)
+            };
             let start = self.built + gap;
             let end = start + self.rng.gen_range(2.2, 4.4) * pace;
-            let top = (self.last_top + self.rng.gen_range(-100.0, 110.0)).clamp(440.0, 600.0);
+            let top = (self.last_top + self.rng.gen_range(climb, drop)).clamp(440.0, 600.0);
             self.surfaces.push(Surface {
                 start,
                 end,
@@ -436,7 +480,13 @@ impl Sim {
                 shelf: false,
             });
             // Wool over the gap shows the way across.
-            self.arc_of_wool(self.built + gap / 2.0, self.last_top.min(top), pace);
+            let highest = self.last_top.min(top);
+            if wide {
+                self.arc_of_wool(self.built + 0.3 * pace, highest, pace);
+                self.arc_of_wool(self.built + 0.78 * pace, highest - 130.0, pace);
+            } else {
+                self.arc_of_wool(self.built + gap / 2.0, highest, pace);
+            }
 
             let mut at = start + 1.2 * pace;
             let mut last = start;
@@ -451,8 +501,9 @@ impl Sim {
                 at += self.rng.gen_range(1.0, 1.7) * pace;
             }
 
-            if self.rng.gen_range(0.0, 1.0) < 0.4 {
-                // Only a double jump reaches a shelf.
+            if !wide && self.rng.gen_range(0.0, 1.0) < 0.4 {
+                // Only a double jump reaches a shelf. After a wide gap she has
+                // just used hers, and would hit the shelf by chance.
                 let shelf = Surface {
                     start: start + 0.5 * pace,
                     end: start + 1.6 * pace,
@@ -478,22 +529,25 @@ impl Sim {
     }
 
     /// Puts a big fish just off the right of the screen, too big and low to miss.
-    fn bring_fish(&mut self) {
+    /// Returns whether there was a desk for it to come on over.
+    fn bring_fish(&mut self) -> bool {
         let edge = self.travelled + WIDTH - DUSTY_X;
         let half = Kind::Fish.size().0 / 2.0;
         let x = edge + half + 80.0;
-        // Wider than any gap, so there is always a desk under it. The highest
-        // decides, and running along that one is enough to catch it.
+        // Running along the desk is enough to catch it.
         let under = self
             .surfaces
             .iter()
-            .filter(|desk| !desk.shelf && desk.start < x + half && desk.end > x - half);
-        let top = under.map(|desk| desk.top).fold(BELOW, f32::min);
+            .find(|desk| !desk.shelf && desk.start < x - half && desk.end > x + half);
+        let Some(top) = under.map(|desk| desk.top) else {
+            return false;
+        };
         // It would hide anything there, so that goes. What already shows stays.
         let hidden = edge + 45.0..x + half + 60.0;
         self.things.retain(|thing| !hidden.contains(&thing.x));
         self.place(Kind::Fish, x, top - 60.0);
         self.events.push(Event::Treats);
+        true
     }
 
     fn place(&mut self, kind: Kind, x: f32, y: f32) {
@@ -519,19 +573,44 @@ impl Sim {
     /// What a careful player would press now. Plays demos and the fairness test.
     pub fn autopilot(&self) -> Input {
         let pace = self.pace();
+        let top = match self.desk() {
+            Some(desk) if self.springing => desk.top,
+            _ => self.y,
+        };
         let ahead = |distance: f32| distance > 0.0 && distance < 0.16 * pace;
         let obstacle = self.things.iter().any(|thing| {
             let front = thing.x - thing.kind.size().0 / 2.0 - self.travelled - HALF_WIDTH;
-            thing.kind.obstacle() && (thing.y - self.y).abs() < 1.0 && ahead(front)
+            thing.kind.obstacle() && (thing.y - top).abs() < 1.0 && ahead(front)
         });
         let edge = self
-            .surface_at(self.travelled, self.y)
+            .surface_at(self.travelled, top)
             .is_some_and(|surface| surface.end - self.travelled < 0.05 * pace);
         Input {
-            jump: self.grounded && (obstacle || edge),
+            jump: if self.grounded || self.springing {
+                obstacle || edge
+            } else {
+                self.rise < -200.0 && self.falls_short()
+            },
             hold: true,
-            drop: false,
+            ..Input::default()
         }
+    }
+
+    /// Whether she will come down in a gap unless she jumps again.
+    fn falls_short(&self) -> bool {
+        // The desk she is over or, once past the edge, the next one.
+        let ahead = |desk: &&Surface| !desk.shelf && desk.end + PAW > self.travelled;
+        let lands_by = |top: f32| {
+            let height = (top - self.y).max(0.0);
+            let speed = (self.rise * self.rise + 2.0 * GRAVITY * height).sqrt();
+            self.travelled + (self.rise + speed) / GRAVITY * self.pace()
+        };
+        let next = self
+            .surfaces
+            .iter()
+            .filter(ahead)
+            .find(|desk| lands_by(desk.top) < desk.end + PAW);
+        next.is_some_and(|desk| lands_by(desk.top) < desk.start)
     }
 }
 
@@ -554,12 +633,18 @@ mod tests {
 
     #[test]
     fn every_level_can_be_finished_without_a_bump() {
-        let mut lemons = 0;
+        let (mut lemons, mut doubles, mut rebounds) = (0, 0, 0);
         for seed in 0..200 {
             let mut sim = Sim::new(from_seed(seed));
             for _ in 0..(180.0 / STEP) as u32 {
+                // Every other level is all sofas and beds.
+                let soft = seed % 2 == 1;
                 let input = sim.autopilot();
-                sim.step(input);
+                sim.step(Input { soft, ..input });
+                for event in sim.events.drain(..) {
+                    doubles += u32::from(event == Event::AirJump);
+                    rebounds += u32::from(event == Event::Rebound);
+                }
                 lemons += sim
                     .things
                     .iter()
@@ -576,7 +661,83 @@ mod tests {
                 );
             }
         }
-        assert!(lemons > 0);
+        assert!(lemons > 0 && doubles > 200 && rebounds > 200);
+    }
+
+    #[test]
+    fn some_gaps_take_a_double_jump() {
+        for seed in 0..20 {
+            let mut sim = Sim::new(from_seed(seed));
+            while sim.lives == sim.hearts {
+                let input = sim.autopilot();
+                let jump = input.jump && sim.grounded;
+                sim.step(Input { jump, ..input });
+                assert!(sim.travelled < 60_000.0, "level {seed} is too easy");
+            }
+            assert!(sim.events.contains(&Event::Fall));
+        }
+    }
+
+    #[test]
+    fn pressing_jump_does_not_spoil_a_rescue() {
+        let mut sim = Sim::new(from_seed(1));
+        sim.things.clear();
+        while !sim.events.contains(&Event::Fall) {
+            sim.step(Input::default());
+        }
+        let mut highest = sim.y;
+        for i in 0..72 {
+            sim.step(Input {
+                jump: i % 12 == 0,
+                ..Input::default()
+            });
+            highest = highest.min(sim.y);
+        }
+        assert!(highest < 440.0, "only rose to {highest}");
+    }
+
+    #[test]
+    fn soft_things_bounce_her_less_each_time_and_let_her_jump() {
+        let land = |soft| {
+            let mut sim = Sim::new(from_seed(1));
+            sim.surfaces[0].end = 1e6;
+            sim.things.clear();
+            sim.y = 400.0;
+            sim.grounded = false;
+            while !sim.grounded && !sim.springing {
+                sim.step(Input {
+                    soft,
+                    ..Input::default()
+                });
+            }
+            sim
+        };
+        assert!(land(false).grounded);
+
+        let mut sim = land(true);
+        let first = sim.rise;
+        assert!(first > 0.0);
+        run(
+            &mut sim,
+            1.5,
+            Input {
+                soft: true,
+                ..Input::default()
+            },
+        );
+        assert!(sim.grounded && sim.y == 560.0);
+
+        let mut sim = land(true);
+        run(&mut sim, 0.1, Input::default());
+        sim.events.clear();
+        for expected in [Event::Jump, Event::AirJump] {
+            sim.step(Input {
+                jump: true,
+                hold: true,
+                ..Input::default()
+            });
+            assert_eq!(sim.events.pop(), Some(expected));
+        }
     }
 
     #[test]
@@ -597,7 +758,7 @@ mod tests {
             sim.step(Input {
                 jump: true,
                 hold: true,
-                drop: false,
+                ..Input::default()
             });
             for _ in 0..60 {
                 sim.step(Input {
@@ -690,13 +851,16 @@ mod tests {
         let mut most = 0;
         for seed in 0..20 {
             let mut sim = Sim::new(from_seed(seed));
-            let mut treats = 0;
+            let (mut treats, mut owed) = (0, 0.0);
             for _ in 0..(180.0 / STEP) as u32 {
                 let input = sim.autopilot();
                 sim.step(input);
                 let new = sim.events.drain(..);
                 treats += new.filter(|event| *event == Event::Treats).count() as u32;
-                assert_eq!(treats, sim.score() / 10_000);
+                // It may wait a moment for a desk to come on over.
+                let due = sim.score() / 10_000;
+                owed = if treats == due { 0.0 } else { owed + STEP };
+                assert!(treats <= due && owed < 3.0, "{owed} seconds late");
             }
             most = most.max(treats);
         }
@@ -737,7 +901,7 @@ mod tests {
                 sim.step(Input {
                     jump: i == 0 || double && i == 40,
                     hold: true,
-                    drop: false,
+                    ..Input::default()
                 });
             }
             assert_eq!(sim.y, expected);

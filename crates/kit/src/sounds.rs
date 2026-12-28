@@ -26,6 +26,8 @@ pub enum Sound {
     Jump,
     AirJump,
     Land,
+    /// A bed or sofa, bouncing.
+    Spring,
     /// Something collected. Higher numbers, up to `PICKS`, sound higher.
     Pick(u8),
     /// A cross little mew.
@@ -51,10 +53,11 @@ pub enum Sound {
 /// How many pitches `Sound::Pick` has.
 const PICKS: u8 = 6;
 
-const SINGLE: [Sound; 14] = [
+const SINGLE: [Sound; 15] = [
     Sound::Jump,
     Sound::AirJump,
     Sound::Land,
+    Sound::Spring,
     Sound::Hurt,
     Sound::Fall,
     Sound::Yuck,
@@ -232,6 +235,15 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
             } else {
                 vec![pat(0.0, 0.22), pat(any(0.04, 0.06), 0.26)]
             }
+        }
+        // Something soft gives, then a low boing on the way up.
+        Sound::Spring => {
+            let low = 130.0 * key;
+            vec![
+                with(Voice::Thud(0.25), slide(0.0, 0.1, low, 70.0, 0.3)),
+                slide(0.04, any(0.18, 0.26), low, low * any(1.9, 2.4), 0.3),
+                slide(0.2, 0.16, low * 2.0, low * 1.5, 0.12),
+            ]
         }
         Sound::Pick(step) => {
             let scale = [12, 14, 16, 19, 21, 24];

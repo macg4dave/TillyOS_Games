@@ -3,7 +3,7 @@
 //! Rooms stay softer than what she runs on and into: middling wall colours that
 //! a black cat stands out from, and no dark outlines.
 
-use super::furniture::{self, Piece, Spot};
+use super::furniture::{self, Piece, Spot, hard, soft};
 use kit::{HEIGHT, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
@@ -50,10 +50,10 @@ const ROOMS: &[Room] = &[
         tiled: false,
         furnish: study,
         pieces: &[
-            furniture::sofa,
-            furniture::table,
-            furniture::piano,
-            furniture::low_bookcase,
+            soft(furniture::sofa),
+            hard(furniture::table),
+            hard(furniture::piano),
+            hard(furniture::low_bookcase),
         ],
         fabric: Color::from_hex(0xC4587F),
         shade: Color::from_hex(0x9C4166),
@@ -67,10 +67,10 @@ const ROOMS: &[Room] = &[
         tiled: true,
         furnish: kitchen,
         pieces: &[
-            furniture::counter,
-            furniture::cooker,
-            furniture::table,
-            furniture::washer,
+            hard(furniture::counter),
+            hard(furniture::cooker),
+            hard(furniture::table),
+            hard(furniture::washer),
         ],
         fabric: Color::from_hex(0xE98F6F),
         shade: Color::from_hex(0xC76F52),
@@ -83,7 +83,11 @@ const ROOMS: &[Room] = &[
         trim: Color::from_hex(0xFBE6EC),
         tiled: false,
         furnish: bedroom,
-        pieces: &[furniture::bed, furniture::drawers, furniture::sofa],
+        pieces: &[
+            soft(furniture::bed),
+            hard(furniture::drawers),
+            soft(furniture::sofa),
+        ],
         fabric: Color::from_hex(0x8E6CC4),
         shade: Color::from_hex(0x6E4FA3),
     },
@@ -96,9 +100,9 @@ const ROOMS: &[Room] = &[
         tiled: true,
         furnish: workshop,
         pieces: &[
-            furniture::workbench,
-            furniture::flight_case,
-            furniture::drawers,
+            hard(furniture::workbench),
+            hard(furniture::flight_case),
+            hard(furniture::drawers),
         ],
         fabric: Color::from_hex(0xE0A03C),
         shade: Color::from_hex(0xB97F2A),
@@ -111,7 +115,11 @@ const ROOMS: &[Room] = &[
         trim: Color::from_hex(0xF7F6E4),
         tiled: false,
         furnish: plant_room,
-        pieces: &[furniture::garden_bench, furniture::staging, furniture::sofa],
+        pieces: &[
+            hard(furniture::garden_bench),
+            hard(furniture::staging),
+            soft(furniture::sofa),
+        ],
         fabric: Color::from_hex(0x4FA6A0),
         shade: Color::from_hex(0x3A857F),
     },
@@ -123,11 +131,21 @@ const ROOMS: &[Room] = &[
         trim: Color::from_hex(0xF3DDBE),
         tiled: false,
         furnish: attic,
-        pieces: &[furniture::cardboard_boxes, furniture::trunk, furniture::bed],
+        pieces: &[
+            hard(furniture::cardboard_boxes),
+            hard(furniture::trunk),
+            soft(furniture::bed),
+        ],
         fabric: Color::from_hex(0x5E8FA8),
         shade: Color::from_hex(0x48748B),
     },
 ];
+
+/// How many pieces fill a run of furniture, and how wide each one is.
+fn split(from: f32, to: f32) -> (f32, f32) {
+    let count = ((to - from) / PIECE).round().max(1.0);
+    (count, (to - from) / count)
+}
 
 /// The start of a room: a wall, except for the first.
 struct Doorway {
@@ -186,21 +204,37 @@ impl Rooms {
             .map_or(0, |doorway| doorway.room)
     }
 
+    /// The piece at `number` in a run of furniture from `from` in the level, and
+    /// the room it is in. `x` is its left edge.
+    fn piece(&self, from: f32, number: usize, x: f32) -> (&Room, &Piece) {
+        let room = &ROOMS[self.index_at(x)];
+        // Any fixed number will do to choose where in the list to begin.
+        let piece = &room.pieces[(from.abs() as usize + number) % room.pieces.len()];
+        (room, piece)
+    }
+
+    /// Whether there is something soft at `x` in a run of furniture.
+    pub fn soft_at(&self, x: f32, from: f32, to: f32) -> bool {
+        let (count, wide) = split(from, to);
+        // Her paws can hang over either end.
+        let number = ((x - from) / wide).clamp(0.0, count - 1.0).floor();
+        self.piece(from, number as usize, from + number * wide)
+            .1
+            .soft
+    }
+
     /// Draws a run of furniture of the kind found in the room it stands in.
     /// `from` and `to` are where it is in the level.
     pub fn furnish(&self, start: f32, from: f32, to: f32, top: f32) {
-        let count = ((to - from) / PIECE).round().max(1.0);
-        let wide = (to - from) / count;
+        let (count, wide) = split(from, to);
         for i in 0..count as usize {
             let x = from + i as f32 * wide;
             let left = x - start;
             if left > WIDTH + 40.0 || left + wide < -40.0 {
                 continue;
             }
-            let room = &ROOMS[self.index_at(x)];
-            // Any fixed number will do to choose where in the list to begin.
-            let piece = room.pieces[(from.abs() as usize + i) % room.pieces.len()];
-            piece(Spot {
+            let (room, piece) = self.piece(from, i, x);
+            (piece.draw)(Spot {
                 left,
                 top,
                 wide,
