@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Check a finished change to TillyOS Games - format, Clippy, tests, and a look at the running game with a screenshot and frame rate. Use before saying a change works, and before committing.
+description: Check a finished change to the TillyOS Game Pack - format, Clippy, tests, and a look at the running game with a screenshot and frame rate. Use before saying a change works, and before committing.
 ---
 
 # Run the checks

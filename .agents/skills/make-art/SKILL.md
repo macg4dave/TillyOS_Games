@@ -1,6 +1,6 @@
 ---
 name: make-art
-description: Make or change artwork for TillyOS Games - Dusty and Ruby, animation frames, props, backgrounds and icons - in the established style, and check it by eye. Use before drawing, generating or editing any picture.
+description: Make or change artwork for the TillyOS Game Pack - Dusty and Ruby, animation frames, props, backgrounds and icons - in the established style, and check it by eye. Use before drawing, generating or editing any picture.
 ---
 
 # Make artwork

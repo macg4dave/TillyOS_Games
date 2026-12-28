@@ -1,6 +1,6 @@
 [package]
 name = "tillyos-games"
-description = "A small pack of games for TillyOS, starring Ruby and Dusty"
+description = "TillyOS Game Pack: small games starring Ruby and Dusty"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

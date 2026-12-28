@@ -1,4 +1,4 @@
-# TillyOS Games agent instructions
+# TillyOS Game Pack agent instructions
 
 A small pack of 2D games for TillyOS, starring Ruby and her cat Dusty. This file is the only copy of the project rules. Antigravity, Codex and Copilot read it directly; Claude Code reads it through `CLAUDE.md`. Do not copy these rules into other files.
 

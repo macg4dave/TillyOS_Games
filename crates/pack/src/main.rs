@@ -1,4 +1,4 @@
-//! TillyOS Games: a launcher and the games it starts.
+//! TillyOS Game Pack: a launcher and the games it starts.
 
 mod games;
 mod launcher;
@@ -83,7 +83,7 @@ fn main() -> ExitCode {
     };
     let saves = Saves::open();
     let mut conf = Conf {
-        window_title: "TillyOS Games".to_owned(),
+        window_title: "TillyOS Game Pack".to_owned(),
         window_width: 1280,
         window_height: 720,
         fullscreen: saves.flag("full-screen", true),

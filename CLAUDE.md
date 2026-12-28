@@ -1,3 +1,3 @@
-# TillyOS Games
+# TillyOS Game Pack
 
 @AGENTS.md

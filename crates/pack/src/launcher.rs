@@ -24,7 +24,7 @@ pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
         draw::standing(&mascots, vec2(930.0, 690.0), 600.0, pose);
 
         kit.screen
-            .text("TillyOS Games", 70.0, 130.0, 84.0, WHITE, Align::Left);
+            .text("TillyOS Game Pack", 70.0, 130.0, 70.0, WHITE, Align::Left);
         kit.screen.text(
             "Pick something to play",
             74.0,
