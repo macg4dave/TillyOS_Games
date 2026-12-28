@@ -28,10 +28,11 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 
 | Path | Holds |
 | --- | --- |
-| `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, particles, saves, palette |
+| `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, settings, particles, saves, palette |
 | `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
-| `crates/artist` | Draws the spinning wool sheet from code. Also holds an unused Dusty puppet. Not part of the game |
-| `assets` | Pictures and fonts, embedded in the program at build time |
+| `crates/artist` | Draws the spinning wool sheet and the app icon from code. Not part of the game |
+| `crates/pack/linux` | The app menu entry and changelog for the Debian package |
+| `assets` | Pictures and fonts, embedded in the program at build time, and the app icon |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games
@@ -40,15 +41,16 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 - Draw in the 1280×720 virtual screen from `kit`. Never use window pixels.
 - Everything works from the keyboard alone, and with the touchpad where it makes sense. There is no gamepad requirement and no hover-only control.
 - Never rely on colour alone to tell pieces apart.
-- Pausing, muting, restarting and leaving are the same in every game because `kit` does them.
+- Pausing, settings, restarting, leaving, relaxed and daily games, progress and badges are the same in every game because `kit` does them.
 
 ## The laptop we target
 
 Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-G52 on `panfrost`, 1920×1080, Debian 13 with GNOME on Wayland.
 
-- Hold 60 frames per second at full screen. Measure on the device before claiming it.
+- The games are drawn at 1920×1080, always. Do not lower that to gain speed.
+- Playable is good enough: these are little games. Aim for 60 frames per second, but about 45 is fine, as the rules keep time at any frame rate. Measure on the device before claiming a number.
 - Large see-through layers cost the most on this GPU. Prefer opaque shapes, and shrink pictures to about the size they are drawn.
-- Keep the X11 backend (miniquad's default, through XWayland). miniquad's Wayland backend can freeze when a held key is released ([miniquad#702](https://github.com/not-fl3/miniquad/issues/702)). Remove this rule when a fixed release is in use.
+- Stay on macroquad with its default X11 backend. Its Wayland backend draws below 1080p, or slower with `high_dpi`, and can freeze when a held key is released ([miniquad#702](https://github.com/not-fl3/miniquad/issues/702)). At 125% display scaling X11 makes a 3072×1728 window, which costs some frames; that is known and accepted. Do not change engine for it unless the owner asks.
 
 ## Code
 

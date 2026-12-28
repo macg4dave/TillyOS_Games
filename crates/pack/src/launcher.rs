@@ -1,16 +1,23 @@
-//! The first screen: pick a game.
+//! The first screen: pick a game, look at the badges or change the settings.
 
 use crate::games::GAMES;
 use kit::input::{Action, pressed};
-use kit::{Align, GameInfo, HEIGHT, Kit, Menu, WIDTH, draw, palette};
+use kit::{Align, GameInfo, HEIGHT, Kit, Menu, Settings, WIDTH, draw, palette};
 use macroquad::prelude::*;
+
+enum Page {
+    Games(Menu),
+    Badges(Menu),
+    Settings(Settings),
+}
 
 /// Shows the launcher until a game is picked. `None` means quit.
 pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
     let mascots = draw::picture(include_bytes!(
         "../../../assets/pictures/ruby-and-dusty-sitting.png"
     ));
-    let mut menu = Menu::new(70.0, 250.0, 480.0);
+    let games = || Page::Games(Menu::new(70.0, 250.0, 480.0));
+    let mut page = games();
 
     loop {
         kit.begin();
@@ -18,55 +25,90 @@ pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
             draw_rectangle(0.0, 0.0, WIDTH, HEIGHT, palette::LAVENDER);
             draw_poly(930.0, 400.0, 90, 300.0, 0.0, Color::from_hex(0x9A74C4));
         });
-        let breath = 1.0 + (get_time() as f32 * 2.0).sin() * 0.006;
-        let pose = draw::Pose {
-            squash: breath,
-            ..Default::default()
-        };
-        draw::standing(&mascots, vec2(930.0, 690.0), 600.0, pose);
-
-        kit.screen
-            .text("TillyOS Game Pack", 70.0, 130.0, 70.0, WHITE, Align::Left);
-        kit.screen.text(
-            "Pick something to play",
-            74.0,
-            180.0,
-            32.0,
-            palette::PAPER,
-            Align::Left,
-        );
-
-        let sound = if kit.sounds.muted() {
-            "Sound: off"
-        } else {
-            "Sound: on"
-        };
-        let screen = if kit.full_screen() {
-            "Full screen: on"
-        } else {
-            "Full screen: off"
-        };
-        let choices: Vec<&str> = GAMES
-            .iter()
-            .map(|game| game.name)
-            .chain([sound, screen, "Quit"])
-            .collect();
-        let picked = menu.show(kit, &choices);
-        if let Some(game) = GAMES.get(menu.selected()) {
-            let line = format!("{}  Best {}", game.blurb, kit.saves.best(game.id));
-            kit.screen
-                .text(&line, 74.0, 226.0, 26.0, palette::GOLD, Align::Left);
+        if !matches!(page, Page::Badges(_)) {
+            let breath = 1.0 + (get_time() as f32 * 2.0).sin() * 0.006;
+            let pose = draw::Pose {
+                squash: breath,
+                ..Default::default()
+            };
+            draw::standing(&mascots, vec2(930.0, 690.0), 600.0, pose);
         }
-        match picked.map(|index| index.checked_sub(GAMES.len()).ok_or(index)) {
-            Some(Err(game)) => return GAMES.get(game),
-            Some(Ok(0)) => kit.toggle_mute(),
-            Some(Ok(1)) => kit.toggle_full_screen(),
-            Some(Ok(_)) => return None,
-            None if pressed(Action::Pause) => return None,
-            None => {}
+
+        let write = |kit: &Kit, text: &str, y: f32, size: f32, colour: Color| {
+            kit.screen.text(text, 74.0, y, size, colour, Align::Left);
+        };
+        let mut next = None;
+        match &mut page {
+            Page::Games(menu) => {
+                write(kit, "TillyOS Game Pack", 130.0, 70.0, WHITE);
+                write(kit, "Pick something to play", 180.0, 32.0, palette::PAPER);
+                let choices: Vec<&str> = GAMES
+                    .iter()
+                    .map(|game| game.name)
+                    .chain(["Badges", "Settings", "Quit"])
+                    .collect();
+                let picked = menu.show(kit, &choices);
+                if let Some(game) = GAMES.get(menu.selected()) {
+                    let line = format!("{}  Best {}", game.blurb, kit.saves.best(game.id));
+                    write(kit, &line, 226.0, 26.0, palette::GOLD);
+                }
+                match picked.map(|index| index.checked_sub(GAMES.len()).ok_or(index)) {
+                    Some(Err(game)) => return GAMES.get(game),
+                    Some(Ok(0)) => next = Some(Page::Badges(Menu::new(70.0, 640.0, 240.0))),
+                    Some(Ok(1)) => {
+                        next = Some(Page::Settings(Settings::new(70.0, 250.0, 480.0)));
+                    }
+                    Some(Ok(_)) => return None,
+                    None if pressed(Action::Pause) => return None,
+                    None => {}
+                }
+            }
+            Page::Badges(menu) => {
+                write(kit, "Badges", 100.0, 70.0, WHITE);
+                draw_badges(kit);
+                if menu.show(kit, &["Back"]).is_some() || pressed(Action::Pause) {
+                    next = Some(games());
+                }
+            }
+            Page::Settings(settings) => {
+                write(kit, "Settings", 130.0, 70.0, WHITE);
+                let line = "Left and Right change them";
+                write(kit, line, 180.0, 32.0, palette::PAPER);
+                if settings.show(kit) {
+                    next = Some(games());
+                }
+            }
         }
+        page = next.unwrap_or(page);
         if kit.end().await {
             return None;
+        }
+    }
+}
+
+/// A column of cards for each game. A heart as well as the colour shows which
+/// badges are won.
+fn draw_badges(kit: &Kit) {
+    for (column, game) in GAMES.iter().enumerate() {
+        let x = 70.0 + column as f32 * 390.0;
+        let text = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
+            kit.screen.text(text, x, y, size, colour, Align::Left);
+        };
+        text(game.name, x + 4.0, 170.0, 32.0, palette::GOLD);
+        for (row, badge) in game.badges.iter().enumerate() {
+            let y = 196.0 + row as f32 * 138.0;
+            let won = kit.has_badge(game, badge);
+            let (back, front) = if won {
+                (palette::PAPER, palette::INK)
+            } else {
+                (palette::INK, palette::PAPER)
+            };
+            draw::panel(Rect::new(x, y, 370.0, 122.0), 20.0, back);
+            if won {
+                draw::heart(x + 336.0, y + 40.0, 20.0, palette::MULBERRY);
+            }
+            text(badge.name, x + 22.0, y + 52.0, 32.0, front);
+            text(badge.how, x + 22.0, y + 98.0, 21.0, front);
         }
     }
 }

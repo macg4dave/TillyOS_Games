@@ -4,7 +4,7 @@
 //! and how power finds its way through them, are adapted from Daniel Stocks's
 //! Pipeline Panic (both MIT, see CREDITS.md).
 
-use kit::STEP;
+use kit::{STEP, Start};
 use macroquad::rand::RandGenerator;
 use std::collections::VecDeque;
 
@@ -534,18 +534,20 @@ pub struct Sim {
     pub won_here: u32,
     pub fuses: u32,
     pub score: u32,
+    /// Whether the clock stands still.
+    pub relaxed: bool,
     pub events: Vec<Event>,
 }
 
 impl Sim {
-    pub fn new(seed: u64) -> Sim {
+    pub fn new(start: Start) -> Sim {
         let rng = RandGenerator::new();
-        rng.srand(seed);
-        let board = Board::new(&rng, &LEVELS[0]);
+        rng.srand(start.seed);
+        let board = Board::new(&rng, &LEVELS[start.board.min(BOARDS - 1)]);
         let mut sim = Sim {
             rng,
             board,
-            number: 0,
+            number: start.board,
             cursor: (0, 0),
             queue: VecDeque::new(),
             bag: Vec::new(),
@@ -553,7 +555,8 @@ impl Sim {
             power: 0.0,
             won_here: 0,
             fuses: FUSES,
-            score: 0,
+            score: start.score,
+            relaxed: start.relaxed,
             events: Vec::new(),
         };
         sim.begin();
@@ -571,6 +574,9 @@ impl Sim {
         self.power = 0.0;
         self.won_here = 0;
         self.cursor = self.board.route[1].place;
+        if self.relaxed {
+            self.board.alarm = None;
+        }
     }
 
     fn deal(&mut self) {
@@ -690,7 +696,9 @@ impl Sim {
 
     /// Adds to the clock, unless the power is already on.
     fn add_time(&mut self, place: Place, seconds: u8) {
-        if let Stage::Building(left) = &mut self.stage {
+        if let Stage::Building(left) = &mut self.stage
+            && !self.relaxed
+        {
             *left += f32::from(seconds);
             self.events.push(Event::Time { place, seconds });
         }
@@ -744,6 +752,9 @@ impl Sim {
     }
 
     fn tick(&mut self, before: f32) {
+        if self.relaxed {
+            return;
+        }
         let left = before - STEP;
         self.stage = if left > 0.0 {
             Stage::Building(left)
@@ -861,6 +872,13 @@ impl Sim {
 mod tests {
     use super::*;
 
+    fn from_seed(seed: u64) -> Start {
+        Start {
+            seed,
+            ..Start::default()
+        }
+    }
+
     const PRESS: Input = Input {
         point: None,
         go: None,
@@ -871,7 +889,7 @@ mod tests {
     /// A board with the socket and PC at the ends of the top row, and `tiles`
     /// from the square after the socket.
     fn game(tiles: &[Tile]) -> Sim {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         let end = |place, from, to| Leg { place, from, to };
         sim.board.cells = [[Cell::Empty; COLUMNS]; ROWS];
         sim.board.treats.clear();
@@ -1155,7 +1173,7 @@ mod tests {
 
     #[test]
     fn doing_nothing_ends_the_game() {
-        let mut sim = Sim::new(3);
+        let mut sim = Sim::new(from_seed(3));
         wait(&mut sim, Sim::over);
         assert_eq!((sim.score, sim.number), (0, 0));
     }
@@ -1164,7 +1182,7 @@ mod tests {
     fn boards_cleared(think: f32) -> f32 {
         const GAMES: u64 = 40;
         let play = |seed| {
-            let mut sim = Sim::new(seed);
+            let mut sim = Sim::new(from_seed(seed));
             let mut thought = 0.0;
             while !sim.over() {
                 thought += STEP;
@@ -1187,5 +1205,37 @@ mod tests {
         println!("steady: {steady}, slow: {slow}");
         assert!(steady > 8.5, "a steady player cleared {steady}");
         assert!((2.0..8.0).contains(&slow), "a slow player cleared {slow}");
+    }
+
+    #[test]
+    fn a_relaxed_game_waits_for_the_switch() {
+        let mut sim = Sim::new(Start {
+            relaxed: true,
+            ..from_seed(1)
+        });
+        for _ in 0..(120.0 / STEP) as u32 {
+            sim.step(Input::default());
+        }
+        assert!(!sim.live() && sim.board.alarm.is_none());
+        // It can still be won, by pressing the switch on each board.
+        while !sim.over() {
+            let input = sim.autopilot();
+            sim.step(input);
+            sim.events.clear();
+        }
+        assert_eq!((sim.number, sim.fuses), (BOARDS, FUSES));
+    }
+
+    #[test]
+    fn a_game_can_begin_at_any_board() {
+        for (board, level) in LEVELS.iter().enumerate() {
+            let sim = Sim::new(Start {
+                board,
+                score: 700,
+                ..from_seed(1)
+            });
+            assert_eq!((sim.number, sim.score, sim.over()), (board, 700, false));
+            assert_eq!(sim.clock(), level.seconds);
+        }
     }
 }

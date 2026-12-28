@@ -3,7 +3,7 @@
 //! The board, and how a ball flies and settles, are adapted from MoBeReal's
 //! Bubble Shooter (MIT, see CREDITS.md). Distances are virtual pixels.
 
-use kit::{STEP, WIDTH};
+use kit::{STEP, Start, WIDTH};
 use macroquad::math::{Vec2, vec2};
 use macroquad::rand::RandGenerator;
 
@@ -337,6 +337,8 @@ pub struct Sim {
     /// Seconds until the next board, while an empty one is enjoyed.
     rest: f32,
     pub score: u32,
+    /// Whether the clock stands still.
+    pub relaxed: bool,
     pub events: Vec<Event>,
 }
 
@@ -347,13 +349,13 @@ pub fn angle_to(point: Vec2) -> f32 {
 }
 
 impl Sim {
-    pub fn new(seed: u64) -> Sim {
+    pub fn new(start: Start) -> Sim {
         let rng = RandGenerator::new();
-        rng.srand(seed);
+        rng.srand(start.seed);
         let mut sim = Sim {
             rng,
             board: Board::empty(),
-            number: 0,
+            number: start.board,
             angle: 0.0,
             turning: 0.0,
             loaded: 0,
@@ -362,7 +364,8 @@ impl Sim {
             clock: 0.0,
             streak: 0,
             rest: 0.0,
-            score: 0,
+            score: start.score,
+            relaxed: start.relaxed,
             events: Vec::new(),
         };
         sim.lay_out();
@@ -473,6 +476,9 @@ impl Sim {
 
     /// Runs the cat clock. A row waits for a ball in the air to settle.
     fn tick(&mut self) {
+        if self.relaxed {
+            return;
+        }
         let before = self.clock.ceil();
         self.clock = (self.clock - STEP).max(0.0);
         if self.clock.ceil() < before && self.hurry() && self.clock > 0.0 {
@@ -640,9 +646,16 @@ impl Sim {
 mod tests {
     use super::*;
 
+    fn from_seed(seed: u64) -> Start {
+        Start {
+            seed,
+            ..Start::default()
+        }
+    }
+
     /// A game with only these balls, from the top left. A dot is a gap.
     fn game(rows: &[&str]) -> Sim {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         sim.board = Board::empty();
         for (row, line) in rows.iter().enumerate() {
             for (column, letter) in line.chars().enumerate() {
@@ -720,7 +733,7 @@ mod tests {
     fn the_guide_shows_only_the_start_of_the_true_way() {
         for seed in 0..20 {
             for i in -30..=30 {
-                let mut sim = Sim::new(seed);
+                let mut sim = Sim::new(from_seed(seed));
                 let angle = i as f32 / 30.0 * 2.0;
                 sim.step(Input {
                     aim: Some(angle),
@@ -743,7 +756,7 @@ mod tests {
 
     #[test]
     fn the_guide_shows_the_rebound_from_a_low_bounce() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         // On the last board the guide is too short to reach the wall by itself.
         sim.number = BOARDS - 1;
         for side in [-1.0, 1.0] {
@@ -781,7 +794,7 @@ mod tests {
 
     #[test]
     fn a_row_waits_for_a_ball_in_the_air() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         sim.clock = 0.1;
         sim.step(Input {
             fire: true,
@@ -805,7 +818,7 @@ mod tests {
 
     #[test]
     fn doing_nothing_ends_the_game() {
-        let mut sim = Sim::new(3);
+        let mut sim = Sim::new(from_seed(3));
         for _ in 0..(600.0 / STEP) as u32 {
             sim.step(Input::default());
         }
@@ -814,7 +827,7 @@ mod tests {
 
     #[test]
     fn swapping_changes_the_two_waiting_balls() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         (sim.loaded, sim.next) = (0, 1);
         sim.step(Input {
             swap: true,
@@ -827,7 +840,7 @@ mod tests {
     /// unsteady paw: `wobble` radians off at most.
     fn wins(think: f32, wobble: f32) -> usize {
         let play = |seed| {
-            let mut sim = Sim::new(seed);
+            let mut sim = Sim::new(from_seed(seed));
             let rng = RandGenerator::new();
             rng.srand(seed);
             let (mut shots, mut thought) = (0, 0.0);
@@ -876,5 +889,31 @@ mod tests {
         println!("ordinary: {won}");
         let fair = GAMES as usize / 4..=GAMES as usize * 3 / 4;
         assert!(fair.contains(&won), "won {won} of {GAMES}");
+    }
+
+    #[test]
+    fn a_relaxed_game_brings_no_rows() {
+        let mut sim = Sim::new(Start {
+            relaxed: true,
+            ..from_seed(1)
+        });
+        let before = count(&sim);
+        for _ in 0..(120.0 / STEP) as u32 {
+            sim.step(Input::default());
+        }
+        assert_eq!((count(&sim), sim.over()), (before, false));
+    }
+
+    #[test]
+    fn a_game_can_begin_at_any_board() {
+        for (board, level) in LEVELS.iter().enumerate() {
+            let sim = Sim::new(Start {
+                board,
+                score: 700,
+                ..from_seed(1)
+            });
+            assert_eq!((sim.number, sim.score, sim.over()), (board, 700, false));
+            assert_eq!(sim.board.lowest() + 1, level.rows);
+        }
     }
 }

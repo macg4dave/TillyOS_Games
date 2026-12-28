@@ -6,7 +6,9 @@ mod sim;
 
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
-use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette, props};
+use kit::{
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw, palette, props,
+};
 use macroquad::prelude::*;
 use rooms::Rooms;
 use sim::{DUSTY_X, Event, Input, Kind, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
@@ -22,7 +24,25 @@ pub const INFO: GameInfo = GameInfo {
         "Press again in the air: double jump",
         "Down: drop faster",
     ],
-    start: |seed| Box::new(WoolChase::new(seed)),
+    relaxed: "Bumps never cost a heart",
+    badges: &[
+        Badge {
+            id: "streak",
+            name: "Full basket",
+            how: "Reach Wool x5",
+        },
+        Badge {
+            id: "far",
+            name: "Long run",
+            how: "Score 20,000 points",
+        },
+        Badge {
+            id: "win",
+            name: "Nine lives",
+            how: "Collect nine lives",
+        },
+    ],
+    start: |start| Box::new(WoolChase::new(start)),
 };
 
 const EMPTY: Color = Color::from_hex(0x6A5B78);
@@ -53,10 +73,10 @@ struct WoolChase {
 }
 
 impl WoolChase {
-    fn new(seed: u64) -> WoolChase {
+    fn new(start: Start) -> WoolChase {
         WoolChase {
-            sim: Sim::new(seed),
-            rooms: Rooms::new(seed),
+            sim: Sim::new(start),
+            rooms: Rooms::new(start.seed),
             input: Input::default(),
             dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
             wool: Wool::load(),
@@ -212,7 +232,7 @@ impl WoolChase {
         let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
             kit.screen.text(text, x, y, size, colour, Align::Centre);
         };
-        let best = kit.saves.best(INFO.id).max(sim.score());
+        let best = kit.best(sim.score());
         let right = WIDTH - 109.0;
         write(&sim.score().to_string(), right, 64.0, 52.0, palette::PAPER);
         write(&format!("Best {best}"), right, 95.0, 26.0, palette::GOLD);
@@ -362,6 +382,19 @@ impl Game for WoolChase {
 
     fn score(&self) -> u32 {
         self.sim.score()
+    }
+
+    fn reached(&self) -> Option<(usize, u32)> {
+        None
+    }
+
+    fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "streak" => self.sim.multiplier() >= 5,
+            "far" => self.sim.score() >= 20_000,
+            "win" => self.sim.won(),
+            _ => false,
+        }
     }
 
     fn end(&self) -> Option<End<'_>> {

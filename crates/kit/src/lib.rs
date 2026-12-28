@@ -11,6 +11,7 @@ pub mod props;
 mod ruby;
 mod saves;
 mod screen;
+mod settings;
 mod shell;
 mod sounds;
 
@@ -20,7 +21,8 @@ pub use points::Points;
 pub use ruby::Ruby;
 pub use saves::Saves;
 pub use screen::{Align, HEIGHT, Screen, WIDTH};
-pub use shell::{Demo, End, Exit, Game, GameInfo, Kit, play};
+pub use settings::Settings;
+pub use shell::{Badge, Demo, End, Exit, Game, GameInfo, Kit, Start, play};
 pub use sounds::{Sound, Sounds};
 
 /// Seconds of game time in one simulation step.

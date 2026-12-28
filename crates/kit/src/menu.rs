@@ -26,6 +26,11 @@ impl Menu {
         }
     }
 
+    /// Starts on another choice than the first.
+    pub fn on(self, selected: usize) -> Menu {
+        Menu { selected, ..self }
+    }
+
     pub fn selected(&self) -> usize {
         self.selected
     }

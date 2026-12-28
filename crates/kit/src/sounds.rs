@@ -3,6 +3,7 @@
 //! Each sound comes in several versions with chance in their making, so they
 //! differ from one game to the next, and the same one never plays twice running.
 
+use crate::Saves;
 use macroquad::audio::{self, PlaySoundParams, load_sound_from_bytes};
 use macroquad::rand::RandGenerator;
 use std::cell::Cell;
@@ -10,7 +11,14 @@ use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
 const RATE: f32 = 44_100.0;
+/// How loud the music is at its usual level.
 const MUSIC_VOLUME: f32 = 0.35;
+/// Levels go from 0, which is off, to this.
+pub(crate) const LOUDEST: u32 = 5;
+const USUAL_MUSIC: u32 = 3;
+/// What the levels are saved as.
+const MUSIC: &str = "music";
+const EFFECTS: &str = "effects";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sound {
@@ -520,12 +528,14 @@ fn another(last: usize, count: usize, chance: u32) -> usize {
 pub struct Sounds {
     banks: HashMap<Sound, Bank>,
     music: audio::Sound,
+    music_level: u32,
+    effects_level: u32,
     muted: bool,
     rng: RandGenerator,
 }
 
 impl Sounds {
-    pub(crate) async fn load(muted: bool) -> Result<Sounds, macroquad::Error> {
+    pub(crate) async fn load(saves: &Saves, muted: bool) -> Result<Sounds, macroquad::Error> {
         let rng = RandGenerator::new();
         rng.srand(macroquad::miniquad::date::now() as u64);
         let mut banks = HashMap::new();
@@ -544,15 +554,19 @@ impl Sounds {
             &music,
             PlaySoundParams {
                 looped: true,
-                volume: if muted { 0.0 } else { MUSIC_VOLUME },
+                volume: 0.0,
             },
         );
-        Ok(Sounds {
+        let sounds = Sounds {
             banks,
             music,
+            music_level: saves.number(MUSIC).unwrap_or(USUAL_MUSIC).min(LOUDEST),
+            effects_level: saves.number(EFFECTS).unwrap_or(LOUDEST).min(LOUDEST),
             muted,
             rng,
-        })
+        };
+        sounds.set_music_volume();
+        Ok(sounds)
     }
 
     pub fn play(&self, sound: Sound) {
@@ -564,7 +578,9 @@ impl Sounds {
             let next = another(bank.last.get(), bank.versions.len(), self.rng.rand());
             bank.last.set(next);
             if let Some(version) = bank.versions.get(next) {
-                audio::play_sound_once(version);
+                let volume = self.effects_level as f32 / LOUDEST as f32;
+                let looped = false;
+                audio::play_sound(version, PlaySoundParams { looped, volume });
             }
         }
     }
@@ -575,7 +591,28 @@ impl Sounds {
 
     pub(crate) fn set_muted(&mut self, muted: bool) {
         self.muted = muted;
-        let volume = if muted { 0.0 } else { MUSIC_VOLUME };
+        self.set_music_volume();
+    }
+
+    pub(crate) fn music_level(&self) -> u32 {
+        self.music_level
+    }
+
+    pub(crate) fn effects_level(&self) -> u32 {
+        self.effects_level
+    }
+
+    pub(crate) fn set_levels(&mut self, music: u32, effects: u32, saves: &mut Saves) {
+        self.music_level = music;
+        self.effects_level = effects;
+        self.set_music_volume();
+        saves.set(MUSIC, music);
+        saves.set(EFFECTS, effects);
+    }
+
+    fn set_music_volume(&self) {
+        let level = if self.muted { 0 } else { self.music_level };
+        let volume = MUSIC_VOLUME * level as f32 / USUAL_MUSIC as f32;
         audio::set_sound_volume(&self.music, volume);
     }
 }

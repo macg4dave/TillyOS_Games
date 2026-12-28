@@ -9,7 +9,7 @@ description: Make or change artwork for the TillyOS Game Pack - Dusty and Ruby, 
 
 | Need | Way |
 | --- | --- |
-| Dusty moving | Generated pictures in `art/dusty`, joined into `assets/pictures/dusty.png`. The puppet in `crates/artist` was rejected as not looking like her: do not use it in a game |
+| Dusty moving | Generated pictures in `art/dusty`, joined into `assets/pictures/dusty.png`. |
 | A prop, icon or simple background | Vector shapes: `crates/artist` for a spinning or moving prop such as the wool, or drawn by the game. Draw it in greys if the game should choose its colour |
 | One detailed still picture | An image generator, if this session has one, following *Generated pictures* below |
 
@@ -58,11 +58,11 @@ Ruby is an adult with long wavy mulberry hair in a high ponytail, red-brown eyes
 
 - Transparent PNG, sized about 1.5 times how large it is drawn in the 1280×720 virtual screen. Nothing may touch a frame's edge.
 - Name pictures after who or what is in them. Replace a picture in place, and delete the one it replaces along with any code for it.
-- `cargo run -p artist` makes the wool. Change its code and run it; never edit the PNG by hand:
+- `cargo run -p artist` makes the wool and the app icon. Change its code and run it; never edit the files by hand:
   ```sh
   cargo run -p artist -- target/art
   ```
-  This writes `assets/pictures/wool.png`, and larger check pictures in `target/art`. It must never write `dusty.png`.
+  This writes `assets/pictures/wool.png` and `assets/icon/tillyos-games.svg`, and larger check pictures in `target/art`. It must never write `dusty.png`.
 
 ## Generated pictures
 

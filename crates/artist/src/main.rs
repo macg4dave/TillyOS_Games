@@ -1,16 +1,11 @@
 //! Draws sprite sheets for the games.
 //!
-//! `cargo run -p artist -- target/art` writes `assets/pictures/wool.png`, and
-//! larger check pictures to the folder given. The Dusty puppet only goes to that
-//! folder: the game's `dusty.png` is made from the pictures in `art/dusty`.
+//! `cargo run -p artist -- target/art` writes `assets/pictures/wool.png` and the
+//! app icon, and larger check pictures to the folder given.
 
-mod dusty;
-mod moves;
-mod shape;
-mod svg;
+mod icon;
 mod wool;
 
-use dusty::FRAME;
 use resvg::tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 use std::error::Error;
@@ -19,7 +14,7 @@ use std::path::Path;
 /// Frame width in the game's sheet: 1.5 times how wide it is drawn.
 const WOOL_FRAME: u32 = 75;
 const CHECK_FRAME: u32 = 400;
-const COLUMNS: usize = moves::COLUMNS;
+const COLUMNS: usize = 8;
 
 type Failure = Box<dyn Error>;
 
@@ -55,23 +50,10 @@ fn sheet(rows: &[Vec<Pixmap>], back: Color) -> Result<Pixmap, Failure> {
     Ok(sheet)
 }
 
-fn dusty_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
-    let size = (FRAME.0, FRAME.1);
-    moves::all()
-        .iter()
-        .map(|poses| {
-            poses
-                .iter()
-                .map(|pose| paint(&dusty::draw(pose).finish(size.0, size.1), size, width))
-                .collect()
-        })
-        .collect()
-}
-
 fn wool_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
     let size = (wool::FRAME, wool::FRAME);
     let frames = (0..wool::FRAMES)
-        .map(|frame| paint(&wool::draw(frame).finish(size.0, size.1), size, width))
+        .map(|frame| paint(&wool::draw(frame), size, width))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(frames.chunks(COLUMNS).map(<[Pixmap]>::to_vec).collect())
 }
@@ -83,16 +65,15 @@ fn main() -> Result<(), Failure> {
     let folder = Path::new(&folder);
     std::fs::create_dir_all(folder)?;
     let light = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
-    let dark = Color::from_rgba8(0x2B, 0x23, 0x50, 0xFF);
     let check = |rows: &[Vec<Pixmap>], back, name: &str| -> Result<(), Failure> {
         Ok(sheet(rows, back)?.save_png(folder.join(name))?)
     };
-    check(&dusty_frames(CHECK_FRAME)?, light, "dusty-light.png")?;
-    check(&dusty_frames(CHECK_FRAME / 2)?, dark, "dusty-dark.png")?;
     check(&wool_frames(CHECK_FRAME / 2)?, light, "wool-light.png")?;
 
     let pictures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pictures");
     sheet(&wool_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("wool.png"))?;
+    std::fs::write(pictures.join("../icon/tillyos-games.svg"), icon::draw())?;
+    paint(&icon::draw(), (128.0, 128.0), 512)?.save_png(folder.join("icon.png"))?;
     Ok(())
 }
 

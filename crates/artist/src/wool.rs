@@ -2,7 +2,6 @@
 //!
 //! It is drawn in greys: the game multiplies them by any colour.
 
-use crate::svg::{LINE, Svg};
 use std::f32::consts::TAU;
 use std::fmt::Write;
 
@@ -10,6 +9,7 @@ use std::fmt::Write;
 pub const FRAME: f32 = 100.0;
 pub const FRAMES: usize = 24;
 
+const LINE: &str = "#0E0810";
 const MIDDLE: f32 = 50.0;
 const RADIUS: f32 = 43.0;
 /// Radians we look down on it, so the strands curve.
@@ -84,15 +84,17 @@ fn strand(axis: Point, offset: f32, turn: f32) -> String {
     line(&visible)
 }
 
-pub fn draw(frame: usize) -> Svg {
+/// Writes the SVG for one frame.
+pub fn draw(frame: usize) -> String {
     let turn = frame as f32 / FRAMES as f32 * TAU;
-    let mut svg = Svg::default();
-    let stroke = |svg: &mut Svg, path: &str, colour: &str, width: f32| {
-        svg.add(&format!(
+    let mut svg =
+        format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{FRAME}" height="{FRAME}">"##);
+    let stroke = |svg: &mut String, path: &str, colour: &str, width: f32| {
+        svg.push_str(&format!(
             r##"<path d="{path}" fill="none" stroke="{colour}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>"##
         ));
     };
-    svg.add(&format!(
+    svg.push_str(&format!(
         r##"<clipPath id="ball"><circle cx="{MIDDLE}" cy="{MIDDLE}" r="{RADIUS}"/></clipPath>
 <radialGradient id="shade" cx="0.36" cy="0.3" r="0.76"><stop offset="0.45" stop-color="#1A0A1E" stop-opacity="0"/><stop offset="0.8" stop-color="#1A0A1E" stop-opacity="0.28"/><stop offset="1" stop-color="#1A0A1E" stop-opacity="0.6"/></radialGradient>
 <radialGradient id="shine" cx="0.33" cy="0.25" r="0.32"><stop offset="0" stop-color="#FFF" stop-opacity="0.6"/><stop offset="1" stop-color="#FFF" stop-opacity="0"/></radialGradient>
@@ -110,14 +112,14 @@ pub fn draw(frame: usize) -> Svg {
         for path in &paths {
             stroke(&mut svg, path, "#CFCFCF", 6.8);
         }
-        svg.add(r##"<g transform="translate(-0.7 -0.9)">"##);
+        svg.push_str(r##"<g transform="translate(-0.7 -0.9)">"##);
         for path in &paths {
             stroke(&mut svg, path, "#FFFFFF", 2.6);
         }
-        svg.add("</g>");
+        svg.push_str("</g>");
     }
-    svg.add(&format!(
-        r##"<circle cx="{MIDDLE}" cy="{MIDDLE}" r="{RADIUS}" fill="url(#shade)"/><circle cx="{MIDDLE}" cy="{MIDDLE}" r="{RADIUS}" fill="url(#shine)"/></g>"##
+    svg.push_str(&format!(
+        r##"<circle cx="{MIDDLE}" cy="{MIDDLE}" r="{RADIUS}" fill="url(#shade)"/><circle cx="{MIDDLE}" cy="{MIDDLE}" r="{RADIUS}" fill="url(#shine)"/></g></svg>"##
     ));
     svg
 }

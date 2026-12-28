@@ -4,7 +4,8 @@ mod sim;
 
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, WIDTH, draw, palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
+    palette, props,
 };
 use macroquad::prelude::*;
 use sim::{
@@ -22,7 +23,25 @@ pub const INFO: GameInfo = GameInfo {
         "Two-finger tap or X: take back, swap",
         "Press the socket to finish early",
     ],
-    start: |seed| Box::new(CableTangle::new(seed)),
+    relaxed: "No clock, no rush",
+    badges: &[
+        Badge {
+            id: "long",
+            name: "Long way round",
+            how: "Power 20 tiles of cable",
+        },
+        Badge {
+            id: "cross",
+            name: "Criss-cross",
+            how: "Cross a cable over itself",
+        },
+        Badge {
+            id: "safe",
+            name: "Safe hands",
+            how: "Win from board 1 with no blown fuse",
+        },
+    ],
+    start: |start| Box::new(CableTangle::new(start)),
 };
 
 const WALL: Color = Color::from_hex(0x7FB0AC);
@@ -61,6 +80,11 @@ struct CableTangle {
     ruby: Ruby,
     trophy: Texture2D,
     points: Points,
+    /// The longest cable powered, and whether one has crossed itself.
+    longest: usize,
+    crossed: bool,
+    /// Whether this game began at the first board and no fuse has blown.
+    unhurt: bool,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
     swing: f32,
@@ -81,15 +105,18 @@ fn square_at(point: Vec2) -> Option<Place> {
 }
 
 impl CableTangle {
-    fn new(seed: u64) -> CableTangle {
+    fn new(start: Start) -> CableTangle {
         CableTangle {
-            sim: Sim::new(seed),
+            sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
             dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
             ruby: Ruby::load(),
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             points: Points::default(),
+            longest: 0,
+            crossed: false,
+            unhurt: start.board == 0,
             clock: 0.0,
             swing: 0.0,
             thought: 0.0,
@@ -133,6 +160,8 @@ impl CableTangle {
                 treat,
             } => {
                 let at = middle(place);
+                self.longest = self.longest.max(nth);
+                self.crossed |= crossing;
                 // At full speed they would pile up, and the PC shows the total.
                 if !self.sim.fast() {
                     self.points.add(at, points);
@@ -149,6 +178,7 @@ impl CableTangle {
                 }
             }
             Event::Blown(place) => {
+                self.unhurt = false;
                 self.ruby.cheer("Oh no!");
                 kit.sounds.play(Sound::Zap);
                 kit.screen.shake(12.0);
@@ -371,7 +401,7 @@ impl CableTangle {
         let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
             kit.screen.text(text, x, y, size, colour, Align::Centre);
         };
-        let best = kit.saves.best(INFO.id).max(sim.score);
+        let best = kit.best(sim.score);
         write(&sim.score.to_string(), LEFT_X, 82.0, 52.0, palette::PAPER);
         write(&format!("Best {best}"), LEFT_X, 122.0, 28.0, palette::GOLD);
         let number = (sim.number + 1).min(BOARDS);
@@ -379,6 +409,8 @@ impl CableTangle {
         write(&text, LEFT_X, 194.0, 30.0, palette::PAPER);
         let text = if sim.live() {
             "ON".to_owned()
+        } else if sim.relaxed {
+            "Zzz".to_owned()
         } else {
             sim.clock().ceil().to_string()
         };
@@ -482,6 +514,19 @@ impl Game for CableTangle {
 
     fn score(&self) -> u32 {
         self.sim.score
+    }
+
+    fn reached(&self) -> Option<(usize, u32)> {
+        Some((self.sim.number, self.sim.score)).filter(|_| !self.sim.won())
+    }
+
+    fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "long" => self.longest >= 20,
+            "cross" => self.crossed,
+            "safe" => self.sim.won() && self.unhurt,
+            _ => false,
+        }
     }
 
     fn end(&self) -> Option<End<'_>> {

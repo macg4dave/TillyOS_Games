@@ -45,11 +45,19 @@ Once the power is on you can keep building ahead of it, but a gap blows a fuse, 
 | Key | Does |
 | --- | --- |
 | Escape or P | Pause |
-| R | Start again |
-| M | Sound on or off |
+| R | Start again. During a game it asks first |
+| M | Mute, or sound back on |
 | F or F11 | Full screen on or off |
 
 W, A, S and D work as arrow keys too.
+
+Each game starts with a choice:
+
+- **Continue** from the furthest board you have reached, in Yarn Pop and Cable Tangle. It lasts until you win.
+- **Daily challenge** gives everyone the same start until midnight, Greenwich time, with a best score for the day.
+- **Relaxed** stops the cat clock, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
+
+There are nine badges to earn, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds.
 
 ## Build and play
 
@@ -67,7 +75,19 @@ cargo run --release -- yarn-pop  # straight into one game
 cargo run --release -- --help    # every option and game
 ```
 
-Best scores and settings are kept in `~/.local/share/tillyos-games/saves`.
+Best scores, badges, progress and settings are kept in `~/.local/share/tillyos-games/saves`.
+
+### Install it
+
+[cargo-deb](https://github.com/kornelski/cargo-deb) makes a Debian package, which adds the games to the app menu:
+
+```sh
+cargo install cargo-deb --locked
+cargo deb -p tillyos-games --locked
+sudo apt install ./target/debian/tillyos-games_*.deb
+```
+
+For a new release, change the version in `Cargo.toml` and add an entry to `crates/pack/linux/changelog`.
 
 ## Work on it
 

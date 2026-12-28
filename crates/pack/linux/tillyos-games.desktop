@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TillyOS Game Pack
+Comment=Small, friendly games starring Ruby and Dusty
+Exec=tillyos-games
+Icon=tillyos-games
+Terminal=false
+Categories=Game;ArcadeGame;
+Keywords=cat;wool;yarn;puzzle;runner;
+StartupWMClass=tillyos-games

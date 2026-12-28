@@ -5,7 +5,8 @@ mod sim;
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, WIDTH, draw, palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
+    palette, props,
 };
 use macroquad::prelude::*;
 use sim::{BOARDS, Event, Input, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, Sim, TOP};
@@ -20,7 +21,25 @@ pub const INFO: GameInfo = GameInfo {
         "Two-finger tap or Down: swap",
         "Clear nine boards. Mind the clock!",
     ],
-    start: |seed| Box::new(YarnPop::new(seed)),
+    relaxed: "No clock, no rush",
+    badges: &[
+        Badge {
+            id: "streak",
+            name: "On a roll",
+            how: "Build a streak of x5",
+        },
+        Badge {
+            id: "shot",
+            name: "Big catch",
+            how: "Score 400 with one shot",
+        },
+        Badge {
+            id: "win",
+            name: "Wool winder",
+            how: "Clear all nine boards",
+        },
+    ],
+    start: |start| Box::new(YarnPop::new(start)),
 };
 
 const WALL: Color = Color::from_hex(0xA58CC4);
@@ -61,6 +80,8 @@ struct YarnPop {
     trophy: Texture2D,
     loose: Vec<Loose>,
     points: Points,
+    /// The most points won with one shot.
+    best_shot: u32,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
     swing: f32,
@@ -76,9 +97,9 @@ struct YarnPop {
 }
 
 impl YarnPop {
-    fn new(seed: u64) -> YarnPop {
+    fn new(start: Start) -> YarnPop {
         YarnPop {
-            sim: Sim::new(seed),
+            sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
             wool: Wool::load(),
@@ -87,6 +108,7 @@ impl YarnPop {
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             loose: Vec::new(),
             points: Points::default(),
+            best_shot: 0,
             clock: 0.0,
             swing: 0.0,
             fired: 10.0,
@@ -130,6 +152,7 @@ impl YarnPop {
             }
             Event::Scored { at, points } => {
                 self.points.add(at, points);
+                self.best_shot = self.best_shot.max(points);
                 match points {
                     0..100 => {}
                     100..200 => self.ruby.cheer("Nice!"),
@@ -265,14 +288,18 @@ impl YarnPop {
             draw::panel(Rect::new(34.0, 164.0, 228.0, 70.0), 20.0, palette::INK);
             props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
         });
-        let best = kit.saves.best(INFO.id).max(sim.score);
+        let best = kit.best(sim.score);
         write(&sim.score.to_string(), middle, 82.0, 52.0, palette::PAPER);
         write(&format!("Best {best}"), middle, 122.0, 28.0, palette::GOLD);
         let number = (sim.number + 1).min(BOARDS);
         let text = format!("Board {number} of {BOARDS}");
         write(&text, middle, 210.0, 32.0, palette::PAPER);
         // Rounded up, so the row comes as it reaches nothing.
-        let seconds = sim.clock.ceil().to_string();
+        let seconds = if sim.relaxed {
+            "Zzz".to_owned()
+        } else {
+            sim.clock.ceil().to_string()
+        };
         write(&seconds, dial.x, dial.y + 12.0, 36.0, palette::INK);
         if sim.streak > 1 {
             draw::panel(Rect::new(34.0, 622.0, 228.0, 64.0), 20.0, palette::GOLD);
@@ -365,6 +392,19 @@ impl Game for YarnPop {
 
     fn score(&self) -> u32 {
         self.sim.score
+    }
+
+    fn reached(&self) -> Option<(usize, u32)> {
+        Some((self.sim.number, self.sim.score)).filter(|_| !self.sim.won())
+    }
+
+    fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "streak" => self.sim.streak >= 5,
+            "shot" => self.best_shot >= 400,
+            "win" => self.sim.won(),
+            _ => false,
+        }
     }
 
     fn end(&self) -> Option<End<'_>> {

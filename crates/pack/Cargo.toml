@@ -14,3 +14,21 @@ macroquad.workspace = true
 [lints]
 workspace = true
 
+
+# `cargo deb -p tillyos-games` makes the Debian package. See README.md.
+[package.metadata.deb]
+maintainer = "TillyOS contributors <noreply@github.com>"
+copyright = "2026, TillyOS contributors"
+changelog = "linux/changelog"
+section = "games"
+priority = "optional"
+extended-description = "Dusty's Wool Chase, Yarn Pop and Cable Tangle: three games for the keyboard and touchpad, made for TillyOS."
+# Loaded by name while running, so they are not found by looking at the program.
+depends = "$auto, libgl1, libx11-6, libxi6, libxkbcommon0"
+assets = [
+    ["target/release/tillyos-games", "usr/games/", "755"],
+    ["linux/tillyos-games.desktop", "usr/share/applications/", "644"],
+    ["../../assets/icon/tillyos-games.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../CREDITS.md", "usr/share/doc/tillyos-games/", "644"],
+    ["../../assets/fonts/LilitaOne-OFL.txt", "usr/share/doc/tillyos-games/", "644"],
+]

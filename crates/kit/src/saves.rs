@@ -44,17 +44,21 @@ impl Saves {
         self.path = None;
     }
 
+    pub(crate) fn number(&self, name: &str) -> Option<u32> {
+        self.values.get(name).copied()
+    }
+
     pub fn flag(&self, name: &str, default: bool) -> bool {
-        self.values.get(name).map_or(default, |value| *value != 0)
+        self.number(name).map_or(default, |value| value != 0)
     }
 
     pub fn set_flag(&mut self, name: &str, on: bool) {
         self.set(name, u32::from(on));
     }
 
+    /// The best score of a game, or of one way to play it.
     pub fn best(&self, game: &str) -> u32 {
-        let name = format!("best.{game}");
-        self.values.get(&name).copied().unwrap_or(0)
+        self.number(&format!("best.{game}")).unwrap_or(0)
     }
 
     /// Records a finished game. Returns whether it is a new best.
@@ -66,7 +70,39 @@ impl Saves {
         better
     }
 
-    fn set(&mut self, name: &str, value: u32) {
+    /// The furthest board reached, counted from 0, and the score on arrival.
+    pub(crate) fn progress(&self, game: &str) -> Option<(usize, u32)> {
+        let board = self.number(&format!("board.{game}"))?;
+        let score = self.number(&format!("carried.{game}")).unwrap_or(0);
+        (board > 0).then_some((board as usize, score))
+    }
+
+    /// Keeps a board to carry on from, unless a further one is kept already.
+    pub(crate) fn reach(&mut self, game: &str, reached: (usize, u32)) {
+        if self.progress(game).unwrap_or((0, 0)) < reached && reached.0 > 0 {
+            self.set(&format!("carried.{game}"), reached.1);
+            self.set(&format!("board.{game}"), reached.0 as u32);
+        }
+    }
+
+    /// After a win, there is nothing to carry on from.
+    pub(crate) fn forget_progress(&mut self, game: &str) {
+        self.set(&format!("board.{game}"), 0);
+    }
+
+    /// Starts the best score of a daily challenge afresh on another day.
+    pub(crate) fn begin_day(&mut self, game: &str, day: u32) {
+        let name = format!("day.{game}");
+        if self.number(&name) != Some(day) {
+            self.set(&name, day);
+            self.set(&format!("best.{game}"), 0);
+        }
+    }
+
+    pub(crate) fn set(&mut self, name: &str, value: u32) {
+        if self.number(name) == Some(value) {
+            return;
+        }
         self.values.insert(name.to_owned(), value);
         if let Err(error) = self.write() {
             eprintln!("tillyos-games: could not save: {error}");
@@ -114,5 +150,32 @@ mod tests {
         let saves = Saves::at(path);
         assert_eq!((saves.best("chase"), saves.best("other")), (0, 7));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn carries_on_from_the_furthest_board_until_a_win() {
+        let mut saves = Saves::default();
+        saves.reach("pop", (0, 900));
+        assert_eq!(saves.progress("pop"), None);
+        saves.reach("pop", (4, 2000));
+        saves.reach("pop", (1, 9000));
+        assert_eq!(saves.progress("pop"), Some((4, 2000)));
+        saves.reach("pop", (4, 2500));
+        assert_eq!(saves.progress("pop"), Some((4, 2500)));
+        assert_eq!(saves.progress("pop.relaxed"), None);
+        saves.forget_progress("pop");
+        assert_eq!(saves.progress("pop"), None);
+    }
+
+    #[test]
+    fn a_new_day_forgets_only_the_daily_best() {
+        let mut saves = Saves::default();
+        saves.finish("pop", 500);
+        saves.begin_day("pop.daily", 10);
+        saves.finish("pop.daily", 300);
+        saves.begin_day("pop.daily", 10);
+        assert_eq!(saves.best("pop.daily"), 300);
+        saves.begin_day("pop.daily", 11);
+        assert_eq!((saves.best("pop.daily"), saves.best("pop")), (0, 500));
     }
 }

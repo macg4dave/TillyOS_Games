@@ -2,7 +2,7 @@
 //!
 //! Distances are virtual pixels. `y` grows downwards, as on screen.
 
-use kit::{STEP, WIDTH};
+use kit::{STEP, Start, WIDTH};
 use macroquad::rand::RandGenerator;
 
 /// Where Dusty runs on the screen.
@@ -161,6 +161,8 @@ pub struct Sim {
     /// Wool collected since the last bump.
     pub streak: u32,
     points: u32,
+    /// Whether bumps and falls cost no hearts.
+    relaxed: bool,
     pub events: Vec<Event>,
 }
 
@@ -170,9 +172,9 @@ fn pace_at(travelled: f32) -> f32 {
 }
 
 impl Sim {
-    pub fn new(seed: u64) -> Sim {
+    pub fn new(start: Start) -> Sim {
         let rng = RandGenerator::new();
-        rng.srand(seed);
+        rng.srand(start.seed);
         let mut sim = Sim {
             rng,
             surfaces: vec![Surface {
@@ -202,6 +204,7 @@ impl Sim {
             hearts: LIVES,
             streak: 0,
             points: 0,
+            relaxed: start.relaxed,
             events: Vec::new(),
         };
         sim.row_of_wool(600.0, 5, 520.0);
@@ -340,7 +343,9 @@ impl Sim {
         if self.safe > 0.0 {
             return;
         }
-        self.lives -= 1;
+        if !self.relaxed {
+            self.lives -= 1;
+        }
         self.streak = 0;
         self.safe = SAFE_AFTER_HURT;
     }
@@ -534,6 +539,13 @@ impl Sim {
 mod tests {
     use super::*;
 
+    fn from_seed(seed: u64) -> Start {
+        Start {
+            seed,
+            ..Start::default()
+        }
+    }
+
     fn run(sim: &mut Sim, seconds: f32, input: Input) {
         for _ in 0..(seconds / STEP) as u32 {
             sim.step(input);
@@ -544,7 +556,7 @@ mod tests {
     fn every_level_can_be_finished_without_a_bump() {
         let mut lemons = 0;
         for seed in 0..200 {
-            let mut sim = Sim::new(seed);
+            let mut sim = Sim::new(from_seed(seed));
             for _ in 0..(180.0 / STEP) as u32 {
                 let input = sim.autopilot();
                 sim.step(input);
@@ -569,7 +581,7 @@ mod tests {
 
     #[test]
     fn doing_nothing_ends_the_game() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         run(&mut sim, 60.0, Input::default());
         assert!(sim.over());
         let score = sim.score();
@@ -580,7 +592,7 @@ mod tests {
     #[test]
     fn holding_jumps_higher_than_tapping() {
         let peak = |hold| {
-            let mut sim = Sim::new(1);
+            let mut sim = Sim::new(from_seed(1));
             let mut top = sim.y;
             sim.step(Input {
                 jump: true,
@@ -602,7 +614,7 @@ mod tests {
 
     #[test]
     fn zoomies_smash_through_obstacles() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         sim.things = vec![Thing {
             kind: Kind::Plant,
             x: 200.0,
@@ -627,13 +639,13 @@ mod tests {
             y: 540.0,
             look: 0,
         };
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         sim.things = vec![eat(Kind::Lemon)];
         run(&mut sim, 0.5, Input::default());
         assert!(sim.topsy > 5.0);
         assert_eq!(sim.lives, LIVES);
 
-        let mut cured = Sim::new(1);
+        let mut cured = Sim::new(from_seed(1));
         cured.topsy = 5.0;
         cured.things = vec![eat(Kind::Catnip)];
         run(&mut cured, 1.0, Input::default());
@@ -648,7 +660,7 @@ mod tests {
     #[test]
     fn every_big_fish_comes_on_next_and_cannot_be_missed() {
         for seed in 0..200 {
-            let mut sim = Sim::new(seed);
+            let mut sim = Sim::new(from_seed(seed));
             sim.next_treat = 1000 + 20 * seed as u32;
             while !sim.events.contains(&Event::Treats) {
                 sim.events.clear();
@@ -677,7 +689,7 @@ mod tests {
     fn one_big_fish_comes_every_ten_thousand_points() {
         let mut most = 0;
         for seed in 0..20 {
-            let mut sim = Sim::new(seed);
+            let mut sim = Sim::new(from_seed(seed));
             let mut treats = 0;
             for _ in 0..(180.0 / STEP) as u32 {
                 let input = sim.autopilot();
@@ -693,7 +705,7 @@ mod tests {
 
     #[test]
     fn a_big_fish_fills_a_heart_then_adds_more_until_nine_win() {
-        let mut sim = Sim::new(1);
+        let mut sim = Sim::new(from_seed(1));
         sim.surfaces[0].end = 1e6;
         sim.lives = 2;
         for (lives, hearts) in [(3, 3), (4, 4), (5, 5), (6, 6), (7, 7), (8, 8), (9, 9)] {
@@ -713,7 +725,7 @@ mod tests {
     #[test]
     fn a_double_jump_reaches_a_shelf_but_a_single_jump_does_not() {
         for (double, expected) in [(false, 560.0), (true, 335.0)] {
-            let mut sim = Sim::new(1);
+            let mut sim = Sim::new(from_seed(1));
             sim.things.clear();
             sim.surfaces.push(Surface {
                 start: 0.0,
@@ -730,5 +742,20 @@ mod tests {
             }
             assert_eq!(sim.y, expected);
         }
+    }
+
+    #[test]
+    fn a_relaxed_game_costs_no_hearts() {
+        let mut sim = Sim::new(Start {
+            relaxed: true,
+            ..from_seed(1)
+        });
+        let mut falls = 0;
+        for _ in 0..(60.0 / STEP) as u32 {
+            sim.step(Input::default());
+            falls += sim.events.iter().filter(|e| **e == Event::Fall).count();
+            sim.events.clear();
+        }
+        assert!(falls > 0 && sim.lives >= LIVES);
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::input::{Action, pressed};
 use crate::{
-    Align, Bursts, HEIGHT, Menu, STEP, Saves, Screen, Sound, Sounds, WIDTH, draw, palette,
+    Align, Bursts, HEIGHT, Menu, STEP, Saves, Screen, Settings, Sound, Sounds, WIDTH, draw, palette,
 };
 use macroquad::prelude::*;
 use std::path::PathBuf;
@@ -19,6 +19,10 @@ pub struct Kit {
     pub sounds: Sounds,
     pub saves: Saves,
     pub bursts: Bursts,
+    /// What the score of this game is saved under.
+    playing: String,
+    /// A badge just won, and seconds left to show it.
+    news: Option<(&'static str, f32)>,
     demo: Option<Demo>,
     full_screen: bool,
     frame_times: Vec<f32>,
@@ -31,6 +35,10 @@ pub trait Game {
     fn step(&mut self, kit: &mut Kit);
     fn draw(&self, kit: &Kit);
     fn score(&self) -> u32;
+    /// For a game with boards: the one being played, from 0, and the score.
+    fn reached(&self) -> Option<(usize, u32)>;
+    /// Whether the player has now earned the badge with this [`Badge::id`].
+    fn earned(&self, badge: &str) -> bool;
     /// How the game ended, once it has.
     fn end(&self) -> Option<End<'_>>;
 }
@@ -48,7 +56,28 @@ pub struct GameInfo {
     pub name: &'static str,
     pub blurb: &'static str,
     pub controls: &'static [&'static str],
-    pub start: fn(seed: u64) -> Box<dyn Game>,
+    /// What is different in a relaxed game.
+    pub relaxed: &'static str,
+    pub badges: &'static [Badge],
+    pub start: fn(Start) -> Box<dyn Game>,
+}
+
+/// Something to aim for besides the score. Relaxed games earn none.
+pub struct Badge {
+    /// Used for saving, so it never changes.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub how: &'static str,
+}
+
+/// How a game begins.
+#[derive(Clone, Copy, Default)]
+pub struct Start {
+    pub seed: u64,
+    /// The board to begin at, from 0, and the score carried there.
+    pub board: usize,
+    pub score: u32,
+    pub relaxed: bool,
 }
 
 /// Why a game ended.
@@ -63,13 +92,17 @@ impl Kit {
         if demo.is_some() {
             saves.detach();
         }
+        // Closing the window ends the frame, so that a score can be saved first.
+        prevent_quit();
         let muted = demo.is_some() || saves.flag("muted", false);
         Ok(Kit {
             screen: Screen::new()?,
-            sounds: Sounds::load(muted).await?,
+            sounds: Sounds::load(&saves, muted).await?,
             full_screen: saves.flag("full-screen", true),
             saves,
             bursts: Bursts::default(),
+            playing: String::new(),
+            news: None,
             demo,
             frame_times: Vec::new(),
         })
@@ -91,6 +124,53 @@ impl Kit {
         self.saves.set_flag("muted", muted);
     }
 
+    pub(crate) fn set_levels(&mut self, music: u32, effects: u32) {
+        self.sounds.set_levels(music, effects, &mut self.saves);
+        if self.sounds.muted() {
+            self.toggle_mute();
+        }
+    }
+
+    /// The best score for the game being played, which may be this one.
+    pub fn best(&self, score: u32) -> u32 {
+        self.saves.best(&self.playing).max(score)
+    }
+
+    pub fn has_badge(&self, info: &GameInfo, badge: &Badge) -> bool {
+        self.saves.flag(&badge_name(info, badge), false)
+    }
+
+    /// Gives any badges just earned.
+    fn award(&mut self, info: &GameInfo, game: &dyn Game) {
+        for badge in info.badges {
+            if game.earned(badge.id) && !self.has_badge(info, badge) {
+                self.saves.set_flag(&badge_name(info, badge), true);
+                self.sounds.play(Sound::Power);
+                self.news = Some((badge.name, NEWS));
+            }
+        }
+    }
+
+    fn draw_news(&mut self) {
+        let Some((name, left)) = &mut self.news else {
+            return;
+        };
+        *left -= get_frame_time();
+        let middle = WIDTH / 2.0;
+        draw::panel(
+            Rect::new(middle - 240.0, 632.0, 480.0, 68.0),
+            20.0,
+            palette::GOLD,
+        );
+        let text = format!("Badge: {name}");
+        let ink = palette::INK;
+        self.screen
+            .text(&text, middle, 677.0, 34.0, ink, Align::Centre);
+        if *left <= 0.0 {
+            self.news = None;
+        }
+    }
+
     /// Starts a frame and handles the keys that work everywhere.
     pub fn begin(&mut self) {
         self.screen.begin(get_frame_time());
@@ -102,12 +182,14 @@ impl Kit {
         }
     }
 
-    /// Shows the frame. Returns whether a demo has now run its course.
+    /// Shows the frame. Returns whether to quit: the window was closed, or a
+    /// demo has run its course.
     pub async fn end(&mut self) -> bool {
         let done = self
             .demo
             .as_ref()
             .is_some_and(|demo| self.frame_times.iter().sum::<f32>() >= demo.seconds);
+        self.draw_news();
         self.screen.present();
         if done {
             self.report();
@@ -116,7 +198,7 @@ impl Kit {
         if self.demo.is_some() {
             self.frame_times.push(get_frame_time());
         }
-        done
+        done || is_quit_requested()
     }
 
     fn report(&mut self) {
@@ -145,6 +227,13 @@ impl Kit {
             );
         }
     }
+}
+
+/// Seconds to show a new badge.
+const NEWS: f32 = 3.0;
+
+fn badge_name(info: &GameInfo, badge: &Badge) -> String {
+    format!("badge.{}.{}", info.id, badge.id)
 }
 
 /// One refresh of the laptop's screen.
@@ -189,46 +278,117 @@ impl Pace {
 }
 
 enum Stage {
-    Ready,
+    Ready(Menu),
     Playing,
     Paused(Menu),
+    Settings(Settings),
     Over(Menu, bool),
 }
 
-fn dialog(kit: &Kit, title: &str, line: &str) {
+/// The ways to play a game. Each has its own best score.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Normal,
+    /// No rush: see [`GameInfo::relaxed`].
+    Relaxed,
+    /// The same start for everyone until midnight, Greenwich time.
+    Daily,
+}
+
+impl Mode {
+    fn relaxed(on: bool) -> Mode {
+        if on { Mode::Relaxed } else { Mode::Normal }
+    }
+
+    /// What its scores and progress are saved under.
+    fn name(self, game: &str) -> String {
+        match self {
+            Mode::Normal => game.to_owned(),
+            Mode::Relaxed => format!("{game}.relaxed"),
+            Mode::Daily => format!("{game}.daily"),
+        }
+    }
+
+    /// Starts a new game, or one from the board `reached`.
+    fn start(self, kit: &mut Kit, info: &GameInfo, reached: Option<(usize, u32)>) -> Box<dyn Game> {
+        let now = macroquad::miniquad::date::now();
+        let today = (now / 86_400.0) as u32;
+        kit.playing = self.name(info.id);
+        if self == Mode::Daily {
+            kit.saves.begin_day(&kit.playing, today);
+        }
+        kit.bursts.clear();
+        let (board, score) = reached.unwrap_or((0, 0));
+        (info.start)(Start {
+            seed: if self == Mode::Daily {
+                u64::from(today)
+            } else {
+                now as u64
+            },
+            board,
+            score,
+            relaxed: self == Mode::Relaxed,
+        })
+    }
+}
+
+/// Darkens the game and draws a panel as far from the top as from the bottom.
+fn dialog(kit: &Kit, top: f32, title: &str, line: &str) {
     draw_rectangle(
         -40.0,
         -40.0,
         WIDTH + 80.0,
         HEIGHT + 80.0,
-        Color::from_hex(0x211A29).with_alpha(0.55),
+        palette::INK.with_alpha(0.55),
     );
     draw::panel(
-        Rect::new(390.0, 130.0, 500.0, 460.0),
+        Rect::new(390.0, top, 500.0, HEIGHT - top * 2.0),
         32.0,
         palette::LAVENDER,
     );
     let middle = WIDTH / 2.0;
     kit.screen
-        .text(title, middle, 210.0, 56.0, WHITE, Align::Centre);
-    kit.screen
-        .text(line, middle, 264.0, 32.0, palette::PAPER, Align::Centre);
+        .text(title, middle, top + 80.0, 56.0, WHITE, Align::Centre);
+    kit.screen.text(
+        line,
+        middle,
+        top + 134.0,
+        32.0,
+        palette::PAPER,
+        Align::Centre,
+    );
+}
+
+const TALL: f32 = 40.0;
+const SHORT: f32 = 130.0;
+
+/// What can be picked before a game starts.
+#[derive(Clone, Copy)]
+enum Choice {
+    Continue(usize, u32),
+    Play,
+    Daily,
+    Relaxed,
 }
 
 /// Plays a game until the player leaves it.
 pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
     let menu = || Menu::new(440.0, 330.0, 400.0);
-    let start = || (info.start)(macroquad::miniquad::date::now() as u64);
     let demo = kit.demo.is_some();
-    let mut game = start();
-    let mut stage = if demo { Stage::Playing } else { Stage::Ready };
+    let mut mode = Mode::relaxed(!demo && kit.saves.flag("relaxed", false));
+    let mut game = mode.start(kit, info, None);
+    let mut stage = if demo {
+        Stage::Playing
+    } else {
+        Stage::Ready(Menu::new(440.0, 374.0, 400.0))
+    };
     let mut waiting = 0.0;
     let mut pace = Pace::new();
-    kit.bursts.clear();
 
     loop {
         kit.begin();
-        let mut restart = false;
+        let mut restart = None;
+        let mut leave = false;
 
         if let Stage::Playing = stage {
             game.input(kit, demo);
@@ -238,74 +398,124 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
                 waiting -= STEP;
                 game.step(kit);
             }
+            if let Some(reached) = game.reached().filter(|_| mode != Mode::Daily) {
+                kit.saves.reach(&kit.playing, reached);
+            }
+            if mode != Mode::Relaxed && !demo {
+                kit.award(info, &*game);
+            }
         }
         game.draw(kit);
 
         let next = match &mut stage {
-            Stage::Ready => {
-                dialog(kit, info.name, info.blurb);
-                for (line, y) in info.controls.iter().zip((330..).step_by(46)) {
+            Stage::Ready(menu) => {
+                let relaxed = mode == Mode::Relaxed;
+                let line = if relaxed { info.relaxed } else { info.blurb };
+                dialog(kit, TALL, info.name, line);
+                for (line, y) in info.controls.iter().zip((222..).step_by(38)) {
                     kit.screen
-                        .text(line, WIDTH / 2.0, y as f32, 28.0, WHITE, Align::Centre);
+                        .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
                 }
-                kit.screen.text(
-                    "Press Space to start",
-                    WIDTH / 2.0,
-                    550.0,
-                    34.0,
-                    palette::GOLD,
-                    Align::Centre,
-                );
-                if pressed(Action::Pause) {
-                    return Exit::Launcher;
+                let reached = kit.saves.progress(&kit.playing);
+                let from = reached.map(|(board, score)| Choice::Continue(board, score));
+                let choices: Vec<Choice> = from
+                    .into_iter()
+                    .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
+                    .collect();
+                let names: Vec<String> = choices
+                    .iter()
+                    .map(|choice| match choice {
+                        Choice::Continue(board, _) => carry_on(*board),
+                        Choice::Play if reached.is_some() => "New game".to_owned(),
+                        Choice::Play => "Play".to_owned(),
+                        Choice::Daily => "Daily challenge".to_owned(),
+                        Choice::Relaxed if relaxed => "Relaxed: on".to_owned(),
+                        Choice::Relaxed => "Relaxed: off".to_owned(),
+                    })
+                    .collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let picked = menu.show(kit, &names);
+                match picked.and_then(|index| choices.get(index)) {
+                    Some(Choice::Continue(board, score)) => restart = Some(Some((*board, *score))),
+                    Some(Choice::Play) => restart = Some(None),
+                    Some(Choice::Daily) => {
+                        mode = Mode::Daily;
+                        restart = Some(None);
+                    }
+                    Some(Choice::Relaxed) => {
+                        mode = Mode::relaxed(!relaxed);
+                        kit.saves.set_flag("relaxed", !relaxed);
+                        kit.playing = mode.name(info.id);
+                        // The list may have grown or shrunk above this choice.
+                        let above = usize::from(kit.saves.progress(&kit.playing).is_some());
+                        *menu = Menu::new(440.0, 374.0, 400.0).on(above + 2);
+                    }
+                    None => leave = pressed(Action::Pause),
                 }
-                (pressed(Action::Main) || pressed(Action::Confirm)).then_some(Stage::Playing)
+                None
             }
             Stage::Playing => {
                 if let Some(end) = game.end() {
-                    let best = kit.saves.finish(info.id, game.score());
+                    let best = kit.saves.finish(&kit.playing, game.score());
+                    if let End::Won(_) = end {
+                        kit.saves.forget_progress(&kit.playing);
+                    }
                     kit.sounds.play(match end {
                         End::Lost => Sound::Over,
                         End::Won(_) => Sound::Power,
                     });
                     Some(Stage::Over(menu(), best))
+                } else if pressed(Action::Restart) {
+                    // One stray key must not throw a good game away.
+                    Some(Stage::Paused(menu().on(1)))
                 } else {
                     pressed(Action::Pause).then(|| Stage::Paused(menu()))
                 }
             }
             Stage::Paused(menu) => {
-                dialog(kit, "Paused", &format!("Score {}", game.score()));
-                let sound = if kit.sounds.muted() {
-                    "Sound: off"
-                } else {
-                    "Sound: on"
-                };
-                let picked = menu.show(kit, &["Carry on", "Start again", sound, "Leave game"]);
+                dialog(kit, SHORT, "Paused", &format!("Score {}", game.score()));
+                let picked = menu.show(kit, &["Carry on", "Start again", "Settings", "Leave game"]);
                 match picked {
-                    Some(1) => restart = true,
-                    Some(2) => kit.toggle_mute(),
-                    Some(3) => return Exit::Launcher,
+                    Some(1) => restart = Some(None),
+                    Some(3) => leave = true,
                     _ => {}
                 }
-                (picked == Some(0) || pressed(Action::Pause)).then_some(Stage::Playing)
+                if picked == Some(2) {
+                    Some(Stage::Settings(Settings::new(440.0, 330.0, 400.0)))
+                } else {
+                    (picked == Some(0) || pressed(Action::Pause)).then_some(Stage::Playing)
+                }
+            }
+            Stage::Settings(settings) => {
+                dialog(kit, SHORT, "Settings", "Left and Right change them");
+                settings.show(kit).then(|| Stage::Paused(menu()))
             }
             Stage::Over(menu, best) => {
                 let line = if *best {
                     format!("New best: {}!", game.score())
                 } else {
-                    format!("Score {}   Best {}", game.score(), kit.saves.best(info.id))
+                    format!("Score {}   Best {}", game.score(), kit.best(0))
                 };
                 if let Some(End::Won(picture)) = game.end() {
-                    dialog(kit, "You win", &line);
+                    dialog(kit, SHORT, "You win", &line);
                     draw::standing(picture, vec2(1085.0, 590.0), 320.0, draw::Pose::default());
                 } else {
-                    dialog(kit, "Nap time", &line);
+                    dialog(kit, SHORT, "Nap time", &line);
                 }
-                match menu.show(kit, &["Play again", "Leave game"]) {
-                    Some(0) => restart = true,
-                    Some(_) => return Exit::Launcher,
-                    None if pressed(Action::Pause) => return Exit::Launcher,
-                    None => {}
+                let reached = kit.saves.progress(&kit.playing);
+                let from = reached.map(|(board, _)| carry_on(board));
+                let choices: Vec<&str> = from
+                    .as_deref()
+                    .into_iter()
+                    .chain(["Play again", "Leave game"])
+                    .collect();
+                let last = choices.len() - 1;
+                match menu.show(kit, &choices) {
+                    Some(index) if index == last => leave = true,
+                    Some(0) => restart = Some(reached),
+                    Some(_) => restart = Some(None),
+                    None if pressed(Action::Restart) => restart = Some(None),
+                    None => leave = pressed(Action::Pause),
                 }
                 None
             }
@@ -313,15 +523,26 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
         if let Some(next) = next {
             stage = next;
         }
-        if restart || !matches!(stage, Stage::Ready) && pressed(Action::Restart) {
-            game = start();
-            kit.bursts.clear();
-            stage = Stage::Playing;
+        let closed = kit.end().await;
+        // However a game is left, its score counts.
+        if closed || leave || restart.is_some() {
+            kit.saves.finish(&kit.playing, game.score());
         }
-        if kit.end().await {
+        if closed {
             return Exit::Quit;
         }
+        if leave {
+            return Exit::Launcher;
+        }
+        if let Some(reached) = restart {
+            game = mode.start(kit, info, reached);
+            stage = Stage::Playing;
+        }
     }
+}
+
+fn carry_on(board: usize) -> String {
+    format!("Continue: board {}", board + 1)
 }
 
 #[cfg(test)]
