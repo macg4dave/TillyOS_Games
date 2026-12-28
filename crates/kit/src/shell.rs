@@ -31,7 +31,15 @@ pub trait Game {
     fn step(&mut self, kit: &mut Kit);
     fn draw(&self, kit: &Kit);
     fn score(&self) -> u32;
-    fn over(&self) -> bool;
+    /// How the game ended, once it has.
+    fn end(&self) -> Option<End<'_>>;
+}
+
+#[derive(Clone, Copy)]
+pub enum End<'a> {
+    Lost,
+    /// With a picture to celebrate.
+    Won(&'a Texture2D),
 }
 
 pub struct GameInfo {
@@ -254,9 +262,12 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
                 (pressed(Action::Main) || pressed(Action::Confirm)).then_some(Stage::Playing)
             }
             Stage::Playing => {
-                if game.over() {
+                if let Some(end) = game.end() {
                     let best = kit.saves.finish(info.id, game.score());
-                    kit.sounds.play(Sound::Over);
+                    kit.sounds.play(match end {
+                        End::Lost => Sound::Over,
+                        End::Won(_) => Sound::Power,
+                    });
                     Some(Stage::Over(menu(), best))
                 } else {
                     pressed(Action::Pause).then(|| Stage::Paused(menu()))
@@ -284,7 +295,12 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
                 } else {
                     format!("Score {}   Best {}", game.score(), kit.saves.best(info.id))
                 };
-                dialog(kit, "Nap time", &line);
+                if let Some(End::Won(picture)) = game.end() {
+                    dialog(kit, "You win", &line);
+                    draw::standing(picture, vec2(1085.0, 590.0), 320.0, draw::Pose::default());
+                } else {
+                    dialog(kit, "Nap time", &line);
+                }
                 match menu.show(kit, &["Play again", "Leave game"]) {
                     Some(0) => restart = true,
                     Some(_) => return Exit::Launcher,

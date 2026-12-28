@@ -6,10 +6,10 @@ mod sim;
 
 use kit::draw::Sheet;
 use kit::input::{Action, held, pressed};
-use kit::{Align, Game, GameInfo, Kit, STEP, Sound, WIDTH, draw, palette};
+use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use rooms::Rooms;
-use sim::{Event, Input, Kind, LIVES, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
+use sim::{DUSTY_X, Event, Input, Kind, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
 use std::f32::consts::PI;
 
 pub const INFO: GameInfo = GameInfo {
@@ -25,8 +25,6 @@ pub const INFO: GameInfo = GameInfo {
     start: |seed| Box::new(WoolChase::new(seed)),
 };
 
-/// Where Dusty runs on the screen.
-const DUSTY_X: f32 = 270.0;
 const EMPTY: Color = Color::from_hex(0x6A5B78);
 const FRAME: Color = Color::from_hex(0xE9DDF3);
 /// Bright enough to stay clear once the grey wool shades them.
@@ -40,6 +38,9 @@ const YARNS: [Color; 7] = [
     Color::from_hex(0xC78BFF),
 ];
 const LEMON: Color = Color::from_hex(0xFFE96B);
+/// How long Ruby stays, and how long she takes to pop up or down.
+const RUBY_STAYS: f32 = 3.0;
+const RUBY_POPS: f32 = 0.25;
 const WOOL_FRAMES: usize = 24;
 /// Seconds for a ball of wool to turn once.
 const WOOL_TURN: f32 = 1.4;
@@ -50,11 +51,16 @@ struct WoolChase {
     input: Input,
     dusty: Texture2D,
     wool: Sheet,
+    fish: Texture2D,
+    ruby: Texture2D,
+    trophy: Texture2D,
     /// Seconds played, which keeps the wool turning.
     clock: f32,
     /// Seconds since the last landing or jump, for squash and stretch.
     landed: f32,
     jumped: f32,
+    /// Seconds until Ruby is gone again.
+    ruby_left: f32,
 }
 
 impl WoolChase {
@@ -69,9 +75,17 @@ impl WoolChase {
                 8,
                 WOOL_FRAMES / 8,
             ),
+            fish: draw::picture(include_bytes!(
+                "../../../../../assets/pictures/big-fish.png"
+            )),
+            ruby: draw::picture(include_bytes!(
+                "../../../../../assets/pictures/ruby-treats.png"
+            )),
+            trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             clock: 0.0,
             landed: 1.0,
             jumped: 1.0,
+            ruby_left: 0.0,
         }
     }
 
@@ -152,15 +166,55 @@ impl WoolChase {
         (turned * PI).cos()
     }
 
+    /// Ruby pops up in the corner to announce a big fish, below where it comes on.
+    fn draw_ruby(&self, kit: &Kit) {
+        let left = self.ruby_left;
+        if left <= 0.0 {
+            return;
+        }
+        let up = (left / RUBY_POPS)
+            .min((RUBY_STAYS - left) / RUBY_POPS)
+            .clamp(0.0, 1.0);
+        let feet = vec2(WIDTH - 104.0, HEIGHT + 210.0 * (1.0 - up));
+        draw::standing(&self.ruby, feet, 180.0, draw::Pose::default());
+
+        let bubble = Rect::new(feet.x - 306.0, feet.y - 138.0, 186.0, 76.0);
+        let (edge, middle) = (bubble.right(), bubble.center().y);
+        for (grow, colour) in [(5.0, palette::INK), (0.0, palette::PAPER)] {
+            let area = Rect::new(
+                bubble.x - grow,
+                bubble.y - grow,
+                bubble.w + grow * 2.0,
+                bubble.h + grow * 2.0,
+            );
+            draw::panel(area, 24.0 + grow, colour);
+            draw_triangle(
+                vec2(edge - 2.0, middle - 12.0 - grow),
+                vec2(edge - 2.0, middle + 12.0 + grow),
+                vec2(edge + 22.0 + grow * 1.6, middle),
+                colour,
+            );
+        }
+        let x = bubble.center().x;
+        kit.screen.text(
+            "Treats",
+            x,
+            middle + 15.0,
+            46.0,
+            palette::INK,
+            Align::Centre,
+        );
+    }
+
     fn draw_status(&self, kit: &Kit) {
         let sim = &self.sim;
-        for i in 0..LIVES {
+        for i in 0..sim.hearts {
             let colour = if i < sim.lives {
                 palette::MULBERRY
             } else {
                 EMPTY
             };
-            draw_heart(50.0 + i as f32 * 50.0, 46.0, colour);
+            draw_heart(50.0 + i as f32 * 48.0, 46.0, colour);
         }
         // On a dark plate, to stay readable in every room.
         draw::panel(
@@ -227,6 +281,7 @@ impl Game for WoolChase {
         self.rooms.step(STEP, start, start + WIDTH);
         self.landed += STEP;
         self.jumped += STEP;
+        self.ruby_left = (self.ruby_left - STEP).max(0.0);
         kit.bursts.step(STEP, self.sim.travelled - before);
 
         let paws = vec2(DUSTY_X, self.sim.y);
@@ -257,6 +312,15 @@ impl Game for WoolChase {
                     kit.sounds.play(Sound::Power);
                     kit.screen.shake(8.0);
                     kit.bursts.throw(paws, 30, 420.0, palette::LEAF);
+                }
+                Event::Treats => {
+                    self.ruby_left = RUBY_STAYS;
+                    kit.sounds.play(Sound::Select);
+                }
+                Event::Munch { x, y } => {
+                    kit.sounds.play(Sound::Power);
+                    let at = vec2(self.on_screen(x), y - 30.0);
+                    kit.bursts.throw(at, 30, 420.0, palette::GOLD);
                 }
                 Event::Yuck => {
                     kit.sounds.play(Sound::Yuck);
@@ -295,13 +359,15 @@ impl Game for WoolChase {
             }
             for thing in &self.sim.things {
                 let x = self.on_screen(thing.x);
-                if (-80.0..WIDTH + 80.0).contains(&x) {
-                    draw_thing(thing, x, &self.wool, self.clock);
+                let reach = thing.kind.size().0 / 2.0 + 60.0;
+                if (-reach..WIDTH + reach).contains(&x) {
+                    draw_thing(thing, x, &self.wool, &self.fish, self.clock);
                 }
             }
             self.draw_dusty();
             kit.bursts.draw();
         });
+        self.draw_ruby(kit);
         self.draw_status(kit);
     }
 
@@ -309,8 +375,12 @@ impl Game for WoolChase {
         self.sim.score()
     }
 
-    fn over(&self) -> bool {
-        self.sim.over()
+    fn end(&self) -> Option<End<'_>> {
+        if self.sim.won() {
+            Some(End::Won(&self.trophy))
+        } else {
+            self.sim.over().then_some(End::Lost)
+        }
     }
 }
 
@@ -329,7 +399,7 @@ fn yarn(look: u32) -> Color {
 }
 
 /// Draws an obstacle or treat standing at `x`, outlined like the mascots.
-fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, clock: f32) {
+fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, fish: &Texture2D, clock: f32) {
     let y = thing.y;
     match thing.kind {
         Kind::Wool => {
@@ -350,6 +420,10 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, clock: f32) {
         Kind::Lemon => {
             let middle = y - 23.0 + (get_time() as f32 * 4.0).sin() * 5.0;
             draw_lemon(x, middle);
+        }
+        Kind::Fish => {
+            let bob = (get_time() as f32 * 4.0).sin() * 5.0;
+            draw::standing(fish, vec2(x, y + bob), 480.0, draw::Pose::default());
         }
         Kind::Plant => {
             for (dx, dy) in [

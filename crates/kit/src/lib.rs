@@ -15,7 +15,7 @@ pub use bursts::Bursts;
 pub use menu::Menu;
 pub use saves::Saves;
 pub use screen::{Align, HEIGHT, Screen, WIDTH};
-pub use shell::{Demo, Exit, Game, GameInfo, Kit, play};
+pub use shell::{Demo, End, Exit, Game, GameInfo, Kit, play};
 pub use sounds::{Sound, Sounds};
 
 /// Seconds of game time in one simulation step.

@@ -2,15 +2,22 @@
 //!
 //! Distances are virtual pixels. `y` grows downwards, as on screen.
 
-use kit::STEP;
+use kit::{STEP, WIDTH};
 use macroquad::rand::RandGenerator;
 
-pub const LIVES: u32 = 3;
+/// Where Dusty runs on the screen.
+pub const DUSTY_X: f32 = 270.0;
+/// Hearts at the start. Big fish add more, and this many lives win: she is a cat.
+const LIVES: u32 = 3;
+const NINE_LIVES: u32 = 9;
 pub const ZOOMIES: f32 = 5.0;
 /// How long a lemon turns the world upside down, turning time included.
 pub const TOPSY: f32 = 6.0;
 /// How long the world takes to turn over.
 pub const TURN: f32 = 0.4;
+/// Ruby hands out a big fish each time this many points go by.
+const TREAT_EVERY: u32 = 10_000;
+const TREAT_POINTS: u32 = 500;
 /// How far ahead the level is built: just beyond the right of the screen.
 const AHEAD: f32 = 1700.0;
 const BEHIND: f32 = 500.0;
@@ -42,6 +49,8 @@ pub enum Kind {
     Catnip,
     /// Cats cannot stand the smell: it turns the world upside down.
     Lemon,
+    /// A cat treat from Ruby.
+    Fish,
     Plant,
     Mug,
     Books,
@@ -52,6 +61,7 @@ impl Kind {
         match self {
             Kind::Wool => (34.0, 34.0),
             Kind::Catnip | Kind::Lemon => (46.0, 46.0),
+            Kind::Fish => (432.0, 240.0),
             Kind::Plant => (46.0, 84.0),
             Kind::Mug => (44.0, 48.0),
             Kind::Books => (84.0, 54.0),
@@ -94,6 +104,12 @@ pub enum Event {
     },
     Yuck,
     Zoomies,
+    /// Ruby calls, as a big fish comes on.
+    Treats,
+    Munch {
+        x: f32,
+        y: f32,
+    },
     Smash {
         kind: Kind,
         x: f32,
@@ -123,6 +139,8 @@ pub struct Sim {
     last_top: f32,
     next_catnip: f32,
     next_lemon: f32,
+    /// The score that brings the next big fish.
+    next_treat: u32,
 
     pub travelled: f32,
     pub y: f32,
@@ -138,6 +156,8 @@ pub struct Sim {
     /// Seconds left upside down.
     pub topsy: f32,
     pub lives: u32,
+    /// Hearts to fill, whether full or empty.
+    pub hearts: u32,
     /// Wool collected since the last bump.
     pub streak: u32,
     points: u32,
@@ -166,6 +186,7 @@ impl Sim {
             last_top: 560.0,
             next_catnip: 9000.0,
             next_lemon: 6000.0,
+            next_treat: TREAT_EVERY,
             travelled: 0.0,
             y: 560.0,
             rise: 0.0,
@@ -178,6 +199,7 @@ impl Sim {
             zoomies: 0.0,
             topsy: 0.0,
             lives: LIVES,
+            hearts: LIVES,
             streak: 0,
             points: 0,
             events: Vec::new(),
@@ -201,7 +223,11 @@ impl Sim {
     }
 
     pub fn over(&self) -> bool {
-        self.lives == 0
+        self.lives == 0 || self.won()
+    }
+
+    pub fn won(&self) -> bool {
+        self.lives >= NINE_LIVES
     }
 
     pub fn step(&mut self, input: Input) {
@@ -233,6 +259,11 @@ impl Sim {
         self.surfaces.retain(|surface| surface.end > behind);
         self.things.retain(|thing| thing.x > behind);
         self.build();
+        if self.score() >= self.next_treat {
+            // Skips any it has passed, so only one comes at a time.
+            self.next_treat = (self.score() / TREAT_EVERY + 1) * TREAT_EVERY;
+            self.bring_fish();
+        }
     }
 
     fn jump(&mut self, input: Input) {
@@ -333,7 +364,7 @@ impl Sim {
         self.things.retain(|thing| {
             let (width, height) = thing.kind.size();
             // Generous for treats, forgiving for obstacles.
-            let treat = matches!(thing.kind, Kind::Wool | Kind::Catnip);
+            let treat = matches!(thing.kind, Kind::Wool | Kind::Catnip | Kind::Fish);
             let reach = if !treat { -8.0 } else { 14.0 };
             let hit = (thing.x - x).abs() < width / 2.0 + HALF_WIDTH + reach
                 && thing.y > y - TALL - reach
@@ -355,6 +386,13 @@ impl Sim {
                     // Catnip cures everything.
                     self.topsy = self.topsy.min(TURN);
                     self.events.push(Event::Zoomies);
+                }
+                Kind::Fish => {
+                    self.points += TREAT_POINTS;
+                    // Fills an empty heart, or adds one when all are full.
+                    self.lives += 1;
+                    self.hearts = self.hearts.max(self.lives);
+                    self.events.push(Event::Munch { x, y });
                 }
                 _ if zoomies => {
                     self.points += 50;
@@ -434,6 +472,25 @@ impl Sim {
         }
     }
 
+    /// Puts a big fish just off the right of the screen, too big and low to miss.
+    fn bring_fish(&mut self) {
+        let edge = self.travelled + WIDTH - DUSTY_X;
+        let half = Kind::Fish.size().0 / 2.0;
+        let x = edge + half + 80.0;
+        // Wider than any gap, so there is always a desk under it. The highest
+        // decides, and running along that one is enough to catch it.
+        let under = self
+            .surfaces
+            .iter()
+            .filter(|desk| !desk.shelf && desk.start < x + half && desk.end > x - half);
+        let top = under.map(|desk| desk.top).fold(BELOW, f32::min);
+        // It would hide anything there, so that goes. What already shows stays.
+        let hidden = edge + 45.0..x + half + 60.0;
+        self.things.retain(|thing| !hidden.contains(&thing.x));
+        self.place(Kind::Fish, x, top - 60.0);
+        self.events.push(Event::Treats);
+    }
+
     fn place(&mut self, kind: Kind, x: f32, y: f32) {
         let look = self.rng.rand();
         self.things.push(Thing { kind, x, y, look });
@@ -501,7 +558,7 @@ mod tests {
                     "a lemon could not be dodged in level {seed}"
                 );
                 assert_eq!(
-                    sim.lives, LIVES,
+                    sim.lives, sim.hearts,
                     "bumped in level {seed} at {}",
                     sim.travelled
                 );
@@ -586,6 +643,71 @@ mod tests {
         sim.things.clear();
         run(&mut sim, TOPSY, Input::default());
         assert_eq!(sim.topsy, 0.0);
+    }
+
+    #[test]
+    fn every_big_fish_comes_on_next_and_cannot_be_missed() {
+        for seed in 0..200 {
+            let mut sim = Sim::new(seed);
+            sim.next_treat = 1000 + 20 * seed as u32;
+            while !sim.events.contains(&Event::Treats) {
+                sim.events.clear();
+                let input = sim.autopilot();
+                sim.step(input);
+            }
+            let edge = sim.travelled + WIDTH - DUSTY_X;
+            let half = Kind::Fish.size().0 / 2.0;
+            let fish = sim.things.iter().find(|thing| thing.kind == Kind::Fish);
+            let fish = fish.map_or(0.0, |thing| thing.x);
+            assert!((edge..edge + 100.0).contains(&(fish - half)));
+            assert!(sim.things.iter().all(|thing| {
+                thing.kind == Kind::Fish || !(edge + 45.0..fish + half).contains(&thing.x)
+            }));
+
+            // The autopilot only jumps for gaps and obstacles, never for fish.
+            while sim.travelled < fish + half {
+                let input = sim.autopilot();
+                sim.step(input);
+            }
+            assert_eq!(sim.lives, LIVES + 1, "missed the fish in level {seed}");
+        }
+    }
+
+    #[test]
+    fn one_big_fish_comes_every_ten_thousand_points() {
+        let mut most = 0;
+        for seed in 0..20 {
+            let mut sim = Sim::new(seed);
+            let mut treats = 0;
+            for _ in 0..(180.0 / STEP) as u32 {
+                let input = sim.autopilot();
+                sim.step(input);
+                let new = sim.events.drain(..);
+                treats += new.filter(|event| *event == Event::Treats).count() as u32;
+                assert_eq!(treats, sim.score() / 10_000);
+            }
+            most = most.max(treats);
+        }
+        assert!(most > 1);
+    }
+
+    #[test]
+    fn a_big_fish_fills_a_heart_then_adds_more_until_nine_win() {
+        let mut sim = Sim::new(1);
+        sim.surfaces[0].end = 1e6;
+        sim.lives = 2;
+        for (lives, hearts) in [(3, 3), (4, 4), (5, 5), (6, 6), (7, 7), (8, 8), (9, 9)] {
+            assert!(!sim.over());
+            sim.things = vec![Thing {
+                kind: Kind::Fish,
+                x: sim.travelled,
+                y: sim.y,
+                look: 0,
+            }];
+            sim.step(Input::default());
+            assert_eq!((sim.lives, sim.hearts), (lives, hearts));
+        }
+        assert!(sim.won() && sim.over());
     }
 
     #[test]
