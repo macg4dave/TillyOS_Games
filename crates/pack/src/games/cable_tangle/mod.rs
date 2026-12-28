@@ -2,7 +2,7 @@
 
 mod sim;
 
-use kit::input::{Action, pressed};
+use kit::input::{Action, held, pressed};
 use kit::{
     Align, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, WIDTH, draw, palette, props,
 };
@@ -48,6 +48,9 @@ const LEFT_X: f32 = CORNER.x / 2.0;
 const RIGHT_X: f32 = WIDTH - LEFT_X;
 /// Seconds between one touch and the next when the game plays itself.
 const DEMO_WAIT: f32 = 0.3;
+/// Seconds an arrow key is held before it repeats, and between repeats.
+const HOLD: f32 = 0.28;
+const REPEAT: f32 = 0.09;
 
 struct CableTangle {
     sim: Sim,
@@ -63,6 +66,8 @@ struct CableTangle {
     swing: f32,
     /// In a demo, seconds since the last touch.
     thought: f32,
+    /// When a held arrow key next moves the cursor.
+    again: f32,
 }
 
 fn middle((row, column): Place) -> Vec2 {
@@ -88,6 +93,7 @@ impl CableTangle {
             clock: 0.0,
             swing: 0.0,
             thought: 0.0,
+            again: 0.0,
         }
     }
 
@@ -116,12 +122,17 @@ impl CableTangle {
                 points,
                 nth,
                 crossing,
+                treat,
             } => {
                 let at = middle(place);
-                self.points.add(at, points);
+                // At full speed they would pile up, and the PC shows the total.
+                if !self.sim.fast() {
+                    self.points.add(at, points);
+                }
                 kit.sounds.play(Sound::Pick((nth - 1) as u8 % 6));
                 kit.bursts.throw(at, 4, 160.0, palette::GOLD);
                 match (nth, crossing) {
+                    _ if treat => self.ruby.cheer("Yum, fish!"),
                     (_, true) => self.ruby.cheer("Criss-cross!"),
                     (10, _) => self.ruby.cheer("So long!"),
                     (20, _) => self.ruby.cheer("Purrfect!"),
@@ -135,7 +146,8 @@ impl CableTangle {
                 kit.screen.shake(12.0);
                 kit.bursts.throw(middle(place), 30, 420.0, palette::CORAL);
             }
-            Event::Lit(place) => {
+            Event::Lit { place, points } => {
+                self.points.add(middle(place), points);
                 self.ruby.cheer("It works!");
                 kit.sounds.play(Sound::Power);
                 kit.bursts.throw(middle(place), 30, 420.0, palette::GOLD);
@@ -262,6 +274,24 @@ impl CableTangle {
         }
     }
 
+    /// Fish on the desk. One under a tile peeks out of the corner until the
+    /// power has eaten it.
+    fn draw_treats(&self) {
+        let sim = &self.sim;
+        for place in &sim.board.treats {
+            if sim.powered(*place) {
+                continue;
+            }
+            let at = middle(*place);
+            if sim.board.get(*place) == Cell::Empty {
+                let bob = (self.clock * 3.0).sin() * 2.0;
+                draw_fish(at + vec2(0.0, bob), 1.0);
+            } else {
+                draw_fish(at + vec2(SIZE, -SIZE) * 0.27, 0.55);
+            }
+        }
+    }
+
     /// Corners around the square that the keys and clicks act on.
     fn draw_cursor(&self) {
         let at = middle(self.sim.cursor);
@@ -373,20 +403,29 @@ impl Game for CableTangle {
             .replace(pointer)
             .is_some_and(|last| last != pointer);
         let under = square_at(pointer);
-        let go = [
+        let arrows = [
             (Action::Right, RIGHT),
             (Action::Down, DOWN),
             (Action::Left, LEFT),
             (Action::Up, UP),
         ];
+        let side_for = |on: fn(Action) -> bool| {
+            let mut arrows = arrows.into_iter();
+            arrows.find_map(|(action, side)| on(action).then_some(side))
+        };
+        let mut go = side_for(pressed);
+        if go.is_some() {
+            self.again = self.clock + HOLD;
+        } else if self.clock >= self.again {
+            go = side_for(held);
+            self.again = self.clock + REPEAT;
+        }
         // Up and Down also work the main buttons of other games. Here they only
         // move, which leaves the space bar and the touchpad.
         let press = pressed(Action::Confirm) || pressed(Action::Main) && !pressed(Action::Up);
         self.input = Input {
             point: under.filter(|_| moved),
-            go: go
-                .into_iter()
-                .find_map(|(action, side)| pressed(action).then_some(side)),
+            go,
             press,
             lift: pressed(Action::Swap) && !pressed(Action::Down),
         };
@@ -412,6 +451,7 @@ impl Game for CableTangle {
             self.draw_desk();
             self.draw_tiles();
             self.draw_ends();
+            self.draw_treats();
         });
         self.draw_dusty();
         kit.screen.opaque(|| {
@@ -590,4 +630,28 @@ fn draw_fuse(at: Vec2, whole: bool) {
         draw_line(at.x - 14.0, at.y, at.x - 6.0, at.y + 5.0, 3.0, OFF);
         draw_line(at.x + 14.0, at.y, at.x + 6.0, at.y - 5.0, 3.0, OFF);
     }
+}
+
+/// A fish treat, about 50 pixels long at full `size`.
+fn draw_fish(at: Vec2, size: f32) {
+    for (grow, colour) in [(3.0, palette::INK), (0.0, palette::GOLD)] {
+        let tail = at + vec2(14.0 * size, 0.0);
+        let (long, tall) = (15.0 * size + grow * 1.6, 13.0 * size + grow);
+        draw_triangle(
+            tail - vec2(6.0 * size + grow, 0.0),
+            tail + vec2(long, -tall),
+            tail + vec2(long, tall),
+            colour,
+        );
+        let (long, tall) = (20.0 * size + grow, 13.0 * size + grow);
+        draw_ellipse(at.x - 5.0 * size, at.y, long, tall, 0.0, colour);
+    }
+    draw_poly(
+        at.x - 15.0 * size,
+        at.y - 3.0 * size,
+        10,
+        2.8 * size,
+        0.0,
+        palette::INK,
+    );
 }

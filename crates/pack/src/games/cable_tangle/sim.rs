@@ -42,6 +42,9 @@ const REST: f32 = 1.8;
 const HURRY: f32 = 5.0;
 /// For each time the cable crosses itself.
 const CROSS_POINTS: u32 = 50;
+/// Fish on each board, a little off the shortest way.
+const TREATS: usize = 2;
+const TREAT_POINTS: u32 = 100;
 
 struct Level {
     /// Seconds until the power comes on.
@@ -64,15 +67,15 @@ const fn level(seconds: f32, flow: f32, blocks: usize, given: usize) -> Level {
 
 /// Nine boards, one for each of a cat's lives, each a little harder.
 const LEVELS: [Level; 9] = [
-    level(50.0, 1.6, 4, 5),
-    level(48.0, 1.5, 5, 5),
-    level(46.0, 1.4, 7, 4),
-    level(44.0, 1.3, 8, 4),
-    level(42.0, 1.2, 10, 4),
-    level(40.0, 1.1, 11, 3),
-    level(38.0, 1.0, 12, 3),
-    level(36.0, 0.9, 13, 2),
-    level(34.0, 0.8, 14, 2),
+    level(60.0, 1.6, 4, 5),
+    level(58.0, 1.5, 5, 5),
+    level(56.0, 1.4, 7, 4),
+    level(54.0, 1.3, 8, 4),
+    level(52.0, 1.2, 10, 4),
+    level(50.0, 1.1, 11, 3),
+    level(48.0, 1.0, 12, 3),
+    level(46.0, 0.9, 13, 2),
+    level(44.0, 0.8, 14, 2),
 ];
 pub const BOARDS: usize = LEVELS.len();
 
@@ -86,7 +89,8 @@ fn worth(nth: usize) -> u32 {
 pub struct Tile {
     /// One bit for each side that the cable reaches.
     links: u8,
-    /// Screwed down: it turns, but cannot be taken away.
+    /// Screwed down: it turns, but cannot be taken away. It starts the way
+    /// round that the sure route needs, so it never leads off the board.
     pub fixed: bool,
 }
 
@@ -163,6 +167,8 @@ pub struct Leg {
 /// The cable from the socket to wherever it stops.
 pub struct Cable {
     pub legs: Vec<Leg>,
+    /// What each leg is worth: nothing for the socket and the PC.
+    points: Vec<u32>,
     /// Whether it ends at the PC.
     pub arrives: bool,
 }
@@ -174,21 +180,10 @@ impl Cable {
         self.legs[..leg].iter().any(|other| other.place == place)
     }
 
-    /// The points for a leg, which are none for the socket and the PC.
-    fn points(&self, leg: usize) -> u32 {
-        let ends = leg == 0 || self.legs[leg].to.is_none();
-        match (ends, self.crosses(leg)) {
-            (true, _) => 0,
-            (false, true) => worth(leg) + CROSS_POINTS,
-            (false, false) => worth(leg),
-        }
-    }
-
     /// How many tiles long it is, and what that is worth.
     pub fn length(&self) -> (usize, u32) {
         let tiles = self.legs.len() - 1 - usize::from(self.arrives);
-        let points = (0..self.legs.len()).map(|leg| self.points(leg)).sum();
-        (tiles, points)
+        (tiles, self.points.iter().sum())
     }
 }
 
@@ -209,7 +204,9 @@ fn places() -> impl Iterator<Item = Place> {
 
 pub struct Board {
     cells: [[Cell; COLUMNS]; ROWS],
-    /// One way from the socket to the PC that is sure to work.
+    /// Fish that earn points when the power reaches them.
+    pub treats: Vec<Place>,
+    /// One way from the socket to the PC, past every treat, that is sure to work.
     route: Vec<Leg>,
 }
 
@@ -267,42 +264,82 @@ fn grow(rng: &RandGenerator, root: Place) -> [[Option<Side>; COLUMNS]; ROWS] {
     }
 }
 
+/// The cable that passes through these squares, one after another.
+fn legs_along(path: &[Place]) -> Vec<Leg> {
+    let towards = |from: Place, to: Option<&Place>| {
+        let to = *to?;
+        SIDES
+            .into_iter()
+            .find(|side| beside(from, *side) == Some(to))
+    };
+    let legs = path.iter().enumerate().map(|(i, &place)| Leg {
+        place,
+        from: towards(place, i.checked_sub(1).and_then(|last| path.get(last))),
+        to: towards(place, path.get(i + 1)),
+    });
+    legs.collect()
+}
+
+/// Puts treats beside the path and bends it out to reach them, two squares
+/// each. Gives the treats, and the squares that must stay free for all this.
+fn tempt(rng: &RandGenerator, path: &mut Vec<Place>) -> (Vec<Place>, Vec<Place>) {
+    let (mut treats, mut free) = (Vec::new(), Vec::new());
+    for _ in 0..TREATS {
+        let mut bends = Vec::new();
+        // Neither end can move.
+        for i in 1..path.len() - 2 {
+            let (a, b) = (path[i], path[i + 1]);
+            if free.contains(&a) || free.contains(&b) {
+                continue;
+            }
+            for side in SIDES {
+                if let (Some(c), Some(d)) = (beside(a, side), beside(b, side))
+                    && !path.contains(&c)
+                    && !path.contains(&d)
+                {
+                    bends.push((i, [a, c, d, b]));
+                }
+            }
+        }
+        if bends.is_empty() {
+            break;
+        }
+        let (i, bend) = bends.swap_remove(chance(rng, bends.len()));
+        path.splice(i..i + 2, bend);
+        treats.push(bend[1 + chance(rng, 2)]);
+        free.extend(bend);
+    }
+    (treats, free)
+}
+
 impl Board {
     fn new(rng: &RandGenerator, level: &Level) -> Board {
         let socket = (chance(rng, ROWS), chance(rng, 2));
         let back = grow(rng, socket);
-        // From each square, the way back to the socket.
+        // From each square, the way there from the socket.
         let way = |mut place: Place| {
-            let mut legs = Vec::new();
-            let mut to = None;
-            while let Some(side) = back[place.0][place.1] {
-                legs.push(Leg {
-                    place,
-                    from: Some(side),
-                    to,
-                });
-                to = Some(opposite(side));
-                let Some(next) = beside(place, side) else {
-                    break;
-                };
+            let mut path = vec![place];
+            while let Some(next) = back[place.0][place.1].and_then(|side| beside(place, side)) {
+                path.push(next);
                 place = next;
             }
-            legs.push(Leg {
-                place,
-                from: None,
-                to,
-            });
-            legs.reverse();
-            legs
+            path.reverse();
+            path
         };
-        let mut routes: Vec<Vec<Leg>> = places()
+        let mut paths: Vec<Vec<Place>> = places()
             .filter(|place| place.0.abs_diff(socket.0) + place.1.abs_diff(socket.1) >= APART)
             .map(way)
             .collect();
-        routes.sort_by_key(Vec::len);
+        paths.sort_by_key(Vec::len);
         // The tiles, and an end each for the socket and the PC.
-        let short = routes.partition_point(|route| route.len() <= LONGEST + 2);
-        let route = routes.swap_remove(chance(rng, short.max(1)));
+        let short = paths.partition_point(|path| path.len() <= LONGEST + 2);
+        let mut path = paths.swap_remove(chance(rng, short.max(1)));
+        let (treats, free_to_turn) = tempt(rng, &mut path);
+        if treats.is_empty() {
+            // Rarely, the path winds too tightly to have room for any.
+            return Board::new(rng, level);
+        }
+        let route = legs_along(&path);
 
         let mut cells = [[Cell::Empty; COLUMNS]; ROWS];
         let mut tiles = Vec::new();
@@ -324,15 +361,20 @@ impl Board {
         for (look, (row, column)) in free.into_iter().take(level.blocks).enumerate() {
             cells[row][column] = Cell::Block(look);
         }
+        // Never a screwed tile where the cable has to choose between two ways.
+        tiles.retain(|(place, _)| !free_to_turn.contains(place));
         shuffle(rng, &mut tiles);
         for ((row, column), tile) in tiles.into_iter().take(level.given) {
-            let tile = tile.turned(1 + chance(rng, 3));
             cells[row][column] = Cell::Tile(Tile {
                 fixed: true,
                 ..tile
             });
         }
-        Board { cells, route }
+        Board {
+            cells,
+            route,
+            treats,
+        }
     }
 
     pub fn cells(&self) -> impl Iterator<Item = (Place, Cell)> + '_ {
@@ -377,10 +419,25 @@ impl Board {
             };
             legs.push(last);
         }
-        Cable {
+        let mut cable = Cable {
+            points: Vec::new(),
             arrives: last.place == pc.place,
             legs,
-        }
+        };
+        let points = (0..cable.legs.len()).map(|i| {
+            let Leg { place, from, to } = cable.legs[i];
+            if from.is_none() || to.is_none() {
+                0
+            } else if cable.crosses(i) {
+                worth(i) + CROSS_POINTS
+            } else if self.treats.contains(&place) {
+                worth(i) + TREAT_POINTS
+            } else {
+                worth(i)
+            }
+        });
+        cable.points = points.collect();
+        cable
     }
 }
 
@@ -414,10 +471,14 @@ pub enum Event {
         points: u32,
         nth: usize,
         crossing: bool,
+        treat: bool,
     },
     /// The cable stopped short, just after this square.
     Blown(Place),
-    Lit(Place),
+    Lit {
+        place: Place,
+        points: u32,
+    },
     NextBoard,
 }
 
@@ -534,6 +595,11 @@ impl Sim {
         !matches!(self.stage, Stage::Building(_))
     }
 
+    /// Whether the player has pressed the switch.
+    pub fn fast(&self) -> bool {
+        self.stage == Stage::Live { fast: true }
+    }
+
     /// Whether the PC is on.
     pub fn lit(&self) -> bool {
         matches!(self.stage, Stage::Resting { lit: true, .. })
@@ -544,7 +610,7 @@ impl Sim {
     }
 
     /// Whether the power has got to a square, which then stays as it is.
-    fn powered(&self, place: Place) -> bool {
+    pub fn powered(&self, place: Place) -> bool {
         let legs = self.board.cable().legs;
         let reached = self.power as usize + 1;
         self.live() && legs.iter().take(reached).any(|leg| leg.place == place)
@@ -662,16 +728,20 @@ impl Sim {
         if to.is_none() {
             self.score += self.won_here;
             self.rest(true);
-            self.events.push(Event::Lit(place));
+            self.events.push(Event::Lit {
+                place,
+                points: self.won_here,
+            });
             return;
         }
-        let points = cable.points(leg);
+        let points = cable.points[leg];
         self.won_here += points;
         self.events.push(Event::Powered {
             place,
             points,
             nth: leg,
             crossing: cable.crosses(leg),
+            treat: self.board.treats.contains(&place) && !cable.crosses(leg),
         });
     }
 
@@ -714,8 +784,7 @@ impl Sim {
             }
         }
         if gaps.is_empty() {
-            let fast = self.stage == Stage::Live { fast: true };
-            return if fast {
+            return if self.fast() {
                 Input::default()
             } else {
                 at(self.board.route[0].place)
@@ -757,6 +826,7 @@ mod tests {
         let mut sim = Sim::new(1);
         let end = |place, from, to| Leg { place, from, to };
         sim.board.cells = [[Cell::Empty; COLUMNS]; ROWS];
+        sim.board.treats.clear();
         sim.board.route = (0..COLUMNS)
             .map(|column| {
                 let (from, to) = (column > 0, column + 1 < COLUMNS);
@@ -810,8 +880,9 @@ mod tests {
                     .filter(|(_, cell)| matches!(cell, Cell::Block(_)));
                 assert_eq!(blocks.count(), level.blocks);
                 assert!(!board.cable().arrives, "seed {seed} starts finished");
+                assert!(!board.treats.is_empty(), "seed {seed} has no treats");
                 let route = board.route.clone();
-                assert!((APART + 1..=LONGEST + 2).contains(&route.len()));
+                assert!((APART + 1..=LONGEST + 2 + 2 * TREATS).contains(&route.len()));
                 for leg in &route {
                     let (Some(from), Some(to)) = (leg.from, leg.to) else {
                         continue;
@@ -825,6 +896,32 @@ mod tests {
                 let cable = board.cable();
                 assert!(cable.arrives);
                 assert_eq!(cable.legs, route);
+                let passed = |treat: &Place| route.iter().any(|leg| leg.place == *treat);
+                assert!(board.treats.iter().all(passed));
+            }
+        }
+    }
+
+    #[test]
+    fn screwed_tiles_start_as_part_of_a_way_that_works() {
+        let rng = RandGenerator::new();
+        for seed in 0..500 {
+            rng.srand(seed);
+            for level in &LEVELS {
+                let board = Board::new(&rng, level);
+                let mut screwed = 0;
+                for (place, cell) in board.cells() {
+                    let Cell::Tile(tile) = cell else { continue };
+                    screwed += 1;
+                    let leg = board.route.iter().find(|leg| leg.place == place).unwrap();
+                    assert_eq!(tile.way_out(leg.from.unwrap()), leg.to);
+                    for side in SIDES.into_iter().filter(|side| tile.has(*side)) {
+                        let next = beside(place, side).map(|next| board.get(next));
+                        let open = next.is_some_and(|next| !matches!(next, Cell::Block(_)));
+                        assert!(open, "seed {seed}: {place:?} leads nowhere");
+                    }
+                }
+                assert!(screwed > 0, "seed {seed} has no screwed tiles");
             }
         }
     }
@@ -877,6 +974,17 @@ mod tests {
         sim.board.set((1, 3), Cell::Tile(Tile::CROSS));
         let crossed = sim.board.cable().length();
         assert_eq!(crossed, (10, plain.1 + worth(10) + CROSS_POINTS));
+    }
+
+    #[test]
+    fn a_treat_is_worth_a_detour() {
+        let mut sim = game(&[straight(); 7]);
+        let plain = sim.board.cable().length().1;
+        sim.board.treats.push((0, 4));
+        let points = sim.board.cable().length().1;
+        assert_eq!(points, plain + TREAT_POINTS);
+        wait(&mut sim, Sim::lit);
+        assert_eq!(sim.score, points);
     }
 
     #[test]
