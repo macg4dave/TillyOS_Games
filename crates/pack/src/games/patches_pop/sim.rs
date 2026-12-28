@@ -1,42 +1,21 @@
 //! The rules of Patches Pop: no drawing, no clock, seeded randomness.
 //!
-//! The board, and how a ball flies and settles, are adapted from MoBeReal's
-//! Bubble Shooter (MIT, see CREDITS.md). Distances are virtual pixels.
+//! Grid geometry lives in [`super::board`] and the twenty puzzle layouts in
+//! [`super::levels`].
 
-use kit::{STEP, Start, WIDTH};
-use macroquad::math::{Vec2, vec2};
+use super::board::{Board, COLUMNS, Flight, HOP, LINE, LINE_Y, Outcome, PAW, Place, R};
+use super::levels::{BOARDS, LEVELS, Level, lay_out};
+use kit::{STEP, Start};
+use macroquad::math::Vec2;
 use macroquad::rand::RandGenerator;
-
-/// A ball's radius.
-pub const R: f32 = 25.0;
-const COLUMNS: usize = 13;
-/// One more row than can be filled, for a ball that settles below the line.
-const ROWS: usize = LINE + 2;
-/// Wool in this row or lower ends the game.
-const LINE: usize = 11;
-/// Rows are closer than a ball is tall, as the balls nest.
-pub const ROW_HEIGHT: f32 = R * 1.732;
-
-/// The box the wool flies in.
-pub const LEFT: f32 = (WIDTH - COLUMNS as f32 * 2.0 * R) / 2.0;
-pub const RIGHT: f32 = WIDTH - LEFT;
-pub const TOP: f32 = 20.0;
-pub const LINE_Y: f32 = TOP + LINE as f32 * ROW_HEIGHT + 7.0;
-pub const PAW: Vec2 = vec2(WIDTH / 2.0, 640.0);
 
 /// The furthest aim from straight up, in radians. Flatter shots take too long.
 const WIDEST: f32 = 1.4;
-/// A ball flies in short hops, so that it cannot pass through another. The aim
-/// guide takes the same hops, so it always shows the truth.
-const HOP: f32 = 5.0;
 const HOPS_IN_A_STEP: usize = 2;
 /// A bounce below this, near the line or under it, counts as low.
 const LOW: f32 = LINE_Y - 4.0 * R;
 /// How far past a low bounce the aim guide shows, in pixels.
 const REBOUND: f32 = 150.0;
-/// How near two balls touch, as a part of their width. Below 1 lets a ball
-/// squeeze through a gap that looks wide enough.
-const TOUCH: f32 = 0.82;
 /// Seconds to enjoy an empty board before the next one.
 const REST: f32 = 1.4;
 /// Seconds left when the cat clock begins to tick aloud.
@@ -46,233 +25,6 @@ const POP_POINTS: u32 = 10;
 const DROP_POINTS: u32 = 20;
 const CLEAR_POINTS: u32 = 500;
 const MOST_STREAK: u32 = 5;
-
-struct Level {
-    rows: usize,
-    colours: usize,
-    /// Seconds on the cat clock until another row comes down.
-    seconds: f32,
-    /// How far ahead the aim guide shows, in pixels.
-    guide: f32,
-}
-
-const fn level(rows: usize, colours: usize, seconds: f32, guide: f32) -> Level {
-    Level {
-        rows,
-        colours,
-        seconds,
-        guide,
-    }
-}
-
-/// Nine boards, one for each of a cat's lives, each a little harder.
-const LEVELS: [Level; 9] = [
-    level(4, 3, 35.0, 300.0),
-    level(5, 3, 34.0, 280.0),
-    level(5, 4, 33.0, 260.0),
-    level(6, 4, 32.0, 240.0),
-    level(6, 5, 31.0, 220.0),
-    level(6, 5, 30.0, 200.0),
-    level(7, 5, 29.0, 180.0),
-    level(7, 6, 28.0, 160.0),
-    level(7, 6, 27.0, 140.0),
-];
-pub const BOARDS: usize = LEVELS.len();
-
-type Place = (usize, usize);
-
-/// Rows of balls, every other one half a ball to the right and one shorter.
-#[derive(Clone)]
-pub struct Board {
-    cells: [[Option<usize>; COLUMNS]; ROWS],
-    /// Whether the top row is a shifted one. Flips as each new row pushes the
-    /// others down, so that every row keeps its place from side to side.
-    shifted: bool,
-}
-
-/// What a ball does where it settles.
-struct Outcome {
-    /// The balls that match, or none when there are fewer than three.
-    popped: Vec<Place>,
-    /// Balls that nothing holds up any more.
-    dropped: Vec<(Place, usize)>,
-    /// How many match, itself included.
-    matching: usize,
-}
-
-impl Board {
-    fn empty() -> Board {
-        Board {
-            cells: [[None; COLUMNS]; ROWS],
-            shifted: false,
-        }
-    }
-
-    fn is_shifted(&self, row: usize) -> bool {
-        row.is_multiple_of(2) == self.shifted
-    }
-
-    fn row_length(&self, row: usize) -> usize {
-        COLUMNS - usize::from(self.is_shifted(row))
-    }
-
-    fn middle(&self, (row, column): Place) -> Vec2 {
-        let shift = if self.is_shifted(row) { R } else { 0.0 };
-        vec2(
-            LEFT + R + shift + column as f32 * 2.0 * R,
-            TOP + R + row as f32 * ROW_HEIGHT,
-        )
-    }
-
-    fn places(&self) -> impl Iterator<Item = Place> + '_ {
-        (0..ROWS).flat_map(|row| (0..self.row_length(row)).map(move |column| (row, column)))
-    }
-
-    fn get(&self, (row, column): Place) -> Option<usize> {
-        self.cells[row][column]
-    }
-
-    /// Every ball: its middle and its colour.
-    pub fn balls(&self) -> impl Iterator<Item = (Vec2, usize)> + '_ {
-        self.places()
-            .filter_map(|place| Some((self.middle(place), self.get(place)?)))
-    }
-
-    fn neighbours(&self, (row, column): Place) -> impl Iterator<Item = Place> + '_ {
-        // Columns to the lower left and right in the rows above and below.
-        let near = usize::from(self.is_shifted(row));
-        [
-            (Some(row), column.checked_sub(1)),
-            (Some(row), Some(column + 1)),
-            (row.checked_sub(1), (column + near).checked_sub(1)),
-            (row.checked_sub(1), Some(column + near)),
-            (Some(row + 1), (column + near).checked_sub(1)),
-            (Some(row + 1), Some(column + near)),
-        ]
-        .into_iter()
-        .filter_map(|(row, column)| Some((row?, column?)))
-        .filter(|&(row, column)| row < ROWS && column < self.row_length(row))
-    }
-
-    /// Every place joined to `starts` through places that `pass`.
-    fn joined(&self, starts: Vec<Place>, pass: impl Fn(Place) -> bool) -> Vec<Place> {
-        let mut found = starts;
-        found.retain(|place| pass(*place));
-        let mut next = 0;
-        while let Some(place) = found.get(next).copied() {
-            next += 1;
-            for near in self.neighbours(place) {
-                if pass(near) && !found.contains(&near) {
-                    found.push(near);
-                }
-            }
-        }
-        found
-    }
-
-    /// Puts a ball in an empty place and takes out all that pops or drops.
-    fn put(&mut self, place: Place, colour: usize) -> Outcome {
-        self.cells[place.0][place.1] = Some(colour);
-        let mut popped = self.joined(vec![place], |near| self.get(near) == Some(colour));
-        let matching = popped.len();
-        if matching < 3 {
-            popped.clear();
-        }
-        self.remove(&popped);
-        let loose = self.loose();
-        let dropped = loose
-            .iter()
-            .filter_map(|place| Some((*place, self.get(*place)?)))
-            .collect();
-        self.remove(&loose);
-        Outcome {
-            popped,
-            dropped,
-            matching,
-        }
-    }
-
-    fn remove(&mut self, places: &[Place]) {
-        for &(row, column) in places {
-            self.cells[row][column] = None;
-        }
-    }
-
-    /// Balls with nothing between them and the top to hold on to.
-    fn loose(&self) -> Vec<Place> {
-        let top = (0..self.row_length(0)).map(|column| (0, column)).collect();
-        let held = self.joined(top, |place| self.get(place).is_some());
-        self.places()
-            .filter(|place| self.get(*place).is_some() && !held.contains(place))
-            .collect()
-    }
-
-    fn colours(&self) -> Vec<usize> {
-        let mut colours: Vec<usize> = self.balls().map(|(_, colour)| colour).collect();
-        colours.sort_unstable();
-        colours.dedup();
-        colours
-    }
-
-    fn lowest(&self) -> usize {
-        let filled = self.places().filter(|place| self.get(*place).is_some());
-        filled.map(|(row, _)| row).max().unwrap_or(0)
-    }
-
-    /// Whether a flying ball at this point has met the top or another ball.
-    fn stops(&self, at: Vec2) -> bool {
-        if at.y <= TOP + R {
-            return true;
-        }
-        // Only the rows beside it can be near enough to touch.
-        let above = ((at.y - TOP - R) / ROW_HEIGHT) as usize;
-        (above.saturating_sub(1)..(above + 3).min(ROWS)).any(|row| {
-            (0..self.row_length(row)).any(|column| {
-                let place = (row, column);
-                self.get(place).is_some() && self.middle(place).distance(at) < 2.0 * R * TOUCH
-            })
-        })
-    }
-
-    /// The nearest empty place that has something to hold on to.
-    fn settle(&self, at: Vec2) -> Option<Place> {
-        let distance = |place: &Place| self.middle(*place).distance(at);
-        self.places()
-            .filter(|place| self.get(*place).is_none())
-            .filter(|place| {
-                place.0 == 0 || self.neighbours(*place).any(|near| self.get(near).is_some())
-            })
-            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
-    }
-}
-
-/// A ball on its way.
-#[derive(Clone, Copy)]
-pub struct Flight {
-    pub at: Vec2,
-    way: Vec2,
-}
-
-impl Flight {
-    fn new(angle: f32) -> Flight {
-        Flight {
-            at: PAW,
-            way: vec2(angle.sin(), -angle.cos()),
-        }
-    }
-
-    /// Moves a little, turning back at the sides. Returns whether it bounced.
-    fn hop(&mut self) -> bool {
-        self.at += self.way * HOP;
-        let inside = self.at.x.clamp(LEFT + R, RIGHT - R);
-        let bounced = inside != self.at.x;
-        if bounced {
-            self.at.x = 2.0 * inside - self.at.x;
-            self.way.x = -self.way.x;
-        }
-        bounced
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
@@ -403,36 +155,13 @@ impl Sim {
         self.rng.gen_range(0, below as u32) as usize
     }
 
-    /// Fills a new board, the same on both sides and with colours in clumps.
+    /// Fills a new board using the level's puzzle pattern.
     fn lay_out(&mut self) {
-        let Level { rows, colours, .. } = *self.level();
-        self.board = Board::empty();
-        self.clock = self.level().seconds;
-        for row in 0..rows {
-            let length = self.board.row_length(row);
-            for column in 0..length.div_ceil(2) {
-                let colour = self.clump((row, column), colours);
-                self.board.cells[row][column] = Some(colour);
-                self.board.cells[row][length - 1 - column] = Some(colour);
-            }
-        }
+        let level = self.level();
+        self.board = lay_out(level, &self.rng);
+        self.clock = level.seconds;
         self.loaded = self.deal();
         self.next = self.deal();
-    }
-
-    /// Often the colour of a ball beside this place, otherwise any of the first
-    /// `colours`.
-    fn clump(&self, place: Place, colours: usize) -> usize {
-        let near: Vec<usize> = self
-            .board
-            .neighbours(place)
-            .filter_map(|near| self.board.get(near))
-            .collect();
-        if !near.is_empty() && self.chance(100) < 45 {
-            near[self.chance(near.len())]
-        } else {
-            self.chance(colours)
-        }
     }
 
     /// A colour that is still on the board, so every ball is of use.
@@ -644,7 +373,9 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
+    use super::super::board::{LEFT, RIGHT};
     use super::*;
+    use macroquad::math::vec2;
 
     fn from_seed(seed: u64) -> Start {
         Start {

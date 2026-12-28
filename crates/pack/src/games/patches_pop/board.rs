@@ -1,0 +1,226 @@
+//! The hex-nested wool grid, ball flight, matching, and loose-ball drops.
+//!
+//! Adapted from MoBeReal's Bubble Shooter (MIT, see CREDITS.md). Distances are
+//! virtual pixels.
+
+use kit::WIDTH;
+use macroquad::math::{Vec2, vec2};
+
+/// A ball's radius.
+pub const R: f32 = 25.0;
+pub const COLUMNS: usize = 13;
+/// One more row than can be filled, for a ball that settles below the line.
+pub const ROWS: usize = LINE + 2;
+/// Wool in this row or lower ends the game.
+pub const LINE: usize = 11;
+/// Rows are closer than a ball is tall, as the balls nest.
+pub const ROW_HEIGHT: f32 = R * 1.732;
+
+/// The box the wool flies in.
+pub const LEFT: f32 = (WIDTH - COLUMNS as f32 * 2.0 * R) / 2.0;
+pub const RIGHT: f32 = WIDTH - LEFT;
+pub const TOP: f32 = 20.0;
+pub const LINE_Y: f32 = TOP + LINE as f32 * ROW_HEIGHT + 7.0;
+pub const PAW: Vec2 = vec2(WIDTH / 2.0, 640.0);
+
+/// A ball flies in short hops, so that it cannot pass through another. The aim
+/// guide takes the same hops, so it always shows the truth.
+pub const HOP: f32 = 5.0;
+/// How near two balls touch, as a part of their width. Below 1 lets a ball
+/// squeeze through a gap that looks wide enough.
+const TOUCH: f32 = 0.82;
+
+pub type Place = (usize, usize);
+
+/// Rows of balls, every other one half a ball to the right and one shorter.
+#[derive(Clone)]
+pub struct Board {
+    pub cells: [[Option<usize>; COLUMNS]; ROWS],
+    /// Whether the top row is a shifted one. Flips as each new row pushes the
+    /// others down, so that every row keeps its place from side to side.
+    pub shifted: bool,
+}
+
+/// What a ball does where it settles.
+pub struct Outcome {
+    /// The balls that match, or none when there are fewer than three.
+    pub popped: Vec<Place>,
+    /// Balls that nothing holds up any more.
+    pub dropped: Vec<(Place, usize)>,
+    /// How many match, itself included.
+    pub matching: usize,
+}
+
+impl Board {
+    pub fn empty() -> Board {
+        Board {
+            cells: [[None; COLUMNS]; ROWS],
+            shifted: false,
+        }
+    }
+
+    pub fn is_shifted(&self, row: usize) -> bool {
+        row.is_multiple_of(2) == self.shifted
+    }
+
+    pub fn row_length(&self, row: usize) -> usize {
+        COLUMNS - usize::from(self.is_shifted(row))
+    }
+
+    pub fn middle(&self, (row, column): Place) -> Vec2 {
+        let shift = if self.is_shifted(row) { R } else { 0.0 };
+        vec2(
+            LEFT + R + shift + column as f32 * 2.0 * R,
+            TOP + R + row as f32 * ROW_HEIGHT,
+        )
+    }
+
+    pub fn places(&self) -> impl Iterator<Item = Place> + '_ {
+        (0..ROWS).flat_map(|row| (0..self.row_length(row)).map(move |column| (row, column)))
+    }
+
+    pub fn get(&self, (row, column): Place) -> Option<usize> {
+        self.cells[row][column]
+    }
+
+    /// Every ball: its middle and its colour.
+    pub fn balls(&self) -> impl Iterator<Item = (Vec2, usize)> + '_ {
+        self.places()
+            .filter_map(|place| Some((self.middle(place), self.get(place)?)))
+    }
+
+    pub fn neighbours(&self, (row, column): Place) -> impl Iterator<Item = Place> + '_ {
+        // Columns to the lower left and right in the rows above and below.
+        let near = usize::from(self.is_shifted(row));
+        [
+            (Some(row), column.checked_sub(1)),
+            (Some(row), Some(column + 1)),
+            (row.checked_sub(1), (column + near).checked_sub(1)),
+            (row.checked_sub(1), Some(column + near)),
+            (Some(row + 1), (column + near).checked_sub(1)),
+            (Some(row + 1), Some(column + near)),
+        ]
+        .into_iter()
+        .filter_map(|(row, column)| Some((row?, column?)))
+        .filter(|&(row, column)| row < ROWS && column < self.row_length(row))
+    }
+
+    /// Every place joined to `starts` through places that `pass`.
+    fn joined(&self, starts: Vec<Place>, pass: impl Fn(Place) -> bool) -> Vec<Place> {
+        let mut found = starts;
+        found.retain(|place| pass(*place));
+        let mut next = 0;
+        while let Some(place) = found.get(next).copied() {
+            next += 1;
+            for near in self.neighbours(place) {
+                if pass(near) && !found.contains(&near) {
+                    found.push(near);
+                }
+            }
+        }
+        found
+    }
+
+    /// Puts a ball in an empty place and takes out all that pops or drops.
+    pub fn put(&mut self, place: Place, colour: usize) -> Outcome {
+        self.cells[place.0][place.1] = Some(colour);
+        let mut popped = self.joined(vec![place], |near| self.get(near) == Some(colour));
+        let matching = popped.len();
+        if matching < 3 {
+            popped.clear();
+        }
+        self.remove(&popped);
+        let loose = self.loose();
+        let dropped = loose
+            .iter()
+            .filter_map(|place| Some((*place, self.get(*place)?)))
+            .collect();
+        self.remove(&loose);
+        Outcome {
+            popped,
+            dropped,
+            matching,
+        }
+    }
+
+    pub fn remove(&mut self, places: &[Place]) {
+        for &(row, column) in places {
+            self.cells[row][column] = None;
+        }
+    }
+
+    /// Balls with nothing between them and the top to hold on to.
+    pub fn loose(&self) -> Vec<Place> {
+        let top = (0..self.row_length(0)).map(|column| (0, column)).collect();
+        let held = self.joined(top, |place| self.get(place).is_some());
+        self.places()
+            .filter(|place| self.get(*place).is_some() && !held.contains(place))
+            .collect()
+    }
+
+    pub fn colours(&self) -> Vec<usize> {
+        let mut colours: Vec<usize> = self.balls().map(|(_, colour)| colour).collect();
+        colours.sort_unstable();
+        colours.dedup();
+        colours
+    }
+
+    pub fn lowest(&self) -> usize {
+        let filled = self.places().filter(|place| self.get(*place).is_some());
+        filled.map(|(row, _)| row).max().unwrap_or(0)
+    }
+
+    /// Whether a flying ball at this point has met the top or another ball.
+    pub fn stops(&self, at: Vec2) -> bool {
+        if at.y <= TOP + R {
+            return true;
+        }
+        // Only the rows beside it can be near enough to touch.
+        let above = ((at.y - TOP - R) / ROW_HEIGHT) as usize;
+        (above.saturating_sub(1)..(above + 3).min(ROWS)).any(|row| {
+            (0..self.row_length(row)).any(|column| {
+                let place = (row, column);
+                self.get(place).is_some() && self.middle(place).distance(at) < 2.0 * R * TOUCH
+            })
+        })
+    }
+
+    /// The nearest empty place that has something to hold on to.
+    pub fn settle(&self, at: Vec2) -> Option<Place> {
+        let distance = |place: &Place| self.middle(*place).distance(at);
+        self.places()
+            .filter(|place| self.get(*place).is_none())
+            .filter(|place| {
+                place.0 == 0 || self.neighbours(*place).any(|near| self.get(near).is_some())
+            })
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+    }
+}
+
+/// A ball on its way.
+#[derive(Clone, Copy)]
+pub struct Flight {
+    pub at: Vec2,
+    way: Vec2,
+}
+
+impl Flight {
+    pub fn new(angle: f32) -> Flight {
+        Flight {
+            at: PAW,
+            way: vec2(angle.sin(), -angle.cos()),
+        }
+    }
+
+    /// Moves a little, turning back at the sides. Returns whether it bounced.
+    pub fn hop(&mut self) -> bool {
+        self.at += self.way * HOP;
+        let inside = self.at.x.clamp(LEFT + R, RIGHT - R);
+        let bounced = inside != self.at.x;
+        if bounced {
+            self.at.x = 2.0 * inside - self.at.x;
+            self.way.x = -self.way.x;
+        }
+        bounced
+    }
+}

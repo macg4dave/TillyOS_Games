@@ -1,15 +1,19 @@
 //! Patches Pop: Patches bats wool at the wool above, and three alike pop.
 
+mod board;
+mod levels;
 mod sim;
 
+use board::{LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, TOP};
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
 use kit::{
     Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
     palette, props,
 };
+use levels::BOARDS;
 use macroquad::prelude::*;
-use sim::{BOARDS, Event, Input, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, Sim, TOP};
+use sim::{Event, Input, Sim};
 
 pub const INFO: GameInfo = GameInfo {
     id: "patches-pop",
@@ -19,7 +23,7 @@ pub const INFO: GameInfo = GameInfo {
         "Pointer, or Left and Right: aim",
         "Click, Space or Up: fire",
         "Two-finger tap or Down: swap",
-        "Clear nine boards. Mind the clock!",
+        "Clear 20 boards. Mind the clock!",
     ],
     relaxed: "No clock, no rush",
     music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
@@ -37,7 +41,7 @@ pub const INFO: GameInfo = GameInfo {
         Badge {
             id: "win",
             name: "Cosy catnap",
-            how: "Clear all nine boards",
+            how: "Clear all 20 boards",
         },
     ],
     start: |start| Box::new(PatchesPop::new(start)),
