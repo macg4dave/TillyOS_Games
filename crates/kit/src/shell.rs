@@ -232,7 +232,6 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
             }
         }
         game.draw(kit);
-        kit.bursts.draw();
 
         let next = match &mut stage {
             Stage::Ready => {

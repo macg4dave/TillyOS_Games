@@ -7,6 +7,10 @@ use macroquad::rand::RandGenerator;
 
 pub const LIVES: u32 = 3;
 pub const ZOOMIES: f32 = 5.0;
+/// How long a lemon turns the world upside down, turning time included.
+pub const TOPSY: f32 = 6.0;
+/// How long the world takes to turn over.
+pub const TURN: f32 = 0.4;
 /// How far ahead the level is built: just beyond the right of the screen.
 const AHEAD: f32 = 1700.0;
 const BEHIND: f32 = 500.0;
@@ -36,6 +40,8 @@ const CLIMB: f32 = 24.0;
 pub enum Kind {
     Wool,
     Catnip,
+    /// Cats cannot stand the smell: it turns the world upside down.
+    Lemon,
     Plant,
     Mug,
     Books,
@@ -45,7 +51,7 @@ impl Kind {
     pub fn size(self) -> (f32, f32) {
         match self {
             Kind::Wool => (34.0, 34.0),
-            Kind::Catnip => (46.0, 46.0),
+            Kind::Catnip | Kind::Lemon => (46.0, 46.0),
             Kind::Plant => (46.0, 84.0),
             Kind::Mug => (44.0, 48.0),
             Kind::Books => (84.0, 54.0),
@@ -86,6 +92,7 @@ pub enum Event {
         y: f32,
         look: u32,
     },
+    Yuck,
     Zoomies,
     Smash {
         kind: Kind,
@@ -115,6 +122,7 @@ pub struct Sim {
     built: f32,
     last_top: f32,
     next_catnip: f32,
+    next_lemon: f32,
 
     pub travelled: f32,
     pub y: f32,
@@ -127,6 +135,8 @@ pub struct Sim {
     early: f32,
     pub safe: f32,
     pub zoomies: f32,
+    /// Seconds left upside down.
+    pub topsy: f32,
     pub lives: u32,
     /// Wool collected since the last bump.
     pub streak: u32,
@@ -155,6 +165,7 @@ impl Sim {
             built: 1100.0,
             last_top: 560.0,
             next_catnip: 9000.0,
+            next_lemon: 6000.0,
             travelled: 0.0,
             y: 560.0,
             rise: 0.0,
@@ -165,6 +176,7 @@ impl Sim {
             early: 0.0,
             safe: 0.0,
             zoomies: 0.0,
+            topsy: 0.0,
             lives: LIVES,
             streak: 0,
             points: 0,
@@ -204,6 +216,13 @@ impl Sim {
         if self.zoomies > 0.0 {
             self.zoomies = (self.zoomies - STEP).max(0.0);
             self.safe = self.safe.max(1.0);
+        }
+        if self.topsy > 0.0 {
+            self.topsy = (self.topsy - STEP).max(0.0);
+            // Nobody can see where they are going while the world turns.
+            if !(TURN..TOPSY - TURN).contains(&self.topsy) {
+                self.safe = self.safe.max(0.7);
+            }
         }
 
         self.jump(input);
@@ -314,7 +333,8 @@ impl Sim {
         self.things.retain(|thing| {
             let (width, height) = thing.kind.size();
             // Generous for treats, forgiving for obstacles.
-            let reach = if thing.kind.obstacle() { -8.0 } else { 14.0 };
+            let treat = matches!(thing.kind, Kind::Wool | Kind::Catnip);
+            let reach = if !treat { -8.0 } else { 14.0 };
             let hit = (thing.x - x).abs() < width / 2.0 + HALF_WIDTH + reach
                 && thing.y > y - TALL - reach
                 && thing.y - height < y + reach;
@@ -332,11 +352,19 @@ impl Sim {
                 }
                 Kind::Catnip => {
                     self.zoomies = ZOOMIES;
+                    // Catnip cures everything.
+                    self.topsy = self.topsy.min(TURN);
                     self.events.push(Event::Zoomies);
                 }
                 _ if zoomies => {
                     self.points += 50;
                     self.events.push(Event::Smash { kind, x, y });
+                }
+                Kind::Lemon => {
+                    // Another lemon keeps the world turned instead of turning it again.
+                    let turned = self.topsy > TURN;
+                    self.topsy = if turned { TOPSY - TURN } else { TOPSY };
+                    self.events.push(Event::Yuck);
                 }
                 _ if self.safe <= 0.0 => {
                     self.hurt();
@@ -368,10 +396,12 @@ impl Sim {
             self.arc_of_wool(self.built + gap / 2.0, self.last_top.min(top), pace);
 
             let mut at = start + 1.2 * pace;
+            let mut last = start;
             while at < end - 0.6 * pace {
                 let kinds = [Kind::Plant, Kind::Mug, Kind::Books];
                 let kind = kinds[self.rng.gen_range(0, kinds.len() as u32) as usize];
                 self.place(kind, at, top);
+                last = at;
                 if self.rng.gen_range(0.0, 1.0) < 0.6 {
                     self.arc_of_wool(at, top, pace);
                 }
@@ -394,6 +424,10 @@ impl Sim {
             if end > self.next_catnip {
                 self.place(Kind::Catnip, end - 0.3 * pace, top - 130.0);
                 self.next_catnip = end + self.rng.gen_range(14_000.0, 22_000.0);
+            } else if end > self.next_lemon && end - last > 1.1 * pace {
+                // Clear of the last jump, so running underneath always dodges it.
+                self.place(Kind::Lemon, end - 0.3 * pace, top - 130.0);
+                self.next_lemon = end + self.rng.gen_range(10_000.0, 18_000.0);
             }
             self.built = end;
             self.last_top = top;
@@ -451,11 +485,21 @@ mod tests {
 
     #[test]
     fn every_level_can_be_finished_without_a_bump() {
+        let mut lemons = 0;
         for seed in 0..200 {
             let mut sim = Sim::new(seed);
             for _ in 0..(180.0 / STEP) as u32 {
                 let input = sim.autopilot();
                 sim.step(input);
+                lemons += sim
+                    .things
+                    .iter()
+                    .filter(|thing| thing.kind == Kind::Lemon)
+                    .count();
+                assert_eq!(
+                    sim.topsy, 0.0,
+                    "a lemon could not be dodged in level {seed}"
+                );
                 assert_eq!(
                     sim.lives, LIVES,
                     "bumped in level {seed} at {}",
@@ -463,6 +507,7 @@ mod tests {
                 );
             }
         }
+        assert!(lemons > 0);
     }
 
     #[test]
@@ -515,6 +560,32 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, Event::Smash { .. }))
         );
+    }
+
+    #[test]
+    fn a_lemon_turns_the_world_over_for_a_while_and_catnip_cures_it() {
+        let eat = |kind| Thing {
+            kind,
+            x: 100.0,
+            y: 540.0,
+            look: 0,
+        };
+        let mut sim = Sim::new(1);
+        sim.things = vec![eat(Kind::Lemon)];
+        run(&mut sim, 0.5, Input::default());
+        assert!(sim.topsy > 5.0);
+        assert_eq!(sim.lives, LIVES);
+
+        let mut cured = Sim::new(1);
+        cured.topsy = 5.0;
+        cured.things = vec![eat(Kind::Catnip)];
+        run(&mut cured, 1.0, Input::default());
+        assert_eq!(cured.topsy, 0.0);
+
+        sim.surfaces[0].end = 1e6;
+        sim.things.clear();
+        run(&mut sim, TOPSY, Input::default());
+        assert_eq!(sim.topsy, 0.0);
     }
 
     #[test]

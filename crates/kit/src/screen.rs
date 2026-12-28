@@ -6,6 +6,7 @@
 //! macroquad's `letterbox` example.
 
 use macroquad::prelude::*;
+use std::cell::Cell;
 
 pub const WIDTH: f32 = 1280.0;
 pub const HEIGHT: f32 = 720.0;
@@ -33,6 +34,8 @@ pub struct Screen {
     shake: f32,
     /// How far the shake moves this frame.
     jolt: Vec2,
+    /// How tall the world is drawn: 1 is normal and -1 is upside down.
+    tall: Cell<f32>,
 }
 
 fn canvas(scale: f32) -> RenderTarget {
@@ -53,6 +56,7 @@ impl Screen {
             place: Rect::new(0.0, 0.0, WIDTH, HEIGHT),
             shake: 0.0,
             jolt: Vec2::ZERO,
+            tall: Cell::new(1.0),
         })
     }
 
@@ -89,6 +93,7 @@ impl Screen {
         let pixels = |x: f32| (x * self.scale).round() as i32;
         set_camera(&Camera2D {
             target: whole.target + self.jolt,
+            zoom: whole.zoom * vec2(1.0, self.tall.get()),
             render_target: Some(self.canvas.clone()),
             viewport: Some((
                 pixels(left),
@@ -110,6 +115,18 @@ impl Screen {
             draw();
             self.aim(0.0, WIDTH);
         }
+    }
+
+    /// Runs `draw` with the picture turned head over heels: `tall` is 1 for the
+    /// right way up, -1 for upside down, and in between while turning.
+    pub fn tumble(&self, tall: f32, draw: impl FnOnce()) {
+        // Never quite flat, as nothing can be drawn with no height.
+        let tall = if tall.abs() < 0.02 { 0.02 } else { tall };
+        self.tall.set(tall);
+        self.aim(0.0, WIDTH);
+        draw();
+        self.tall.set(1.0);
+        self.aim(0.0, WIDTH);
     }
 
     /// Puts the finished canvas in the window.

@@ -23,6 +23,8 @@ pub enum Sound {
     Hurt,
     /// A long mew, going down.
     Fall,
+    /// "Bleurgh!"
+    Yuck,
     /// Things she can knock into.
     Clink,
     Thump,
@@ -36,12 +38,13 @@ pub enum Sound {
 /// How many pitches `Sound::Pick` has.
 const PICKS: u8 = 6;
 
-const SINGLE: [Sound; 11] = [
+const SINGLE: [Sound; 12] = [
     Sound::Jump,
     Sound::AirJump,
     Sound::Land,
     Sound::Hurt,
     Sound::Fall,
+    Sound::Yuck,
     Sound::Clink,
     Sound::Thump,
     Sound::Rustle,
@@ -228,6 +231,31 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
             )];
             if version % 2 == 1 {
                 notes.push(slide(0.05, length, 1500.0 * key, 380.0 * key, 0.12));
+            }
+            notes
+        }
+        // A gurgling grumble, a spit, and a wobbly slide as the world turns.
+        Sound::Yuck => {
+            let length = any(0.3, 0.42);
+            let mut notes = vec![
+                mew(
+                    0.0,
+                    length,
+                    [420.0 * key, 560.0 * key, 260.0 * key],
+                    0.9,
+                    0.5,
+                ),
+                with(Voice::Rustle, slide(length, 0.14, 30.0, 30.0, 0.4)),
+            ];
+            let (from, to) = if version.is_multiple_of(2) {
+                (700.0, 180.0)
+            } else {
+                (200.0, 760.0)
+            };
+            for i in 0..4 {
+                let part = i as f32 / 4.0;
+                let note = (from + (to - from) * part) * key;
+                notes.push(slide(0.1 + part * 0.45, 0.13, note, note * 0.75, 0.16));
             }
             notes
         }

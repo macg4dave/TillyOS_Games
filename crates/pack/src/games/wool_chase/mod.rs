@@ -9,7 +9,7 @@ use kit::input::{Action, held, pressed};
 use kit::{Align, Game, GameInfo, Kit, STEP, Sound, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use rooms::Rooms;
-use sim::{Event, Input, Kind, LIVES, Sim, Surface, Thing, ZOOMIES};
+use sim::{Event, Input, Kind, LIVES, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
 use std::f32::consts::PI;
 
 pub const INFO: GameInfo = GameInfo {
@@ -39,6 +39,7 @@ const YARNS: [Color; 7] = [
     Color::from_hex(0x6FB4FF),
     Color::from_hex(0xC78BFF),
 ];
+const LEMON: Color = Color::from_hex(0xFFE96B);
 const WOOL_FRAMES: usize = 24;
 /// Seconds for a ball of wool to turn once.
 const WOOL_TURN: f32 = 1.4;
@@ -144,6 +145,13 @@ impl WoolChase {
         draw::standing_frame(&self.dusty, frame, 9, feet, 196.0, pose);
     }
 
+    /// Which way up the world is, for `Screen::tumble`.
+    fn tall(&self) -> f32 {
+        let topsy = self.sim.topsy;
+        let turned = (topsy / TURN).min((TOPSY - topsy) / TURN).clamp(0.0, 1.0);
+        (turned * PI).cos()
+    }
+
     fn draw_status(&self, kit: &Kit) {
         let sim = &self.sim;
         for i in 0..LIVES {
@@ -169,15 +177,21 @@ impl WoolChase {
         write(&format!("Best {best}"), right, 95.0, 26.0, palette::GOLD);
 
         let middle = WIDTH / 2.0;
-        if sim.zoomies > 0.0 {
+        let mood = if sim.zoomies > 0.0 {
+            Some(("ZOOMIES!", sim.zoomies / ZOOMIES, palette::GOLD))
+        } else if sim.topsy > 0.0 {
+            Some(("YUCK! LEMON!", sim.topsy / TOPSY, LEMON))
+        } else {
+            None
+        };
+        if let Some((text, left, colour)) = mood {
             draw::panel(
                 Rect::new(middle - 176.0, 14.0, 352.0, 78.0),
                 20.0,
                 palette::INK,
             );
-            write("ZOOMIES!", middle, 58.0, 42.0, palette::GOLD);
-            let left = 320.0 * sim.zoomies / ZOOMIES;
-            draw_rectangle(middle - 160.0, 70.0, left, 12.0, palette::GOLD);
+            write(text, middle, 58.0, 42.0, colour);
+            draw_rectangle(middle - 160.0, 70.0, 320.0 * left, 12.0, colour);
         } else if sim.multiplier() > 1 {
             draw::panel(
                 Rect::new(middle - 96.0, 14.0, 192.0, 58.0),
@@ -244,6 +258,10 @@ impl Game for WoolChase {
                     kit.screen.shake(8.0);
                     kit.bursts.throw(paws, 30, 420.0, palette::LEAF);
                 }
+                Event::Yuck => {
+                    kit.sounds.play(Sound::Yuck);
+                    kit.bursts.throw(paws, 18, 320.0, LEMON);
+                }
                 Event::Smash { kind, x, y } => {
                     kit.sounds.play(knock(kind));
                     kit.screen.shake(10.0);
@@ -266,20 +284,24 @@ impl Game for WoolChase {
 
     fn draw(&self, kit: &Kit) {
         let start = self.sim.travelled - DUSTY_X;
-        self.rooms.draw(kit, start, self.clock);
-        for surface in &self.sim.surfaces {
-            let left = self.on_screen(surface.start);
-            if left < WIDTH + 40.0 {
-                self.draw_surface(surface, start);
+        // The status stays the right way up.
+        kit.screen.tumble(self.tall(), || {
+            self.rooms.draw(kit, start, self.clock);
+            for surface in &self.sim.surfaces {
+                let left = self.on_screen(surface.start);
+                if left < WIDTH + 40.0 {
+                    self.draw_surface(surface, start);
+                }
             }
-        }
-        for thing in &self.sim.things {
-            let x = self.on_screen(thing.x);
-            if (-80.0..WIDTH + 80.0).contains(&x) {
-                draw_thing(thing, x, &self.wool, self.clock);
+            for thing in &self.sim.things {
+                let x = self.on_screen(thing.x);
+                if (-80.0..WIDTH + 80.0).contains(&x) {
+                    draw_thing(thing, x, &self.wool, self.clock);
+                }
             }
-        }
-        self.draw_dusty();
+            self.draw_dusty();
+            kit.bursts.draw();
+        });
         self.draw_status(kit);
     }
 
@@ -325,6 +347,10 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, clock: f32) {
                 draw_leaf(vec2(x, middle + 14.0), tip, 8.0);
             }
         }
+        Kind::Lemon => {
+            let middle = y - 23.0 + (get_time() as f32 * 4.0).sin() * 5.0;
+            draw_lemon(x, middle);
+        }
         Kind::Plant => {
             for (dx, dy) in [
                 (-30.0, -56.0),
@@ -358,6 +384,31 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, clock: f32) {
                 draw_rectangle(x + width / 2.0 - 14.0, top + 5.0, 11.0, 9.0, palette::PAPER);
             }
         }
+    }
+}
+
+/// A sulky lemon on a spiky badge, so it never looks like a treat.
+fn draw_lemon(x: f32, y: f32) {
+    let middle = vec2(x, y);
+    for (size, colour) in [(40.0, palette::INK), (34.0, palette::MULBERRY)] {
+        for i in 0..10_u8 {
+            let way = Vec2::from_angle(f32::from(i) * PI / 5.0 + 0.3);
+            let side = way.perp() * size * 0.3;
+            let base = middle + way * size * 0.6;
+            draw_triangle(middle + way * size, base + side, base - side, colour);
+        }
+        draw_circle(x, y, size * 0.72, colour);
+    }
+    for (grow, colour) in [(3.0, palette::INK), (0.0, LEMON)] {
+        for side in [-1.0, 1.0] {
+            draw_circle(x + side * 19.0, y - side * 5.0, 4.0 + grow, colour);
+        }
+        draw_ellipse(x, y, 18.0 + grow, 13.0 + grow, -15.0, colour);
+    }
+    for side in [-1.0, 1.0] {
+        draw_circle(x + side * 6.0, y - 3.0, 2.2, palette::INK);
+        // Mouth corners turned down.
+        draw_line(x, y + 4.0, x + side * 5.0, y + 7.0, 2.5, palette::INK);
     }
 }
 
