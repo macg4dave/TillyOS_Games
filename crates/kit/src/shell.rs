@@ -59,6 +59,8 @@ pub struct GameInfo {
     /// What is different in a relaxed game.
     pub relaxed: &'static str,
     pub badges: &'static [Badge],
+    /// An Ogg file that plays round and round.
+    pub music: &'static [u8],
     pub start: fn(Start) -> Box<dyn Game>,
 }
 
@@ -373,6 +375,7 @@ enum Choice {
 
 /// Plays a game until the player leaves it.
 pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
+    kit.sounds.play_music(info.music).await;
     let menu = || Menu::new(440.0, 330.0, 400.0);
     let demo = kit.demo.is_some();
     let mut mode = Mode::relaxed(!demo && kit.saves.flag("relaxed", false));

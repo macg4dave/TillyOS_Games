@@ -32,7 +32,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
 | `crates/artist` | Draws the spinning wool sheet and the app icon from code. Not part of the game |
 | `crates/pack/linux` | The app menu entry and changelog for the Debian package |
-| `assets` | Pictures and fonts, embedded in the program at build time, and the app icon |
+| `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games

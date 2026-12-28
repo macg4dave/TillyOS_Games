@@ -107,6 +107,6 @@ cargo run --release -- yarn-pop --demo 10 --shot target/shot.png
 
 ## Licence
 
-The code is under the [GNU General Public License, version 3](LICENSE.md) only. [CREDITS.md](CREDITS.md) lists borrowed code, and the Lilita One font has [its own licence](assets/fonts/LilitaOne-OFL.txt).
+The code is under the [GNU General Public License, version 3](LICENSE.md) only. [CREDITS.md](CREDITS.md) lists borrowed code, music and cat recordings, and the Lilita One font has [its own licence](assets/fonts/LilitaOne-OFL.txt).
 
 Ruby and Dusty mascot artwork (`assets/pictures/` and `art/dusty/`) is copyright © 2026 Dave (`@macg4dave`) and licensed separately under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See [My_Mascots](https://github.com/macg4dave/My_Mascots) for the canonical artwork and usage guidelines.

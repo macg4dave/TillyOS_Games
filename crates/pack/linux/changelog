@@ -1,5 +1,6 @@
 tillyos-games (0.1.0-1) trixie; urgency=medium
 
   * First package: Dusty's Wool Chase, Yarn Pop and Cable Tangle.
+  * Real cats among Dusty's sounds, and music for each game.
 
  -- TillyOS contributors <noreply@github.com>  Mon, 28 Dec 2026 20:00:00 +0000

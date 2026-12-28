@@ -13,6 +13,8 @@ enum Page {
 
 /// Shows the launcher until a game is picked. `None` means quit.
 pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
+    let music = include_bytes!("../../../assets/music/title.ogg");
+    kit.sounds.play_music(music).await;
     let mascots = draw::picture(include_bytes!(
         "../../../assets/pictures/ruby-and-dusty-sitting.png"
     ));

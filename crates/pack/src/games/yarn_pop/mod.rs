@@ -22,6 +22,7 @@ pub const INFO: GameInfo = GameInfo {
         "Clear nine boards. Mind the clock!",
     ],
     relaxed: "No clock, no rush",
+    music: include_bytes!("../../../../../assets/music/yarn-pop.ogg"),
     badges: &[
         Badge {
             id: "streak",

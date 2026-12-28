@@ -24,6 +24,7 @@ pub const INFO: GameInfo = GameInfo {
         "Press the socket to finish early",
     ],
     relaxed: "No clock, no rush",
+    music: include_bytes!("../../../../../assets/music/cable-tangle.ogg"),
     badges: &[
         Badge {
             id: "long",

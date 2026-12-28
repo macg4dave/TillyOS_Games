@@ -1,18 +1,19 @@
-//! Every sound and the music, made from notes when the program starts.
+//! Every sound, made when the program starts from notes and recordings of cats,
+//! and the music.
 //!
 //! Each sound comes in several versions with chance in their making, so they
-//! differ from one game to the next, and the same one never plays twice running.
+//! differ from one game to the next, and all are heard before any comes back.
 
 use crate::Saves;
 use macroquad::audio::{self, PlaySoundParams, load_sound_from_bytes};
 use macroquad::rand::RandGenerator;
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
 const RATE: f32 = 44_100.0;
 /// How loud the music is at its usual level.
-const MUSIC_VOLUME: f32 = 0.35;
+const MUSIC_VOLUME: f32 = 0.18;
 /// Levels go from 0, which is off, to this.
 pub(crate) const LOUDEST: u32 = 5;
 const USUAL_MUSIC: u32 = 3;
@@ -71,13 +72,55 @@ fn every_sound() -> impl Iterator<Item = Sound> {
     SINGLE.into_iter().chain((0..PICKS).map(Sound::Pick))
 }
 
-/// How many versions of a sound to make: more for those heard most.
-fn versions(sound: Sound) -> usize {
+/// The recordings with these names, from `assets/sounds`. Each is one channel
+/// at `RATE`, 16 bits, with nothing but the plain header before the samples.
+macro_rules! recordings {
+    ($($name:literal)*) => {
+        &[$(include_bytes!(concat!("../../../assets/sounds/", $name, ".wav"))),*]
+    };
+}
+
+/// Real cats that can take the place of the made-up kitten in a sound.
+fn recordings(sound: Sound) -> &'static [&'static [u8]] {
     match sound {
-        Sound::Jump | Sound::Hurt | Sound::Fall => 7,
-        Sound::Pick(_) | Sound::Over | Sound::Select => 3,
+        Sound::Jump => recordings!(
+            "chirp-1" "chirp-2" "chirp-3" "chirp-4" "chirp-5" "chirp-6" "chirp-7" "chirp-8"
+            "trill-2" "trill-4"
+        ),
+        Sound::AirJump => recordings!(
+            "trill-1" "trill-2" "trill-3" "trill-4" "trill-5" "trill-6"
+        ),
+        Sound::Hurt => recordings!(
+            "mew-1" "mew-2" "mew-3" "mew-4" "mew-5" "mew-6" "mew-7" "mew-8"
+        ),
+        Sound::Fall => recordings!(
+            "wail-1" "wail-2" "wail-3" "wail-4" "wail-5" "wail-6" "wail-7"
+        ),
+        Sound::Yuck => recordings!("grumble-1" "grumble-2"),
+        Sound::Power => recordings!(
+            "happy-1" "happy-2" "happy-3" "happy-4" "happy-5" "happy-6" "trill-3" "trill-5"
+        ),
+        Sound::Over => recordings!("purr-1" "purr-2" "purr-3" "purr-4"),
+        _ => &[],
+    }
+}
+
+/// How many times each recording is used, each at its own pitch.
+const TAKES: usize = 2;
+/// How loud recordings are beside the made-up sounds.
+const RECORDED: f32 = 0.7;
+
+/// How many versions of a sound to make up from notes alone.
+fn made_up(sound: Sound) -> usize {
+    match sound {
+        Sound::Pick(_) | Sound::Select => 3,
+        _ if !recordings(sound).is_empty() => 3,
         _ => 5,
     }
+}
+
+fn versions(sound: Sound) -> usize {
+    made_up(sound) + recordings(sound).len() * TAKES
 }
 
 #[derive(Clone, Copy)]
@@ -359,37 +402,6 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
     }
 }
 
-/// Eight gentle bars: a bass note under a broken chord. Returns their length.
-fn music() -> (Vec<Note>, f32) {
-    const BEAT: f32 = 0.56;
-    let chords: [[i32; 4]; 8] = [
-        [-24, 0, 4, 11],
-        [-27, -3, 4, 7],
-        [-19, 0, 5, 9],
-        [-17, 2, 5, 11],
-        [-24, 0, 7, 11],
-        [-20, -1, 4, 7],
-        [-19, 0, 4, 9],
-        [-17, -1, 5, 9],
-    ];
-    let mut notes = Vec::new();
-    for (bar, [bass, low, middle, high]) in chords.into_iter().enumerate() {
-        let start = bar as f32 * BEAT * 4.0;
-        for beat in [0.0, 2.5] {
-            let note = pitch(bass);
-            notes.push(slide(start + beat * BEAT, BEAT * 2.0, note, note, 0.3));
-        }
-        for (i, step) in [low, middle, high, middle, low, high, middle]
-            .iter()
-            .enumerate()
-        {
-            let at = start + (i as f32 + 0.5) * BEAT / 2.0;
-            notes.push(slide(at, BEAT * 1.6, pitch(*step), pitch(*step), 0.12));
-        }
-    }
-    (notes, BEAT * 4.0 * chords.len() as f32)
-}
-
 /// The throat and mouth of a kitten: how loud each overtone of the voice is.
 /// `open` is how wide the mouth is, from 0 to 1, which turns "m" into "ow".
 fn mouth(pitch: f32, open: f32) -> [f32; 9] {
@@ -408,11 +420,9 @@ fn mouth(pitch: f32, open: f32) -> [f32; 9] {
     overtones.map(|loudness| loudness / all.max(1.0))
 }
 
-/// Mixes notes into samples. A note that runs past the end carries on from the
-/// start, so music loops without a gap.
+/// Mixes notes into samples. There must be room for them all.
 fn mix(notes: &[Note], seconds: f32) -> Vec<f32> {
     let mut samples = vec![0.0; (seconds * RATE).ceil() as usize];
-    let total = samples.len().max(1);
     let mut hiss = 0x2545_F491_u32;
     for note in notes {
         let first = (note.start * RATE) as usize;
@@ -475,25 +485,64 @@ fn mix(notes: &[Note], seconds: f32) -> Vec<f32> {
                     (voice + noise * 0.02) * flutter * shape
                 }
             };
-            samples[(first + i) % total] += sound * note.loudness;
+            samples[first + i] += sound * note.loudness;
         }
     }
     samples
 }
 
-/// One finished version of a sound, as a file.
+/// One finished version of a sound. After the made-up ones come the recordings,
+/// which replace the kitten but keep any bells, whistles or springs around it.
 fn version(sound: Sound, number: usize, rng: &RandGenerator) -> Vec<f32> {
-    let notes = notes(sound, number, rng);
+    let mut notes = notes(sound, number, rng);
+    let recording = number
+        .checked_sub(made_up(sound))
+        .and_then(|take| recordings(sound).get(take / TAKES));
+    if recording.is_some() {
+        notes.retain(|note| !matches!(note.voice, Voice::Mew { .. }));
+    }
     let ends = notes.iter().map(|note| note.start + note.length);
     let seconds = ends.fold(0.0, f32::max);
-    // Room at the end, so nothing wraps round to the start.
-    mix(&notes, seconds + 0.02)
+    // Room at the end for rounding.
+    let mut samples = mix(&notes, seconds + 0.02);
+    if let Some(recording) = recording {
+        let cat = at_speed(&recorded(recording), rng.gen_range(0.88, 1.16));
+        samples.resize(samples.len().max(cat.len()), 0.0);
+        for (sample, cat) in samples.iter_mut().zip(cat) {
+            *sample += cat * RECORDED;
+        }
+    }
+    samples
 }
+
+/// The samples of a file like those from [`wav`].
+fn recorded(file: &[u8]) -> Vec<f32> {
+    let samples = file.get(HEADER..).unwrap_or_default().chunks_exact(2);
+    samples
+        .map(|sample| f32::from(i16::from_le_bytes([sample[0], sample[1]])) / f32::from(i16::MAX))
+        .collect()
+}
+
+/// Plays samples faster and higher, or slower and lower.
+fn at_speed(samples: &[f32], speed: f32) -> Vec<f32> {
+    let count = (samples.len() as f32 / speed) as usize;
+    let at = |index: usize| samples.get(index).copied().unwrap_or_default();
+    (0..count)
+        .map(|i| {
+            let place = i as f32 * speed;
+            let index = place as usize;
+            at(index) + (at(index + 1) - at(index)) * place.fract()
+        })
+        .collect()
+}
+
+/// Bytes before the samples in a sound file.
+const HEADER: usize = 44;
 
 fn wav(samples: &[f32]) -> Vec<u8> {
     let rate = RATE as u32;
     let size = samples.len() as u32 * 2;
-    let mut file = Vec::with_capacity(44 + samples.len() * 2);
+    let mut file = Vec::with_capacity(HEADER + samples.len() * 2);
     file.extend(b"RIFF");
     file.extend((36 + size).to_le_bytes());
     file.extend(b"WAVEfmt ");
@@ -511,23 +560,37 @@ fn wav(samples: &[f32]) -> Vec<u8> {
     file
 }
 
-/// The versions of one sound, and which was played last.
-struct Bank {
-    versions: Vec<audio::Sound>,
-    last: Cell<usize>,
+/// Deals out the versions of a sound in any order. All of them are heard before
+/// any comes back, and never the same one twice running.
+#[derive(Default)]
+struct Bag {
+    left: Vec<usize>,
+    last: Option<usize>,
 }
 
-/// Picks any version but the last one.
-fn another(last: usize, count: usize, chance: u32) -> usize {
-    if count < 2 {
-        return 0;
+impl Bag {
+    fn next(&mut self, count: usize, chance: u32) -> usize {
+        if self.left.is_empty() {
+            let last = self.last;
+            self.left.extend((0..count).filter(|i| Some(*i) != last));
+        }
+        if self.left.is_empty() {
+            return 0;
+        }
+        let next = self.left.swap_remove(chance as usize % self.left.len());
+        self.last = Some(next);
+        next
     }
-    (last + 1 + chance as usize % (count - 1)) % count
+}
+
+struct Bank {
+    versions: Vec<audio::Sound>,
+    bag: RefCell<Bag>,
 }
 
 pub struct Sounds {
     banks: HashMap<Sound, Bank>,
-    music: audio::Sound,
+    music: Option<audio::Sound>,
     music_level: u32,
     effects_level: u32,
     muted: bool,
@@ -540,33 +603,34 @@ impl Sounds {
         rng.srand(macroquad::miniquad::date::now() as u64);
         let mut banks = HashMap::new();
         for sound in every_sound() {
-            let mut made = Vec::new();
-            for number in 0..versions(sound) {
-                made.push(load_sound_from_bytes(&wav(&version(sound, number, &rng))).await?);
+            let mut versions = Vec::new();
+            for number in 0..self::versions(sound) {
+                versions.push(load_sound_from_bytes(&wav(&version(sound, number, &rng))).await?);
             }
-            let last = Cell::new(0);
-            let versions = made;
-            banks.insert(sound, Bank { versions, last });
+            let bag = RefCell::default();
+            banks.insert(sound, Bank { versions, bag });
         }
-        let (notes, seconds) = music();
-        let music = load_sound_from_bytes(&wav(&mix(&notes, seconds))).await?;
-        audio::play_sound(
-            &music,
-            PlaySoundParams {
-                looped: true,
-                volume: 0.0,
-            },
-        );
-        let sounds = Sounds {
+        Ok(Sounds {
             banks,
-            music,
+            music: None,
             music_level: saves.number(MUSIC).unwrap_or(USUAL_MUSIC).min(LOUDEST),
             effects_level: saves.number(EFFECTS).unwrap_or(LOUDEST).min(LOUDEST),
             muted,
             rng,
-        };
-        sounds.set_music_volume();
-        Ok(sounds)
+        })
+    }
+
+    /// Changes the music to this Ogg file, which goes round and round.
+    pub async fn play_music(&mut self, file: &[u8]) {
+        // Unpacked music is big, so the last tune makes room for the next.
+        self.music = None;
+        // Without music, the games still play.
+        self.music = load_sound_from_bytes(file).await.ok();
+        if let Some(music) = &self.music {
+            let volume = self.music_volume();
+            let looped = true;
+            audio::play_sound(music, PlaySoundParams { looped, volume });
+        }
     }
 
     pub fn play(&self, sound: Sound) {
@@ -575,10 +639,16 @@ impl Sounds {
             other => other,
         };
         if let Some(bank) = self.banks.get(&sound).filter(|_| !self.muted) {
-            let next = another(bank.last.get(), bank.versions.len(), self.rng.rand());
-            bank.last.set(next);
+            let count = bank.versions.len();
+            let next = bank.bag.borrow_mut().next(count, self.rng.rand());
             if let Some(version) = bank.versions.get(next) {
-                let volume = self.effects_level as f32 / LOUDEST as f32;
+                // Cats are not always as loud, either.
+                let mood = if recordings(sound).is_empty() {
+                    1.0
+                } else {
+                    self.rng.gen_range(0.7, 1.0)
+                };
+                let volume = mood * self.effects_level as f32 / LOUDEST as f32;
                 let looped = false;
                 audio::play_sound(version, PlaySoundParams { looped, volume });
             }
@@ -610,10 +680,15 @@ impl Sounds {
         saves.set(EFFECTS, effects);
     }
 
-    fn set_music_volume(&self) {
+    fn music_volume(&self) -> f32 {
         let level = if self.muted { 0 } else { self.music_level };
-        let volume = MUSIC_VOLUME * level as f32 / USUAL_MUSIC as f32;
-        audio::set_sound_volume(&self.music, volume);
+        MUSIC_VOLUME * level as f32 / USUAL_MUSIC as f32
+    }
+
+    fn set_music_volume(&self) {
+        if let Some(music) = &self.music {
+            audio::set_sound_volume(music, self.music_volume());
+        }
     }
 }
 
@@ -629,9 +704,6 @@ mod tests {
 
     #[test]
     fn nothing_is_silent_or_loud_enough_to_distort() {
-        let (notes, seconds) = music();
-        let loudest = peak(&mix(&notes, seconds));
-        assert!((0.1..1.0).contains(&loudest), "music peaks at {loudest}");
         let rng = RandGenerator::new();
         for seed in 0..4 {
             rng.srand(seed);
@@ -640,7 +712,7 @@ mod tests {
                     let loudest = peak(&version(sound, number, &rng));
                     assert!(
                         (0.08..0.95).contains(&loudest),
-                        "{sound:?} peaks at {loudest}"
+                        "{sound:?} {number} peaks at {loudest}"
                     );
                 }
             }
@@ -648,18 +720,33 @@ mod tests {
     }
 
     #[test]
-    fn never_the_same_version_twice_running() {
-        for count in 2..8 {
-            for last in 0..count {
-                for chance in 0..50 {
-                    let next = another(last, count, chance);
-                    assert!(next < count && next != last);
-                }
+    fn recordings_have_the_plain_header_the_games_expect() {
+        for sound in every_sound() {
+            for file in recordings(sound) {
+                assert_eq!(file[..HEADER], wav(&recorded(file))[..HEADER], "{sound:?}");
             }
         }
     }
 
-    /// For listening: `cargo test -p kit -- --ignored`, then open the files in
+    #[test]
+    fn every_version_is_heard_before_any_comes_back() {
+        let rng = RandGenerator::new();
+        for count in 2..30 {
+            let mut bag = Bag::default();
+            let mut deal = |cards: usize| -> Vec<usize> {
+                (0..cards).map(|_| bag.next(count, rng.rand())).collect()
+            };
+            let mut first = deal(count);
+            let mut before = first[count - 1];
+            first.sort_unstable();
+            assert!(first.into_iter().eq(0..count));
+            for next in deal(count * 5) {
+                assert!(next < count && next != before);
+                before = next;
+            }
+        }
+    }
+
     /// `target/sounds`.
     #[test]
     #[ignore = "writes files to listen to"]
