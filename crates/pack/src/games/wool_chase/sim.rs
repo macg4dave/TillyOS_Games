@@ -18,8 +18,16 @@ pub const TURN: f32 = 0.4;
 /// Ruby hands out a big fish each time this many points go by.
 const TREAT_EVERY: u32 = 10_000;
 const TREAT_POINTS: u32 = 500;
-/// How far ahead the level is built: just beyond the right of the screen.
-const AHEAD: f32 = 1700.0;
+/// Ruby is kinder to a cat who has lost hearts, so that games neither drag on
+/// nor get stuck. The next fish is never further off than this for one who is
+/// behind, and this for one on her last heart.
+const TREAT_IF_BEHIND: u32 = 3_000;
+const TREAT_IN_NEED: u32 = 2_000;
+/// A game should be won by about this score.
+const FINISH: u32 = 100_000;
+/// How far ahead the level is built: far enough beyond the right of the screen
+/// to clear a run-up to the next gap before it shows.
+const AHEAD: f32 = 2100.0;
 const BEHIND: f32 = 500.0;
 
 const GRAVITY: f32 = 2600.0;
@@ -38,22 +46,38 @@ const MOST_SPRING: f32 = 600.0;
 /// Landing slower than this, she just stops.
 const SETTLE: f32 = 400.0;
 
-/// How many desks out of a hundred follow a gap that takes a double jump, and
-/// where the first may be.
-const WIDE_GAPS: u32 = 28;
+/// What the level is made of, at the start and at its hardest. It moves from one
+/// to the other with `hardness`. Spaces are in seconds of running.
+type Ramp = (f32, f32);
+/// How many gaps out of a hundred take a double jump, and a very good one.
+const WIDE_GAPS: Ramp = (14.0, 28.0);
+const HUGE_GAPS: Ramp = (4.0, 14.0);
+/// The widest gap of each sort. A double jump lasts about 1.4 when the far side
+/// is level, so even the hardest leaves some give.
+const NARROW: Ramp = (0.42, 0.58);
+const WIDE: Ramp = (1.0, 1.14);
+const HUGE: Ramp = (1.2, 1.3);
+/// Room to land before the first obstacle, then the least and most between them.
+const LANDING: Ramp = (1.8, 1.2);
+const CLOSEST: Ramp = (1.6, 1.0);
+const FURTHEST: Ramp = (2.6, 1.5);
+/// Pixels to the next lemon, at least. It can be this and a half.
+const LEMONS: Ramp = (14_000.0, 8_000.0);
+/// Where the first of each may be.
 const FIRST_WIDE_GAP: f32 = 4000.0;
+const FIRST_HUGE_GAP: f32 = 9000.0;
 
 /// Grace periods, in seconds, so near misses go the player's way.
-const LATE_JUMP: f32 = 0.09;
+const LATE_JUMP: f32 = 0.12;
 const EARLY_JUMP: f32 = 0.12;
-const SAFE_AFTER_HURT: f32 = 1.6;
+const SAFE_AFTER_HURT: f32 = 2.0;
 
 /// Dusty's body for collisions: a little smaller than she looks.
 const HALF_WIDTH: f32 = 38.0;
 const TALL: f32 = 62.0;
 /// How far a paw can hang over an edge, and how low she can still climb on.
 const PAW: f32 = 26.0;
-const CLIMB: f32 = 24.0;
+const CLIMB: f32 = 40.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -153,6 +177,8 @@ pub struct Sim {
     /// Where the level is built up to, and the height of its last desk.
     built: f32,
     last_top: f32,
+    /// Whether the last gap built was a wide one.
+    after_wide: bool,
     next_catnip: f32,
     next_lemon: f32,
     /// The score that brings the next big fish.
@@ -186,7 +212,14 @@ pub struct Sim {
 
 /// Running speed after a distance: quick to pick up, then levelling off.
 fn pace_at(travelled: f32) -> f32 {
-    420.0 + 400.0 * (1.0 - (-travelled / 45_000.0).exp())
+    420.0 + 400.0 * (1.0 - (-travelled / 32_000.0).exp())
+}
+
+/// How hard the level is after a distance, from 0 to 1. Most of it comes in the
+/// first minute or so, and the rest creeps up until about when a good player
+/// wins. Then it stays: she never meets anything she cannot do.
+fn hardness(travelled: f32) -> f32 {
+    0.75 * (1.0 - (-travelled / 20_000.0).exp()) + 0.25 * (travelled / 240_000.0).min(1.0)
 }
 
 impl Sim {
@@ -204,6 +237,7 @@ impl Sim {
             things: Vec::new(),
             built: 1100.0,
             last_top: 560.0,
+            after_wide: false,
             next_catnip: 9000.0,
             next_lemon: 6000.0,
             next_treat: TREAT_EVERY,
@@ -282,8 +316,7 @@ impl Sim {
         self.things.retain(|thing| thing.x > behind);
         self.build();
         if self.score() >= self.next_treat && self.bring_fish() {
-            // Skips any it has passed, so only one comes at a time.
-            self.next_treat = (self.score() / TREAT_EVERY + 1) * TREAT_EVERY;
+            self.next_treat = self.treat_due();
         }
     }
 
@@ -377,12 +410,29 @@ impl Sim {
         })
     }
 
+    /// The score for the next big fish. Skips any it has passed, so only one
+    /// comes at a time.
+    fn treat_due(&self) -> u32 {
+        let score = self.score();
+        let usual = (score / TREAT_EVERY + 1) * TREAT_EVERY;
+        // The lives she would have on the way to nine at the finish.
+        let on_time = LIVES + (NINE_LIVES - LIVES) * score / FINISH;
+        if self.lives == 1 {
+            usual.min(score + TREAT_IN_NEED)
+        } else if self.lives < on_time {
+            usual.min(score + TREAT_IF_BEHIND)
+        } else {
+            usual
+        }
+    }
+
     fn hurt(&mut self) {
         if self.safe > 0.0 {
             return;
         }
         if !self.relaxed {
             self.lives -= 1;
+            self.next_treat = self.next_treat.min(self.treat_due());
         }
         self.streak = 0;
         self.safe = SAFE_AFTER_HURT;
@@ -463,13 +513,30 @@ impl Sim {
     fn build(&mut self) {
         while self.built < self.travelled + AHEAD {
             let pace = pace_at(self.built);
-            // Too far for one jump. The far side is about level, to keep it so.
-            let wide = self.built > FIRST_WIDE_GAP && self.rng.gen_range(0, 100) < WIDE_GAPS;
-            let (gap, climb, drop) = if wide {
-                (self.rng.gen_range(1.0, 1.12) * pace, -60.0, 20.0)
+            let hardness = hardness(self.built);
+            let now = |(easy, hard): Ramp| easy + (hard - easy) * hardness;
+            // The narrowest and widest gap, then how far the next desk can be up
+            // or down. After a wide one comes an easy one, to catch her breath.
+            let chance = self.rng.gen_range(0.0, 100.0);
+            let huge = now(HUGE_GAPS);
+            let wide = huge + now(WIDE_GAPS);
+            let huge = !self.after_wide && self.built > FIRST_HUGE_GAP && chance < huge;
+            let wide = !self.after_wide && self.built > FIRST_WIDE_GAP && chance < wide;
+            self.after_wide = wide;
+            let (narrowest, widest, climb, drop) = if huge {
+                (1.15, now(HUGE), -20.0, 60.0)
+            } else if wide {
+                (0.8, now(WIDE), -60.0, 40.0)
             } else {
-                (self.rng.gen_range(0.28, 0.48) * pace, -100.0, 110.0)
+                (0.25, now(NARROW), -100.0, 110.0)
             };
+            let gap = self.rng.gen_range(narrowest, widest) * pace;
+            if wide {
+                // Room to land and take off again.
+                let run_up = self.built - pace;
+                self.things
+                    .retain(|thing| !thing.kind.obstacle() || thing.x < run_up);
+            }
             let start = self.built + gap;
             let end = start + self.rng.gen_range(2.2, 4.4) * pace;
             let top = (self.last_top + self.rng.gen_range(climb, drop)).clamp(440.0, 600.0);
@@ -483,12 +550,12 @@ impl Sim {
             let highest = self.last_top.min(top);
             if wide {
                 self.arc_of_wool(self.built + 0.3 * pace, highest, pace);
-                self.arc_of_wool(self.built + 0.78 * pace, highest - 130.0, pace);
+                self.arc_of_wool(self.built + gap * 0.72, highest - 110.0, pace);
             } else {
                 self.arc_of_wool(self.built + gap / 2.0, highest, pace);
             }
 
-            let mut at = start + 1.2 * pace;
+            let mut at = start + now(LANDING) * pace;
             let mut last = start;
             while at < end - 0.6 * pace {
                 let kinds = [Kind::Plant, Kind::Mug, Kind::Books];
@@ -498,7 +565,7 @@ impl Sim {
                 if self.rng.gen_range(0.0, 1.0) < 0.6 {
                     self.arc_of_wool(at, top, pace);
                 }
-                at += self.rng.gen_range(1.0, 1.7) * pace;
+                at += self.rng.gen_range(now(CLOSEST), now(FURTHEST)) * pace;
             }
 
             if !wide && self.rng.gen_range(0.0, 1.0) < 0.4 {
@@ -521,7 +588,7 @@ impl Sim {
             } else if end > self.next_lemon && end - last > 1.1 * pace {
                 // Clear of the last jump, so running underneath always dodges it.
                 self.place(Kind::Lemon, end - 0.3 * pace, top - 130.0);
-                self.next_lemon = end + self.rng.gen_range(10_000.0, 18_000.0);
+                self.next_lemon = end + self.rng.gen_range(1.0, 1.5) * now(LEMONS);
             }
             self.built = end;
             self.last_top = top;
@@ -589,15 +656,16 @@ impl Sim {
             jump: if self.grounded || self.springing {
                 obstacle || edge
             } else {
-                self.rise < -200.0 && self.falls_short()
+                self.rise < -600.0 && self.lands_badly()
             },
             hold: true,
             ..Input::default()
         }
     }
 
-    /// Whether she will come down in a gap unless she jumps again.
-    fn falls_short(&self) -> bool {
+    /// Whether she will come down in a gap, or right by an obstacle, unless she
+    /// jumps again.
+    fn lands_badly(&self) -> bool {
         // The desk she is over or, once past the edge, the next one.
         let ahead = |desk: &&Surface| !desk.shelf && desk.end + PAW > self.travelled;
         let lands_by = |top: f32| {
@@ -610,7 +678,14 @@ impl Sim {
             .iter()
             .filter(ahead)
             .find(|desk| lands_by(desk.top) < desk.end + PAW);
-        next.is_some_and(|desk| lands_by(desk.top) < desk.start)
+        next.is_some_and(|desk| {
+            let spot = lands_by(desk.top);
+            let close = 0.16 * self.pace();
+            let blocked = self.things.iter().any(|thing| {
+                thing.kind.obstacle() && thing.y == desk.top && (thing.x - spot).abs() < close
+            });
+            spot < desk.start || blocked
+        })
     }
 }
 
@@ -694,6 +769,125 @@ mod tests {
             highest = highest.min(sim.y);
         }
         assert!(highest < 440.0, "only rose to {highest}");
+    }
+
+    /// Plays like a person: a share of the jumps come up to a third of a second
+    /// late. Returns whether she won, the seconds taken and the score.
+    fn play_loosely(seed: u64, slips: f32) -> (bool, f32, u32) {
+        let mut sim = Sim::new(from_seed(seed));
+        let rng = RandGenerator::new();
+        rng.srand(seed + 1000);
+        let (mut time, mut late, mut wanted) = (0.0, 0.0, false);
+        while !sim.over() && time < 1200.0 {
+            let mut input = sim.autopilot();
+            if input.jump && !wanted && rng.gen_range(0.0, 1.0) < slips {
+                late = rng.gen_range(0.05, 0.33);
+            }
+            wanted = input.jump;
+            late -= STEP;
+            input.jump &= late <= 0.0;
+            input.soft = ((sim.travelled / 700.0) as u32).is_multiple_of(4);
+            sim.step(input);
+            sim.events.clear();
+            time += STEP;
+        }
+        (sim.won(), time, sim.score())
+    }
+
+    #[test]
+    fn decent_players_finish_by_about_100_000_and_clumsy_ones_lose() {
+        let games = |slips| {
+            let all: Vec<_> = (0..60).map(|seed| play_loosely(seed, slips)).collect();
+            let won: Vec<_> = all.into_iter().filter(|(won, ..)| *won).collect();
+            let score = won.iter().map(|(.., score)| *score as f32).sum::<f32>();
+            let longest = won.iter().map(|(_, time, _)| *time).fold(0.0, f32::max);
+            (won.len(), score / won.len().max(1) as f32, longest)
+        };
+        for (slips, wins) in [(0.04, 54..=60), (0.1, 15..=45), (0.2, 0..=6)] {
+            let (won, score, longest) = games(slips);
+            assert!(wins.contains(&won), "won {won} of 60 with {slips} slips");
+            assert!(score < 105_000.0, "wins at {score} with {slips} slips");
+            assert!(longest < 900.0, "a win took {longest} seconds");
+        }
+    }
+
+    #[test]
+    fn it_gets_harder_steadily_then_stays_the_same() {
+        // Wide gaps and obstacles for each minute or so of the level.
+        let mut counts = [0; 7];
+        for seed in 0..100 {
+            let mut level = Sim::new(from_seed(seed));
+            level.travelled = 350_000.0;
+            level.build();
+            let desks: Vec<_> = level.surfaces.iter().filter(|s| !s.shelf).collect();
+            let gaps = desks.windows(2).filter_map(|pair| {
+                let gap = pair[1].start - pair[0].end;
+                (gap > 0.7 * pace_at(pair[0].end)).then_some(pair[0].end)
+            });
+            let obstacles = level.things.iter().filter(|thing| thing.kind.obstacle());
+            for x in gaps.chain(obstacles.map(|thing| thing.x)) {
+                if let Some(count) = counts.get_mut((x / 50_000.0) as usize) {
+                    *count += 1;
+                }
+            }
+        }
+        // By time, as she covers the ground faster later on.
+        let rates: Vec<f32> = (0_u8..)
+            .zip(counts)
+            .map(|(part, count)| count as f32 * pace_at(f32::from(part) * 50_000.0 + 25_000.0))
+            .collect();
+        assert!(rates[0] < rates[1] && rates[1] < rates[2], "{rates:?}");
+        assert!(rates[2] > rates[0] * 1.2, "{rates:?}");
+        let (last, before) = (rates[6], rates[4]);
+        assert!((last / before - 1.0).abs() < 0.05, "{rates:?}");
+    }
+
+    #[test]
+    fn every_wide_gap_forgives_loose_timing() {
+        let (mut gaps, mut huge) = (0, 0);
+        for seed in 0..20 {
+            let mut level = Sim::new(from_seed(seed));
+            level.travelled = 200_000.0;
+            level.build();
+            let desks: Vec<Surface> = level.surfaces.into_iter().filter(|s| !s.shelf).collect();
+            for pair in desks.windows(2) {
+                let [from, to] = [pair[0], pair[1]];
+                let pace = pace_at(from.end);
+                let gap = (to.start - from.end) / pace;
+                if gap < 0.7 {
+                    continue;
+                }
+                gaps += 1;
+                huge += u32::from(gap > 1.14);
+                // Taking off early or at the edge, then again sooner or later.
+                for early in [0.0, 0.06] {
+                    for second in [0.55, 0.65, 0.75] {
+                        let mut sim = Sim::new(from_seed(seed));
+                        sim.surfaces = vec![from, to];
+                        sim.things.clear();
+                        sim.built = 1e6;
+                        sim.y = from.top;
+                        sim.travelled = from.end - early * pace;
+                        let again = (second / STEP) as u32;
+                        let mut step = 0;
+                        while step == 0 || !sim.grounded {
+                            sim.step(Input {
+                                jump: step == 0 || step == again,
+                                hold: true,
+                                ..Input::default()
+                            });
+                            step += 1;
+                            assert!(
+                                !sim.events.contains(&Event::Fall),
+                                "missed a gap of {gap}, {early} early, again at {second}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // Huge ones turn up, but not often.
+        assert!(huge > 0 && huge * 2 < gaps, "{huge} of {gaps}");
     }
 
     #[test]
