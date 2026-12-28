@@ -25,6 +25,9 @@ const POP_POINTS: u32 = 10;
 const DROP_POINTS: u32 = 20;
 const CLEAR_POINTS: u32 = 500;
 const MOST_STREAK: u32 = 5;
+/// Firing within this many seconds of being ready builds the quick-shot multiplier.
+const QUICK_SHOT: f32 = 2.6;
+const MOST_PACE: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
@@ -86,6 +89,12 @@ pub struct Sim {
     pub clock: f32,
     /// Shots in a row that popped something.
     pub streak: u32,
+    /// Quick-shot multiplier (1..=MOST_PACE) for rapid consecutive pops.
+    pub pace: u32,
+    /// Seconds spent ready to fire since the last shot settled.
+    since_shot: f32,
+    /// Whether the shot currently in the air was fired quickly.
+    quick_shot: bool,
     /// Seconds until the next board, while an empty one is enjoyed.
     rest: f32,
     pub score: u32,
@@ -115,6 +124,9 @@ impl Sim {
             flying: None,
             clock: 0.0,
             streak: 0,
+            pace: 1,
+            since_shot: QUICK_SHOT,
+            quick_shot: false,
             rest: 0.0,
             score: start.score,
             relaxed: start.relaxed,
@@ -193,7 +205,12 @@ impl Sim {
             std::mem::swap(&mut self.loaded, &mut self.next);
             self.events.push(Event::Swap);
         }
+        if self.ready() {
+            self.since_shot += STEP;
+        }
         if input.fire && self.ready() {
+            self.quick_shot = self.since_shot <= QUICK_SHOT;
+            self.since_shot = 0.0;
             self.flying = Some((Flight::new(self.angle), self.loaded));
             self.loaded = self.next;
             self.next = self.deal();
@@ -280,6 +297,7 @@ impl Sim {
         let outcome = self.board.put(place, colour);
         if outcome.popped.is_empty() {
             self.streak = 0;
+            self.pace = 1;
             self.events.push(Event::Stick { at });
         } else {
             self.pop(at, colour, &outcome);
@@ -303,6 +321,11 @@ impl Sim {
 
     fn pop(&mut self, at: Vec2, colour: usize, outcome: &Outcome) {
         self.streak = (self.streak + 1).min(MOST_STREAK);
+        self.pace = if self.quick_shot {
+            (self.pace + 1).min(MOST_PACE)
+        } else {
+            1
+        };
         for (nth, place) in outcome.popped.iter().enumerate() {
             let at = self.board.middle(*place);
             self.events.push(Event::Pop { at, colour, nth });
@@ -313,7 +336,8 @@ impl Sim {
         }
         let points = (outcome.popped.len() as u32 * POP_POINTS
             + outcome.dropped.len() as u32 * DROP_POINTS)
-            * self.streak;
+            * self.streak
+            * self.pace;
         self.score += points;
         self.events.push(Event::Scored { at, points });
     }
@@ -453,11 +477,22 @@ mod tests {
         let mut sim = game(&["....11.11...0"]);
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
-        assert_eq!((sim.score, sim.streak, count(&sim)), (50, 1, 1));
+        assert_eq!(
+            (sim.score, sim.streak, sim.pace, count(&sim)),
+            (50, 1, 1, 1)
+        );
         sim.board = game(&["....11.11...0"]).board;
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
-        assert_eq!((sim.score, sim.streak), (150, 2));
+        assert_eq!((sim.score, sim.streak, sim.pace), (250, 2, 2));
+        // Waiting longer than QUICK_SHOT resets the speed multiplier but keeps the streak.
+        sim.board = game(&["....11.11...0"]).board;
+        sim.loaded = 1;
+        for _ in 0..((QUICK_SHOT + 0.5) / STEP) as u32 {
+            sim.step(Input::default());
+        }
+        shoot(&mut sim, Input::default());
+        assert_eq!((sim.score, sim.streak, sim.pace), (400, 3, 1));
     }
 
     #[test]

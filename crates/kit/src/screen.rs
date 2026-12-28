@@ -231,6 +231,21 @@ impl Screen {
 
     /// Writes one line with its baseline at `y`, sharp at any window size.
     pub fn text(&self, text: &str, x: f32, y: f32, size: f32, colour: Color, align: Align) {
+        self.text_angled(text, x, y, size, colour, align, 0.0);
+    }
+
+    /// Writes one line rotated by `rotation` radians around its anchor.
+    #[allow(clippy::too_many_arguments)]
+    pub fn text_angled(
+        &self,
+        text: &str,
+        x: f32,
+        y: f32,
+        size: f32,
+        colour: Color,
+        align: Align,
+        rotation: f32,
+    ) {
         let font_size = self.pixels(size);
         let font_scale = size / f32::from(font_size);
         let width = measure_text(text, Some(&self.font), font_size, font_scale).width;
@@ -247,6 +262,7 @@ impl Screen {
                 font: Some(&self.font),
                 font_size,
                 font_scale,
+                rotation,
                 color: colour,
                 ..Default::default()
             },

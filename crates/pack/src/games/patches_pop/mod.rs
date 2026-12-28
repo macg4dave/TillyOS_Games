@@ -274,7 +274,7 @@ impl PatchesPop {
                 });
             }
             Event::Scored { at, points } => {
-                self.points.add(at, points);
+                self.points.add_score(at, points);
                 self.best_shot = self.best_shot.max(points);
                 match points {
                     0..100 => {}
@@ -424,6 +424,11 @@ impl PatchesPop {
             sim.clock.ceil().to_string()
         };
         write(&seconds, dial.x, dial.y + 12.0, 36.0, palette::INK);
+        if sim.pace > 1 {
+            draw::panel(Rect::new(34.0, 550.0, 228.0, 58.0), 20.0, palette::CORAL);
+            let text = format!("Quick x{}", sim.pace);
+            write(&text, middle, 591.0, 34.0, palette::PAPER);
+        }
         if sim.streak > 1 {
             draw::panel(Rect::new(34.0, 622.0, 228.0, 64.0), 20.0, palette::GOLD);
             let text = format!("Streak x{}", sim.streak);
