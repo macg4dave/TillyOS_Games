@@ -1,4 +1,4 @@
-//! The rules of Yarn Pop: no drawing, no clock, seeded randomness.
+//! The rules of Patches Pop: no drawing, no clock, seeded randomness.
 //!
 //! The board, and how a ball flies and settles, are adapted from MoBeReal's
 //! Bubble Shooter (MIT, see CREDITS.md). Distances are virtual pixels.

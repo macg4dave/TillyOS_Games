@@ -22,7 +22,7 @@ copyright = "2026, TillyOS contributors"
 changelog = "linux/changelog"
 section = "games"
 priority = "optional"
-extended-description = "Dusty's Wool Chase, Yarn Pop and Cable Tangle: three games for the keyboard and touchpad, made for TillyOS."
+extended-description = "Dusty's Wool Chase, Patches Pop and Cable Tangle: three games for the keyboard and touchpad, made for TillyOS."
 # Loaded by name while running, so they are not found by looking at the program.
 depends = "$auto, libgl1, libx11-6, libxi6, libxkbcommon0"
 assets = [

@@ -1,9 +1,9 @@
 //! Every game in the pack. The launcher and command line are built from this.
 
 mod cable_tangle;
+mod patches_pop;
 mod wool_chase;
-mod yarn_pop;
 
 use kit::GameInfo;
 
-pub const GAMES: &[GameInfo] = &[wool_chase::INFO, yarn_pop::INFO, cable_tangle::INFO];
+pub const GAMES: &[GameInfo] = &[wool_chase::INFO, patches_pop::INFO, cable_tangle::INFO];

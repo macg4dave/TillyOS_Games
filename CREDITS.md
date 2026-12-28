@@ -17,7 +17,7 @@ The files in `assets/music`, made smaller but otherwise unchanged:
 | `title.ogg` | [Cozy Puzzle Title](https://opengameart.org/content/cozy-puzzle-title) |
 | `wool-chase.ogg` | [Cozy Puzzle In-Game 1](https://opengameart.org/content/cozy-puzzle-in-game-1) |
 | `cable-tangle.ogg` | [Cozy Puzzle In-Game 2](https://opengameart.org/content/cozy-puzzle-in-game-2) |
-| `yarn-pop.ogg` | [Cozy Puzzle In-Game 3](https://opengameart.org/content/cozy-puzzle-in-game-3) |
+| `patches-pop.ogg` | [Cozy Puzzle In-Game 3](https://opengameart.org/content/cozy-puzzle-in-game-3) |
 
 ### Cats
 
@@ -40,7 +40,7 @@ The files in `assets/sounds` are short pieces of these recordings, with less bac
 
 ### Bubble Shooter, by MoBeReal
 
-The board in [`yarn_pop/sim.rs`](crates/pack/src/games/yarn_pop/sim.rs) (nested rows, matching, loose balls, and how a ball flies and settles) is adapted from [`src/grid.rs` and `src/game.rs`](https://github.com/MoBeReal/mobe-bubble-shooter/tree/263d5578ebf604aa383878953e2c725cf2d6f89f/src), commit `263d557`.
+The board in [`patches_pop/sim.rs`](crates/pack/src/games/patches_pop/sim.rs) (nested rows, matching, loose balls, and how a ball flies and settles) is adapted from [`src/grid.rs` and `src/game.rs`](https://github.com/MoBeReal/mobe-bubble-shooter/tree/263d5578ebf604aa383878953e2c725cf2d6f89f/src), commit `263d557`.
 
 > MIT License
 >

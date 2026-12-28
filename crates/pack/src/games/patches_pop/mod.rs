@@ -1,4 +1,4 @@
-//! Yarn Pop: Dusty bats wool at the wool above, and three alike pop.
+//! Patches Pop: Patches bats wool at the wool above, and three alike pop.
 
 mod sim;
 
@@ -12,9 +12,9 @@ use macroquad::prelude::*;
 use sim::{BOARDS, Event, Input, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, Sim, TOP};
 
 pub const INFO: GameInfo = GameInfo {
-    id: "yarn-pop",
-    name: "Yarn Pop",
-    blurb: "Match three balls of wool!",
+    id: "patches-pop",
+    name: "Patches Pop",
+    blurb: "Help Patches pop three balls of wool!",
     controls: &[
         "Pointer, or Left and Right: aim",
         "Click, Space or Up: fire",
@@ -22,25 +22,25 @@ pub const INFO: GameInfo = GameInfo {
         "Clear nine boards. Mind the clock!",
     ],
     relaxed: "No clock, no rush",
-    music: include_bytes!("../../../../../assets/music/yarn-pop.ogg"),
+    music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
     badges: &[
         Badge {
             id: "streak",
-            name: "On a roll",
+            name: "Bell ringer",
             how: "Build a streak of x5",
         },
         Badge {
             id: "shot",
-            name: "Big catch",
+            name: "Sharp eyes",
             how: "Score 400 with one shot",
         },
         Badge {
             id: "win",
-            name: "Wool winder",
+            name: "Cosy catnap",
             how: "Clear all nine boards",
         },
     ],
-    start: |start| Box::new(YarnPop::new(start)),
+    start: |start| Box::new(PatchesPop::new(start)),
 };
 
 const WALL: Color = Color::from_hex(0xA58CC4);
@@ -52,7 +52,7 @@ const FAINT: Color = Color::from_hex(0x7A6AA3);
 const BALL: f32 = R * 2.0 + 2.0;
 /// Where the next ball waits.
 const NEXT: Vec2 = vec2(PAW.x + 130.0, 640.0);
-const DUSTY_FEET: Vec2 = vec2(PAW.x - 112.0, 732.0);
+const PATCHES_FEET: Vec2 = vec2(PAW.x - 112.0, 732.0);
 /// Seconds for a new row or board to slide in.
 const SLIDE: f32 = 0.25;
 /// Seconds between the pops of one group.
@@ -60,6 +60,123 @@ const POP_GAP: f32 = 0.05;
 const GRAVITY: f32 = 1900.0;
 /// Seconds spent aiming when the game plays itself.
 const DEMO_WAIT: f32 = 0.5;
+
+const NICE_CHEERS: &[&str] = &[
+    "Nice, Patches!",
+    "Good paw!",
+    "Tidy shot!",
+    "Smooth!",
+    "Not bad!",
+    "Clean pop!",
+    "Bell-issimo!",
+    "Ooh, cheeky!",
+    "Right on!",
+    "Snappy!",
+    "Sweet aim!",
+    "Boop!",
+    "Pop goes wool!",
+    "Cracking!",
+    "Spot on!",
+    "Soft paws!",
+    "Nailed it!",
+    "Too smooth!",
+    "Lovely stuff!",
+    "First try!",
+    "Ding ding!",
+    "Top-notch!",
+    "Steady on!",
+    "Bosh!",
+    "Proper job!",
+    "Slick!",
+    "Easy peasy!",
+    "Paw-some!",
+    "Sharp eyes!",
+    "Boom!",
+];
+
+const GREAT_CHEERS: &[&str] = &[
+    "Purrfect, Patches!",
+    "Super effective!",
+    "Critical hit!",
+    "Combo time!",
+    "Cat-tastic!",
+    "Hat trick!",
+    "Big brain!",
+    "No scope!",
+    "Meow-velous!",
+    "Look at that!",
+    "Claw-some!",
+    "High score!",
+    "Wombo combo!",
+    "S-rank shot!",
+    "On fire!",
+    "Pure skill!",
+    "Mega pop!",
+    "Whisker-sharp!",
+    "Top bin!",
+    "Brilliant!",
+    "Pro gamer!",
+    "Style points!",
+    "1-UP!",
+    "Level up!",
+    "Chef's kiss!",
+    "Gold bell luck!",
+    "Feline fine!",
+    "Clutch shot!",
+    "Strike!",
+    "Bullseye!",
+];
+
+const HUGE_CHEERS: &[&str] = &[
+    "Go Patches!",
+    "Unstoppable!",
+    "Legend!",
+    "KO!",
+    "MVP!",
+    "Ultra combo!",
+    "Mind blown!",
+    "Godlike!",
+    "Wool-d class!",
+    "Jaw dropped!",
+    "Absolute unit!",
+    "Monster pop!",
+    "Built different!",
+    "New PB!",
+    "Grand slam!",
+    "Giga-cat!",
+    "Show-off!",
+    "Paws of fury!",
+    "Hall of fame!",
+    "Maximum purr!",
+    "No way!",
+    "Unreal!",
+    "Boss move!",
+    "Touchdown!",
+    "Certified pro!",
+];
+
+const CLEAR_CHEERS: &[&str] = &[
+    "Clever Patches!",
+    "GG!",
+    "Flawless!",
+    "Clean sweep!",
+    "Checkmate!",
+    "Stage clear!",
+    "Victory!",
+    "Mission passed!",
+    "Speedrun!",
+    "Board wiped!",
+    "Catnap earned!",
+    "GG EZ!",
+    "You win that!",
+    "All clear!",
+    "Trophy time!",
+    "Purrfect clear!",
+    "Next board!",
+    "Champion!",
+    "Sweet victory!",
+    "100% cleared!",
+];
 
 /// A ball that has left the board: waiting to pop, or falling.
 struct Loose {
@@ -70,13 +187,14 @@ struct Loose {
     pops: Option<(f32, usize)>,
 }
 
-struct YarnPop {
+struct PatchesPop {
     sim: Sim,
     input: Input,
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
     wool: Wool,
-    dusty: Texture2D,
+    /// Placeholder sprite until Patches' own sheet is drawn.
+    patches: Texture2D,
     ruby: Ruby,
     trophy: Texture2D,
     loose: Vec<Loose>,
@@ -97,14 +215,14 @@ struct YarnPop {
     plan: Option<(f32, Input)>,
 }
 
-impl YarnPop {
-    fn new(start: Start) -> YarnPop {
-        YarnPop {
+impl PatchesPop {
+    fn new(start: Start) -> PatchesPop {
+        PatchesPop {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
             wool: Wool::load(),
-            dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
+            patches: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
             ruby: Ruby::load(),
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             loose: Vec::new(),
@@ -156,9 +274,9 @@ impl YarnPop {
                 self.best_shot = self.best_shot.max(points);
                 match points {
                     0..100 => {}
-                    100..200 => self.ruby.cheer("Nice!"),
-                    200..400 => self.ruby.cheer("Purrfect!"),
-                    _ => self.ruby.cheer("Wow!"),
+                    100..200 => self.ruby.cheer_from(NICE_CHEERS),
+                    200..400 => self.ruby.cheer_from(GREAT_CHEERS),
+                    _ => self.ruby.cheer_from(HUGE_CHEERS),
                 }
             }
             Event::Tick => kit.sounds.play(Sound::Tick),
@@ -168,7 +286,7 @@ impl YarnPop {
                 kit.sounds.play(Sound::Rustle);
             }
             Event::Clear => {
-                self.ruby.cheer("All clear!");
+                self.ruby.cheer_from(CLEAR_CHEERS);
                 kit.sounds.play(Sound::Power);
             }
             Event::NextBoard => self.slide = LINE_Y,
@@ -266,15 +384,15 @@ impl YarnPop {
         }
     }
 
-    fn draw_dusty(&self) {
-        // She reaches out to bat the ball, then sits back.
+    fn draw_patches(&self) {
+        // She reaches out to bat the ball, then sits back. Patches is smaller than Dusty.
         let frame = if self.fired < 0.22 { 7 } else { 4 };
         let breath = 1.0 + (self.clock * 2.5).sin() * 0.008;
         let pose = draw::Pose {
             squash: breath,
             ..Default::default()
         };
-        draw::standing_frame(&self.dusty, frame, 9, DUSTY_FEET, 196.0, pose);
+        draw::standing_frame(&self.patches, frame, 9, PATCHES_FEET, 176.0, pose);
     }
 
     fn draw_status(&self, kit: &Kit) {
@@ -312,7 +430,7 @@ impl YarnPop {
     }
 }
 
-impl Game for YarnPop {
+impl Game for PatchesPop {
     fn input(&mut self, kit: &Kit, demo: bool) {
         if demo {
             self.input = Input::default();
@@ -369,8 +487,8 @@ impl Game for YarnPop {
         kit.screen.opaque(|| {
             self.draw_room();
         });
-        self.draw_dusty();
-        // Over Dusty, who would hide a shot to the left.
+        self.draw_patches();
+        // Over Patches, who would hide a shot to the left.
         kit.screen.opaque(|| self.draw_guide());
         // All the wool, then all the badges, so each goes to the GPU in one go.
         let balls = self.balls();

@@ -6,5 +6,5 @@ Exec=tillyos-games
 Icon=tillyos-games
 Terminal=false
 Categories=Game;ArcadeGame;
-Keywords=cat;wool;yarn;puzzle;runner;
+Keywords=cat;wool;patches;puzzle;runner;
 StartupWMClass=tillyos-games

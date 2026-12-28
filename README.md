@@ -1,6 +1,6 @@
 # TillyOS Game Pack
 
-Small, friendly 2D games for TillyOS, starring Ruby and her cat Dusty. They are written in Rust with [macroquad](https://macroquad.rs), and made to run well on a small laptop with only a keyboard and touchpad.
+Small, friendly 2D games for TillyOS, starring Ruby and her cats Dusty and Patches. They are written in Rust with [macroquad](https://macroquad.rs), and made to run well on a small laptop with only a keyboard and touchpad.
 
 ## Games
 
@@ -13,9 +13,9 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 | Space, Up or click | Jump. Hold for a higher jump, and press again in the air for a second one |
 | Down | Drop faster |
 
-### Yarn Pop
+### Patches Pop
 
-Aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak worth up to five times the score.
+Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak worth up to five times the score.
 
 Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. Clear nine boards to win. Each one has a faster clock and a shorter aiming guide than the last.
 
@@ -53,7 +53,7 @@ W, A, S and D work as arrow keys too.
 
 Each game starts with a choice:
 
-- **Continue** from the furthest board you have reached, in Yarn Pop and Cable Tangle. It lasts until you win.
+- **Continue** from the furthest board you have reached, in Patches Pop and Cable Tangle. It lasts until you win.
 - **Daily challenge** gives everyone the same start until midnight, Greenwich time, with a best score for the day.
 - **Relaxed** stops the cat clock, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
 
@@ -71,7 +71,7 @@ Then, from this folder:
 
 ```sh
 cargo run --release              # the launcher
-cargo run --release -- yarn-pop  # straight into one game
+cargo run --release -- patches-pop  # straight into one game
 cargo run --release -- --help    # every option and game
 ```
 
@@ -102,7 +102,7 @@ cargo test --workspace --locked
 A game can play itself, which is handy for a quick look or a screenshot:
 
 ```sh
-cargo run --release -- yarn-pop --demo 10 --shot target/shot.png
+cargo run --release -- patches-pop --demo 10 --shot target/shot.png
 ```
 
 ## Licence

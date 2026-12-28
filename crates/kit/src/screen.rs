@@ -222,6 +222,13 @@ impl Screen {
         (pixels / screen_dpi_scale()).round().max(1.0) as u16
     }
 
+    /// Width of `text` in virtual pixels at `size`.
+    pub fn text_width(&self, text: &str, size: f32) -> f32 {
+        let font_size = self.pixels(size);
+        let font_scale = size / f32::from(font_size);
+        measure_text(text, Some(&self.font), font_size, font_scale).width
+    }
+
     /// Writes one line with its baseline at `y`, sharp at any window size.
     pub fn text(&self, text: &str, x: f32, y: f32, size: f32, colour: Color, align: Align) {
         let font_size = self.pixels(size);
