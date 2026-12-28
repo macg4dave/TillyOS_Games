@@ -1,7 +1,8 @@
-//! Points that float up from where they were won.
+//! Points, or anything else won, that float up from where it happened.
 
 use crate::{Align, Screen, palette};
 use macroquad::math::Vec2;
+use std::fmt::Display;
 
 struct Won {
     at: Vec2,
@@ -16,8 +17,8 @@ pub struct Points {
 }
 
 impl Points {
-    pub fn add(&mut self, at: Vec2, points: u32) {
-        let text = format!("+{points}");
+    pub fn add(&mut self, at: Vec2, won: impl Display) {
+        let text = format!("+{won}");
         self.won.push(Won {
             at,
             text,

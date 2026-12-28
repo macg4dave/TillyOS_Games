@@ -45,6 +45,9 @@ const CROSS_POINTS: u32 = 50;
 /// Fish on each board, a little off the shortest way.
 const TREATS: usize = 2;
 const TREAT_POINTS: u32 = 100;
+/// Seconds added by placing a new tile, and by the alarm clock.
+const TILE_SECONDS: u8 = 1;
+const ALARM_SECONDS: u8 = 10;
 
 struct Level {
     /// Seconds until the power comes on.
@@ -67,15 +70,15 @@ const fn level(seconds: f32, flow: f32, blocks: usize, given: usize) -> Level {
 
 /// Nine boards, one for each of a cat's lives, each a little harder.
 const LEVELS: [Level; 9] = [
-    level(60.0, 1.6, 4, 5),
-    level(58.0, 1.5, 5, 5),
-    level(56.0, 1.4, 7, 4),
-    level(54.0, 1.3, 8, 4),
-    level(52.0, 1.2, 10, 4),
-    level(50.0, 1.1, 11, 3),
-    level(48.0, 1.0, 12, 3),
-    level(46.0, 0.9, 13, 2),
-    level(44.0, 0.8, 14, 2),
+    level(45.0, 1.6, 4, 5),
+    level(43.0, 1.5, 5, 5),
+    level(41.0, 1.4, 7, 4),
+    level(39.0, 1.3, 8, 4),
+    level(37.0, 1.2, 10, 4),
+    level(35.0, 1.1, 11, 3),
+    level(33.0, 1.0, 12, 3),
+    level(31.0, 0.9, 13, 2),
+    level(29.0, 0.8, 14, 2),
 ];
 pub const BOARDS: usize = LEVELS.len();
 
@@ -89,9 +92,11 @@ fn worth(nth: usize) -> u32 {
 pub struct Tile {
     /// One bit for each side that the cable reaches.
     links: u8,
-    /// Screwed down: it turns, but cannot be taken away. It starts the way
-    /// round that the sure route needs, so it never leads off the board.
+    /// Screwed down: it can be neither turned nor taken away. It always fits
+    /// the sure route as it is, so it never makes a board impossible.
     pub fixed: bool,
+    /// Not placed yet. Each tile adds time once, however often it is moved.
+    fresh: bool,
 }
 
 impl Tile {
@@ -99,12 +104,14 @@ impl Tile {
         Tile {
             links: 1 << a | 1 << b,
             fixed: false,
+            fresh: true,
         }
     }
 
     const CROSS: Tile = Tile {
         links: 0b1111,
         fixed: false,
+        fresh: true,
     };
 
     pub fn has(self, side: Side) -> bool {
@@ -206,7 +213,10 @@ pub struct Board {
     cells: [[Cell; COLUMNS]; ROWS],
     /// Fish that earn points when the power reaches them.
     pub treats: Vec<Place>,
-    /// One way from the socket to the PC, past every treat, that is sure to work.
+    /// An alarm clock that adds time when the cable reaches it.
+    pub alarm: Option<Place>,
+    /// One way from the socket to the PC, past the treats and the alarm clock,
+    /// that is sure to work.
     route: Vec<Leg>,
 }
 
@@ -363,6 +373,14 @@ impl Board {
         }
         // Never a screwed tile where the cable has to choose between two ways.
         tiles.retain(|(place, _)| !free_to_turn.contains(place));
+        // The alarm clock comes early on, while more time is still of use.
+        let half = &route[..route.len() / 2];
+        let early = tiles.partition_point(|(place, _)| half.iter().any(|leg| leg.place == *place));
+        if early == 0 || tiles.len() < 2 {
+            // No room for it, or for a screwed tile as well.
+            return Board::new(rng, level);
+        }
+        let alarm = Some(tiles.remove(chance(rng, early)).0);
         shuffle(rng, &mut tiles);
         for ((row, column), tile) in tiles.into_iter().take(level.given) {
             cells[row][column] = Cell::Tile(Tile {
@@ -374,6 +392,7 @@ impl Board {
             cells,
             route,
             treats,
+            alarm,
         }
     }
 
@@ -458,6 +477,11 @@ pub enum Event {
     Move,
     Put(Place),
     Turn(Place),
+    /// Time added to the clock.
+    Time {
+        place: Place,
+        seconds: u8,
+    },
     Lift(Place),
     Swap,
     /// Nothing can be done here.
@@ -582,8 +606,9 @@ impl Sim {
         }
     }
 
+    /// The share of the starting time that is left: 1 when it is more.
     pub fn time_left(&self) -> f32 {
-        self.clock() / self.level().seconds
+        (self.clock() / self.level().seconds).min(1.0)
     }
 
     pub fn hurry(&self) -> bool {
@@ -644,7 +669,15 @@ impl Sim {
                 self.lift()
             };
             self.events.push(event);
-            if !joined && self.board.cable().arrives {
+            let cable = self.board.cable();
+            let reached = |place: &Place| cable.legs.iter().any(|leg| leg.place == *place);
+            if let Some(place) = self.board.alarm.filter(reached)
+                && !self.live()
+            {
+                self.board.alarm = None;
+                self.add_time(place, ALARM_SECONDS);
+            }
+            if !joined && cable.arrives {
                 self.events.push(Event::Joined);
             }
         }
@@ -655,6 +688,14 @@ impl Sim {
         }
     }
 
+    /// Adds to the clock, unless the power is already on.
+    fn add_time(&mut self, place: Place, seconds: u8) {
+        if let Stage::Building(left) = &mut self.stage {
+            *left += f32::from(seconds);
+            self.events.push(Event::Time { place, seconds });
+        }
+    }
+
     fn press(&mut self) -> Event {
         let place = self.cursor;
         match self.board.get(place) {
@@ -662,11 +703,18 @@ impl Sim {
                 let Some(tile) = self.queue.pop_front() else {
                     return Event::Refuse;
                 };
-                self.board.set(place, Cell::Tile(tile));
+                let placed = Tile {
+                    fresh: false,
+                    ..tile
+                };
+                self.board.set(place, Cell::Tile(placed));
                 self.deal();
+                if tile.fresh {
+                    self.add_time(place, TILE_SECONDS);
+                }
                 Event::Put(place)
             }
-            Cell::Tile(tile) if !self.powered(place) => {
+            Cell::Tile(tile) if !tile.fixed && !self.powered(place) => {
                 self.board.set(place, Cell::Tile(tile.turned(1)));
                 Event::Turn(place)
             }
@@ -827,6 +875,7 @@ mod tests {
         let end = |place, from, to| Leg { place, from, to };
         sim.board.cells = [[Cell::Empty; COLUMNS]; ROWS];
         sim.board.treats.clear();
+        sim.board.alarm = None;
         sim.board.route = (0..COLUMNS)
             .map(|column| {
                 let (from, to) = (column > 0, column + 1 < COLUMNS);
@@ -888,22 +937,48 @@ mod tests {
                         continue;
                     };
                     match board.get(leg.place) {
-                        Cell::Tile(tile) => assert!(tile.can_join(from, to)),
-                        cell => assert_eq!(cell, Cell::Empty),
+                        // Screwed down, so it has to do as it is.
+                        Cell::Tile(tile) => assert_eq!(tile.way_out(from), Some(to)),
+                        cell => {
+                            assert_eq!(cell, Cell::Empty);
+                            board.set(leg.place, Cell::Tile(Tile::joining(from, to)));
+                        }
                     }
-                    board.set(leg.place, Cell::Tile(Tile::joining(from, to)));
                 }
                 let cable = board.cable();
                 assert!(cable.arrives);
                 assert_eq!(cable.legs, route);
                 let passed = |treat: &Place| route.iter().any(|leg| leg.place == *treat);
-                assert!(board.treats.iter().all(passed));
+                assert!(board.treats.iter().chain(&board.alarm).all(passed));
+                let alarm = route.iter().position(|leg| Some(leg.place) == board.alarm);
+                assert!(alarm.unwrap() < route.len() / 2, "seed {seed}: too late");
             }
         }
     }
 
     #[test]
-    fn screwed_tiles_start_as_part_of_a_way_that_works() {
+    fn a_screwed_tile_cannot_be_turned_or_taken() {
+        let mut sim = game(&[]);
+        let tile = Cell::Tile(Tile {
+            fixed: true,
+            ..straight()
+        });
+        sim.board.set((3, 3), tile);
+        sim.cursor = (3, 3);
+        for press in [true, false] {
+            sim.events.clear();
+            sim.step(Input {
+                press,
+                lift: !press,
+                ..Input::default()
+            });
+            assert_eq!(sim.events, [Event::Refuse]);
+            assert_eq!(sim.board.get((3, 3)), tile);
+        }
+    }
+
+    #[test]
+    fn screwed_tiles_never_lead_nowhere() {
         let rng = RandGenerator::new();
         for seed in 0..500 {
             rng.srand(seed);
@@ -988,6 +1063,46 @@ mod tests {
     }
 
     #[test]
+    fn a_new_tile_adds_time_only_once() {
+        let mut sim = game(&[]);
+        sim.cursor = (3, 3);
+        let lift = Input {
+            press: false,
+            lift: true,
+            ..PRESS
+        };
+        let start = sim.clock();
+        sim.step(PRESS);
+        let placed = sim.clock();
+        assert!((placed - start - f32::from(TILE_SECONDS)).abs() < 0.1);
+        for input in [lift, PRESS, lift, PRESS] {
+            sim.step(input);
+        }
+        assert!(sim.clock() < placed);
+    }
+
+    #[test]
+    fn the_alarm_clock_adds_time_once_the_cable_reaches_it() {
+        let mut sim = game(&[straight(), straight().turned(1), straight()]);
+        sim.board.alarm = Some((0, 3));
+        let start = sim.clock();
+        // A tile on it is not enough: the cable has to get there.
+        sim.cursor = (4, 4);
+        sim.step(PRESS);
+        assert!(sim.board.alarm.is_some());
+        sim.cursor = (0, 2);
+        sim.step(PRESS);
+        assert_eq!(sim.board.alarm, None);
+        let added = f32::from(ALARM_SECONDS + TILE_SECONDS);
+        assert!((sim.clock() - start - added).abs() < 0.1);
+        // Turning it away and back again adds no more.
+        let before = sim.clock();
+        sim.step(PRESS);
+        sim.step(PRESS);
+        assert!(sim.clock() < before);
+    }
+
+    #[test]
     fn the_switch_works_only_on_a_finished_cable() {
         let socket = Input {
             point: Some((0, 0)),
@@ -1005,7 +1120,10 @@ mod tests {
     #[test]
     fn a_tile_can_be_placed_turned_and_taken_back() {
         let mut sim = game(&[]);
-        let tile = sim.queue[0];
+        let tile = Tile {
+            fresh: false,
+            ..sim.queue[0]
+        };
         sim.cursor = (3, 3);
         sim.step(PRESS);
         assert_eq!(sim.board.get((3, 3)), Cell::Tile(tile));

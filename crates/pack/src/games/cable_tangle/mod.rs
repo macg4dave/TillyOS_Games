@@ -105,6 +105,14 @@ impl CableTangle {
                 kit.bursts.throw(middle(place), 5, 120.0, PLATE);
             }
             Event::Turn(_) => kit.sounds.play(Sound::Tick),
+            Event::Time { place, seconds } => {
+                self.points.add(middle(place), format!("{seconds}s"));
+                if seconds > 1 {
+                    self.ruby.cheer("More time!");
+                    kit.sounds.play(Sound::Clink);
+                    kit.bursts.throw(middle(place), 16, 300.0, JOINED);
+                }
+            }
             Event::Lift(_) => kit.sounds.play(Sound::Rustle),
             Event::Swap => kit.sounds.play(Sound::Select),
             Event::Refuse => kit.sounds.play(Sound::Land),
@@ -274,21 +282,31 @@ impl CableTangle {
         }
     }
 
-    /// Fish on the desk. One under a tile peeks out of the corner until the
-    /// power has eaten it.
-    fn draw_treats(&self) {
+    /// Fish and an alarm clock on the desk. One under a tile peeks out of the
+    /// corner until it is won.
+    fn draw_prizes(&self) {
         let sim = &self.sim;
-        for place in &sim.board.treats {
-            if sim.powered(*place) {
-                continue;
-            }
-            let at = middle(*place);
-            if sim.board.get(*place) == Cell::Empty {
+        let spot = |place: Place| {
+            if sim.board.get(place) == Cell::Empty {
                 let bob = (self.clock * 3.0).sin() * 2.0;
-                draw_fish(at + vec2(0.0, bob), 1.0);
+                (middle(place) + vec2(0.0, bob), 1.0)
             } else {
-                draw_fish(at + vec2(SIZE, -SIZE) * 0.27, 0.55);
+                (middle(place) + vec2(SIZE, -SIZE) * 0.27, 0.55)
             }
+        };
+        for place in sim
+            .board
+            .treats
+            .iter()
+            .filter(|place| !sim.powered(**place))
+        {
+            let (at, size) = spot(*place);
+            draw_fish(at, size);
+        }
+        // More time is no use once the power is on.
+        if let Some(place) = sim.board.alarm.filter(|_| !sim.live()) {
+            let (at, size) = spot(place);
+            draw_alarm(at, size);
         }
     }
 
@@ -451,7 +469,7 @@ impl Game for CableTangle {
             self.draw_desk();
             self.draw_tiles();
             self.draw_ends();
-            self.draw_treats();
+            self.draw_prizes();
         });
         self.draw_dusty();
         kit.screen.opaque(|| {
@@ -654,4 +672,26 @@ fn draw_fish(at: Vec2, size: f32) {
         0.0,
         palette::INK,
     );
+}
+
+/// An alarm clock with two bells, about 50 pixels tall at full `size`.
+fn draw_alarm(at: Vec2, size: f32) {
+    let ink = palette::INK;
+    let circle = |x: f32, y: f32, radius: f32, colour: Color| {
+        draw_poly(at.x + x * size, at.y + y * size, 28, radius, 0.0, colour);
+    };
+    for side in [-1.0, 1.0] {
+        let foot = at + vec2(side * 15.0, 25.0) * size;
+        draw_line(at.x, at.y, foot.x, foot.y, 7.0 * size, ink);
+        circle(side * 14.0, -18.0, 8.0 * size + 3.0, ink);
+        circle(side * 14.0, -18.0, 8.0 * size, palette::CORAL);
+    }
+    circle(0.0, 2.0, 21.0 * size + 3.0, ink);
+    circle(0.0, 2.0, 21.0 * size, palette::CORAL);
+    circle(0.0, 2.0, 15.0 * size, palette::PAPER);
+    let middle = at + vec2(0.0, 2.0) * size;
+    for hand in [vec2(0.0, -11.0), vec2(8.0, 0.0)] {
+        let tip = middle + hand * size;
+        draw_line(middle.x, middle.y, tip.x, tip.y, 3.5 * size, ink);
+    }
 }

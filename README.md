@@ -27,7 +27,9 @@ Watch the cat clock: each time it runs out, another row comes down. If the wool 
 
 ### Cable Tangle
 
-Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the desk. Tiles with screws start the right way round for one way through. They can be turned but not moved.
+Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the desk. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
+
+Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for ten more. Neither helps once the power is on.
 
 Once the power is on you can keep building ahead of it, but a gap blows a fuse, and three blown fuses end the game. The longer the cable, the more each tile is worth, with a bonus each time it crosses itself. Running it past the fish earns 100 points each. Points count only when the PC lights up. Clear nine boards to win. Every game has new ones.
 
