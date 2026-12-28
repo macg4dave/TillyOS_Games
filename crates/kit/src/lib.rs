@@ -6,6 +6,9 @@ pub mod draw;
 pub mod input;
 mod menu;
 pub mod palette;
+mod points;
+pub mod props;
+mod ruby;
 mod saves;
 mod screen;
 mod shell;
@@ -13,6 +16,8 @@ mod sounds;
 
 pub use bursts::Bursts;
 pub use menu::Menu;
+pub use points::Points;
+pub use ruby::Ruby;
 pub use saves::Saves;
 pub use screen::{Align, HEIGHT, Screen, WIDTH};
 pub use shell::{Demo, End, Exit, Game, GameInfo, Kit, play};

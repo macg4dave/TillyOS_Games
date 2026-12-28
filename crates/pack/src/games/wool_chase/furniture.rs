@@ -2,8 +2,7 @@
 //! what she lands on is always obvious, with the dark outline that marks
 //! everything she can touch.
 
-use super::{draw_leaf, pot};
-use kit::{HEIGHT, draw, palette};
+use kit::{HEIGHT, draw, palette, props};
 use macroquad::prelude::*;
 
 /// Where one piece goes: its top edge, and the room's fabric colours.
@@ -485,15 +484,15 @@ pub fn staging(spot: Spot) {
     for (i, x) in parts(left + 50.0, wide - 100.0, 96.0).0.enumerate() {
         let x = x + 48.0;
         for (dx, dy) in [(-24.0, -76.0), (24.0, -76.0), (0.0, -92.0)] {
-            draw_leaf(vec2(x, shelf - 34.0), vec2(x + dx, shelf + dy), 10.0);
+            props::leaf(vec2(x, shelf - 34.0), vec2(x + dx, shelf + dy), 10.0);
         }
         let colour = if i % 2 == 0 {
             palette::CORAL
         } else {
             palette::TEAL
         };
-        pot(x, shelf, 25.0, 42.0, palette::INK);
-        pot(x, shelf - 3.0, 21.0, 36.0, colour);
+        props::pot(x, shelf, 25.0, 42.0, palette::INK);
+        props::pot(x, shelf - 3.0, 21.0, 36.0, colour);
     }
     boxed(left + 6.0, shelf, wide - 12.0, 14.0, 0.0, STEEL);
     boxed(left, top, wide, 24.0, 2.0, palette::WOOD);

@@ -4,7 +4,9 @@ mod sim;
 
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
-use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette};
+use kit::{
+    Align, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, WIDTH, draw, palette, props,
+};
 use macroquad::prelude::*;
 use sim::{BOARDS, Event, Input, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, Sim, TOP};
 
@@ -25,9 +27,6 @@ const WALL: Color = Color::from_hex(0xA58CC4);
 const STRIPE: Color = Color::from_hex(0x9A80BB);
 const BOX: Color = Color::from_hex(0x4B3D70);
 const FAINT: Color = Color::from_hex(0x7A6AA3);
-const FUR: Color = Color::from_hex(0x3D2A38);
-const EAR: Color = Color::from_hex(0xFB8694);
-const EYE: Color = Color::from_hex(0xFAEAEE);
 
 /// As wide as a ball is drawn: the picture has a little space around it.
 const BALL: f32 = R * 2.0 + 2.0;
@@ -39,7 +38,6 @@ const SLIDE: f32 = 0.25;
 /// Seconds between the pops of one group.
 const POP_GAP: f32 = 0.05;
 const GRAVITY: f32 = 1900.0;
-const CHEER: f32 = 1.6;
 /// Seconds spent aiming when the game plays itself.
 const DEMO_WAIT: f32 = 0.5;
 
@@ -52,13 +50,6 @@ struct Loose {
     pops: Option<(f32, usize)>,
 }
 
-/// Points floating up from where they were won.
-struct Points {
-    at: Vec2,
-    text: String,
-    left: f32,
-}
-
 struct YarnPop {
     sim: Sim,
     input: Input,
@@ -66,10 +57,10 @@ struct YarnPop {
     pointer: Option<Vec2>,
     wool: Wool,
     dusty: Texture2D,
-    ruby: Texture2D,
+    ruby: Ruby,
     trophy: Texture2D,
     loose: Vec<Loose>,
-    points: Vec<Points>,
+    points: Points,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
     swing: f32,
@@ -80,8 +71,6 @@ struct YarnPop {
     nudge: Vec2,
     /// How far above its place the board is still drawn.
     slide: f32,
-    cheer: &'static str,
-    cheer_left: f32,
     /// In a demo, the next shot and when it was thought of.
     plan: Option<(f32, Input)>,
 }
@@ -94,27 +83,18 @@ impl YarnPop {
             pointer: None,
             wool: Wool::load(),
             dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
-            ruby: draw::picture(include_bytes!(
-                "../../../../../assets/pictures/ruby-treats.png"
-            )),
+            ruby: Ruby::load(),
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             loose: Vec::new(),
-            points: Vec::new(),
+            points: Points::default(),
             clock: 0.0,
             swing: 0.0,
             fired: 10.0,
             settled: 10.0,
             nudge: Vec2::ZERO,
             slide: 0.0,
-            cheer: "",
-            cheer_left: 0.0,
             plan: None,
         }
-    }
-
-    fn cheer(&mut self, text: &'static str) {
-        self.cheer = text;
-        self.cheer_left = CHEER;
     }
 
     fn hear(&mut self, event: Event, kit: &mut Kit) {
@@ -149,16 +129,12 @@ impl YarnPop {
                 });
             }
             Event::Scored { at, points } => {
-                self.points.push(Points {
-                    at,
-                    text: format!("+{points}"),
-                    left: 1.0,
-                });
+                self.points.add(at, points);
                 match points {
                     0..100 => {}
-                    100..200 => self.cheer("Nice!"),
-                    200..400 => self.cheer("Purrfect!"),
-                    _ => self.cheer("Wow!"),
+                    100..200 => self.ruby.cheer("Nice!"),
+                    200..400 => self.ruby.cheer("Purrfect!"),
+                    _ => self.ruby.cheer("Wow!"),
                 }
             }
             Event::Tick => kit.sounds.play(Sound::Tick),
@@ -168,7 +144,7 @@ impl YarnPop {
                 kit.sounds.play(Sound::Rustle);
             }
             Event::Clear => {
-                self.cheer("All clear!");
+                self.ruby.cheer("All clear!");
                 kit.sounds.play(Sound::Power);
             }
             Event::NextBoard => self.slide = LINE_Y,
@@ -287,7 +263,7 @@ impl YarnPop {
         kit.screen.opaque(|| {
             draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
             draw::panel(Rect::new(34.0, 164.0, 228.0, 70.0), 20.0, palette::INK);
-            draw_cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
+            props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
         });
         let best = kit.saves.best(INFO.id).max(sim.score);
         write(&sim.score.to_string(), middle, 82.0, 52.0, palette::PAPER);
@@ -304,45 +280,7 @@ impl YarnPop {
             write(&text, middle, 666.0, 36.0, palette::INK);
         }
         write("Next", NEXT.x, NEXT.y + 50.0, 24.0, palette::PAPER);
-        for points in &self.points {
-            let y = points.at.y - (1.0 - points.left) * 50.0;
-            for (shift, colour) in [(3.0, palette::INK), (0.0, palette::GOLD)] {
-                write(&points.text, points.at.x + shift, y + shift, 44.0, colour);
-            }
-        }
-    }
-
-    /// Ruby watches from the side, and cheers.
-    fn draw_ruby(&self, kit: &Kit) {
-        let x = (RIGHT + 20.0 + WIDTH) / 2.0;
-        let hop = if self.cheer_left > 0.0 {
-            (self.cheer_left * 12.0).sin().abs() * 12.0
-        } else {
-            0.0
-        };
-        let feet = vec2(x, HEIGHT + 14.0 - hop);
-        draw::standing(&self.ruby, feet, 230.0, draw::Pose::default());
-        if self.cheer_left <= 0.0 {
-            return;
-        }
-        for (grow, colour) in [(5.0, palette::INK), (0.0, palette::PAPER)] {
-            let bubble = Rect::new(
-                x - 118.0 - grow,
-                352.0 - grow,
-                236.0 + grow * 2.0,
-                76.0 + grow * 2.0,
-            );
-            draw::panel(bubble, 24.0 + grow, colour);
-            let low = 426.0;
-            draw_triangle(
-                vec2(x - 14.0 - grow, low),
-                vec2(x + 14.0 + grow, low),
-                vec2(x, low + 22.0 + grow * 1.6),
-                colour,
-            );
-        }
-        kit.screen
-            .text(self.cheer, x, 404.0, 42.0, palette::INK, Align::Centre);
+        self.points.draw(&kit.screen);
     }
 }
 
@@ -380,14 +318,11 @@ impl Game for YarnPop {
         self.swing += STEP * if self.sim.hurry() { 9.0 } else { 4.0 };
         self.fired += STEP;
         self.settled += STEP;
-        self.cheer_left = (self.cheer_left - STEP).max(0.0);
+        self.ruby.step(STEP);
         // A whole board slides as quickly as one row, so it is never in the way.
         let slid = self.slide.max(ROW_HEIGHT) * STEP / SLIDE;
         self.slide = (self.slide - slid).max(0.0);
-        self.points.retain_mut(|points| {
-            points.left -= STEP;
-            points.left > 0.0
-        });
+        self.points.step(STEP);
         kit.bursts.step(STEP, 0.0);
 
         self.sim.step(self.input);
@@ -424,7 +359,7 @@ impl Game for YarnPop {
             }
             kit.bursts.draw();
         });
-        self.draw_ruby(kit);
+        self.ruby.draw(&kit.screen, (RIGHT + 20.0 + WIDTH) / 2.0);
         self.draw_status(kit);
     }
 
@@ -480,91 +415,4 @@ fn draw_badge(at: Vec2, colour: usize) {
 fn draw_lid() {
     draw_rectangle(LEFT, -40.0, RIGHT - LEFT, TOP + 36.0, palette::WOOD);
     draw_rectangle(LEFT, TOP - 4.0, RIGHT - LEFT, 4.0, palette::INK);
-}
-
-/// A clock shaped like a cat, with the dial on her tummy. `left` is the share
-/// of the time still to go, and `swing` how far along the tail is in its swing.
-fn draw_cat_clock(at: Vec2, left: f32, hurry: bool, swing: f32) {
-    let ink = palette::INK;
-    let circle = |x: f32, y: f32, size: f32, colour: Color| {
-        draw_poly(at.x + x, at.y + y, 40, size, 0.0, colour);
-    };
-
-    // The tail hangs behind her and swings, its tip a little late.
-    let tail = (0..=14_u8).map(|i| {
-        let along = f32::from(i) / 14.0;
-        let lean = (swing - along * 0.9).sin() * 0.5 * along;
-        let way = vec2(lean.sin(), lean.cos());
-        let size = 6.0 + (along * std::f32::consts::PI).sin() * 7.0;
-        (vec2(0.0, 58.0) + way * along * 92.0, size)
-    });
-    for (grow, colour) in [(4.0, ink), (0.0, FUR)] {
-        for (point, size) in tail.clone() {
-            circle(point.x, point.y, size + grow, colour);
-        }
-    }
-
-    // Ears, then body, then head.
-    for side in [-1.0, 1.0] {
-        let ear = |grow: f32, colour: Color| {
-            let place = |x: f32, y: f32| at + vec2(side * x, y);
-            draw_triangle(
-                place(8.0 - grow, -128.0 + grow),
-                place(52.0 + grow, -112.0 + grow),
-                place(42.0 + grow * 0.6, -158.0 - grow * 1.6),
-                colour,
-            );
-        };
-        ear(4.0, ink);
-        ear(0.0, FUR);
-        ear(-8.0, EAR);
-    }
-    circle(0.0, 0.0, 74.0, ink);
-    circle(0.0, 0.0, 70.0, FUR);
-    for (grow, colour) in [(4.0, ink), (0.0, FUR)] {
-        let (wide, tall) = (54.0 + grow, 42.0 + grow);
-        draw_ellipse(at.x, at.y - 100.0, wide, tall, 0.0, colour);
-    }
-
-    for side in [-1.0, 1.0] {
-        let eye = vec2(at.x + side * 21.0, at.y - 104.0);
-        draw_ellipse(eye.x, eye.y, 15.0, 17.0, 0.0, ink);
-        draw_ellipse(eye.x, eye.y, 13.0, 15.0, 0.0, EYE);
-        draw_ellipse(eye.x, eye.y + 1.0, 9.0, 12.0, 0.0, palette::LAVENDER);
-        // Her pupils grow when time is short.
-        let pupil = if hurry { 7.0 } else { 4.0 };
-        draw_ellipse(eye.x, eye.y + 1.0, pupil, 9.0, 0.0, ink);
-        draw_poly(eye.x - 4.0, eye.y - 5.0, 10, 3.0, 0.0, WHITE);
-        for (rise, tip) in [(-4.0, -9.0), (0.0, 0.0), (4.0, 9.0)] {
-            let root = vec2(at.x + side * 38.0, at.y - 82.0 + rise);
-            let end = root + vec2(side * 34.0, tip);
-            let thick = vec2(0.0, 1.5);
-            draw_triangle(root - thick, root + thick, end, WHITE);
-        }
-        draw_line(at.x, at.y - 76.0, at.x + side * 7.0, at.y - 80.0, 2.5, EAR);
-    }
-    draw_poly(at.x, at.y - 84.0, 3, 6.0, 90.0, EAR);
-
-    // The dial: time left as a slice that shrinks clockwise.
-    let colour = if hurry { palette::CORAL } else { palette::GOLD };
-    circle(0.0, 0.0, 61.0, ink);
-    circle(0.0, 0.0, 57.0, palette::PAPER);
-    let point = |share: f32, reach: f32| {
-        let angle = (0.75 - share) * std::f32::consts::TAU;
-        at + Vec2::from_angle(angle) * reach
-    };
-    let slices = (left * 48.0).ceil() as u8;
-    for i in 0..slices {
-        let (from, to) = (f32::from(i) / 48.0, (f32::from(i + 1) / 48.0).min(left));
-        draw_triangle(at, point(from, 55.0), point(to, 55.0), colour);
-    }
-    for i in 0..12_u8 {
-        let share = f32::from(i) / 12.0;
-        let (a, b) = (point(share, 48.0), point(share, 56.0));
-        draw_line(a.x, a.y, b.x, b.y, 3.0, ink);
-    }
-    let hand = point(left, 50.0);
-    draw_line(at.x, at.y, hand.x, hand.y, 5.0, ink);
-    circle(0.0, 0.0, 30.0, ink);
-    circle(0.0, 0.0, 27.0, palette::PAPER);
 }

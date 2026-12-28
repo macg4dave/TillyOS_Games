@@ -31,6 +31,8 @@ pub enum Sound {
     Rustle,
     /// A clock: tick or tock.
     Tick,
+    /// A fuse blowing.
+    Zap,
     Power,
     /// A sleepy purr.
     Over,
@@ -40,7 +42,7 @@ pub enum Sound {
 /// How many pitches `Sound::Pick` has.
 const PICKS: u8 = 6;
 
-const SINGLE: [Sound; 13] = [
+const SINGLE: [Sound; 14] = [
     Sound::Jump,
     Sound::AirJump,
     Sound::Land,
@@ -51,6 +53,7 @@ const SINGLE: [Sound; 13] = [
     Sound::Thump,
     Sound::Rustle,
     Sound::Tick,
+    Sound::Zap,
     Sound::Power,
     Sound::Over,
     Sound::Select,
@@ -294,11 +297,20 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
                 )
             })
             .collect(),
-        // A delighted trill, over a run of bells.
         Sound::Tick => vec![with(
             Voice::Thud(0.2),
             slide(0.0, 0.06, 1100.0 * key, 700.0 * key, 0.4),
         )],
+        // A blown fuse: a crackle over a buzz that dies away.
+        Sound::Zap => vec![
+            with(Voice::Rustle, slide(0.0, any(0.16, 0.24), 60.0, 30.0, 0.4)),
+            with(
+                Voice::Thud(0.5),
+                slide(0.0, any(0.35, 0.45), 130.0 * key, 55.0 * key, 0.45),
+            ),
+            slide(0.02, 0.3, 240.0 * key, 70.0 * key, 0.2),
+        ],
+        // A delighted trill, over a run of bells.
         Sound::Power => {
             let mut notes = vec![mew(
                 0.0,

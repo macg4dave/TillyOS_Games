@@ -6,7 +6,7 @@ mod sim;
 
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
-use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette};
+use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette, props};
 use macroquad::prelude::*;
 use rooms::Rooms;
 use sim::{DUSTY_X, Event, Input, Kind, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
@@ -398,7 +398,7 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Wool, fish: &Texture2D, clock: f32) 
             draw_circle(x, middle, 28.0, palette::GOLD);
             for turn in [-0.9_f32, 0.0, 0.9] {
                 let tip = vec2(x + turn.sin() * 22.0, middle + 8.0 - turn.cos() * 24.0);
-                draw_leaf(vec2(x, middle + 14.0), tip, 8.0);
+                props::leaf(vec2(x, middle + 14.0), tip, 8.0);
             }
         }
         Kind::Lemon => {
@@ -409,39 +409,9 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Wool, fish: &Texture2D, clock: f32) 
             let bob = (get_time() as f32 * 4.0).sin() * 5.0;
             draw::standing(fish, vec2(x, y + bob), 480.0, draw::Pose::default());
         }
-        Kind::Plant => {
-            for (dx, dy) in [
-                (-30.0, -56.0),
-                (30.0, -58.0),
-                (-16.0, -84.0),
-                (17.0, -82.0),
-                (0.0, -70.0),
-            ] {
-                draw_leaf(vec2(x, y - 32.0), vec2(x + dx, y + dy), 13.0);
-            }
-            pot(x, y, 25.0, 38.0, palette::INK);
-            pot(x, y - 3.0, 21.0, 32.0, FRAME);
-            draw_rectangle(x - 20.0, y - 30.0, 40.0, 7.0, palette::LAVENDER);
-        }
-        Kind::Mug => {
-            draw_circle_lines(x + 20.0, y - 24.0, 15.0, 8.0, palette::INK);
-            draw_rectangle(x - 24.0, y - 48.0, 44.0, 48.0, palette::INK);
-            draw_rectangle(x - 20.0, y - 44.0, 36.0, 40.0, palette::TEAL);
-            draw::heart(x - 2.0, y - 24.0, 11.0, palette::PAPER);
-        }
-        Kind::Books => {
-            let books = [
-                (84.0, palette::LAVENDER),
-                (70.0, palette::CORAL),
-                (78.0, palette::TEAL),
-            ];
-            for (i, (width, colour)) in books.into_iter().enumerate() {
-                let top = y - 18.0 * (i + 1) as f32;
-                draw_rectangle(x - width / 2.0, top, width, 18.0, palette::INK);
-                draw_rectangle(x - width / 2.0 + 3.0, top + 3.0, width - 6.0, 13.0, colour);
-                draw_rectangle(x + width / 2.0 - 14.0, top + 5.0, 11.0, 9.0, palette::PAPER);
-            }
-        }
+        Kind::Plant => props::plant(x, y),
+        Kind::Mug => props::mug(x, y),
+        Kind::Books => props::books(x, y),
     }
 }
 
@@ -467,25 +437,5 @@ fn draw_lemon(x: f32, y: f32) {
         draw_circle(x + side * 6.0, y - 3.0, 2.2, palette::INK);
         // Mouth corners turned down.
         draw_line(x, y + 4.0, x + side * 5.0, y + 7.0, 2.5, palette::INK);
-    }
-}
-
-/// A tapered pot standing at `y`.
-fn pot(x: f32, y: f32, half: f32, tall: f32, colour: Color) {
-    let foot = half * 0.72;
-    let (a, b) = (vec2(x - half, y - tall), vec2(x + half, y - tall));
-    let (c, d) = (vec2(x + foot, y), vec2(x - foot, y));
-    draw_triangle(a, b, c, colour);
-    draw_triangle(a, c, d, colour);
-}
-
-fn draw_leaf(stem: Vec2, tip: Vec2, half: f32) {
-    let middle = stem.lerp(tip, 0.6);
-    let side = (tip - stem).normalize_or_zero().perp();
-    for (grow, colour) in [(4.0, palette::INK), (0.0, palette::LEAF)] {
-        let end = tip + (tip - stem).normalize_or_zero() * grow;
-        let (left, right) = (middle + side * (half + grow), middle - side * (half + grow));
-        draw_triangle(stem, left, right, colour);
-        draw_triangle(end, left, right, colour);
     }
 }

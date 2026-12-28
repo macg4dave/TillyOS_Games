@@ -29,7 +29,7 @@ impl Action {
             Action::Right => &[KeyCode::Right, KeyCode::D],
             Action::Confirm => &[KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space],
             Action::Main => &[KeyCode::Space, KeyCode::Up, KeyCode::W],
-            Action::Swap => &[KeyCode::Down, KeyCode::S],
+            Action::Swap => &[KeyCode::Down, KeyCode::S, KeyCode::X],
             Action::Pause => &[KeyCode::Escape, KeyCode::P],
             Action::Restart => &[KeyCode::R],
             Action::Mute => &[KeyCode::M],
