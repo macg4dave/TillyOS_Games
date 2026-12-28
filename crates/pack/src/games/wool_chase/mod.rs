@@ -1,11 +1,14 @@
 //! Dusty's Wool Chase: an endless run over desks and shelves.
 
+mod furniture;
+mod rooms;
 mod sim;
 
 use kit::draw::Sheet;
 use kit::input::{Action, held, pressed};
-use kit::{Align, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette};
+use kit::{Align, Game, GameInfo, Kit, STEP, Sound, WIDTH, draw, palette};
 use macroquad::prelude::*;
+use rooms::Rooms;
 use sim::{Event, Input, Kind, LIVES, Sim, Surface, Thing, ZOOMIES};
 use std::f32::consts::PI;
 
@@ -24,10 +27,7 @@ pub const INFO: GameInfo = GameInfo {
 
 /// Where Dusty runs on the screen.
 const DUSTY_X: f32 = 270.0;
-const WALL: Color = Color::from_hex(0xA58CC4);
-const WALL_PATTERN: Color = Color::from_hex(0x9A80BB);
-const WALL_LOW: Color = Color::from_hex(0x7F66A3);
-const NIGHT: Color = Color::from_hex(0x2B2350);
+const EMPTY: Color = Color::from_hex(0x6A5B78);
 const FRAME: Color = Color::from_hex(0xE9DDF3);
 /// Bright enough to stay clear once the grey wool shades them.
 const YARNS: [Color; 7] = [
@@ -45,6 +45,7 @@ const WOOL_TURN: f32 = 1.4;
 
 struct WoolChase {
     sim: Sim,
+    rooms: Rooms,
     input: Input,
     dusty: Texture2D,
     wool: Sheet,
@@ -59,6 +60,7 @@ impl WoolChase {
     fn new(seed: u64) -> WoolChase {
         WoolChase {
             sim: Sim::new(seed),
+            rooms: Rooms::new(seed),
             input: Input::default(),
             dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
             wool: Sheet::new(
@@ -77,17 +79,24 @@ impl WoolChase {
         x - self.sim.travelled + DUSTY_X
     }
 
-    fn draw_room(&self) {
-        draw_rectangle(-40.0, -40.0, WIDTH + 80.0, HEIGHT + 80.0, WALL);
-        for x in tiles(self.sim.travelled * 0.2, 80.0) {
-            draw_rectangle(x, -40.0, 34.0, HEIGHT, WALL_PATTERN);
+    fn draw_surface(&self, surface: &Surface, start: f32) {
+        let Surface {
+            start: from,
+            end,
+            top,
+            shelf,
+        } = *surface;
+        if shelf {
+            furniture::shelf(furniture::Spot {
+                left: from - start,
+                top,
+                wide: end - from,
+                fabric: palette::WOOD,
+                shade: palette::DARK_WOOD,
+            });
+        } else {
+            self.rooms.furnish(start, from, end, top);
         }
-        for x in tiles(self.sim.travelled * 0.2, 900.0) {
-            draw_window(x + 200.0, 90.0);
-            draw_bookcase(x + 590.0, 250.0);
-        }
-        draw_rectangle(-40.0, 610.0, WIDTH + 80.0, 150.0, WALL_LOW);
-        draw_rectangle(-40.0, 604.0, WIDTH + 80.0, 10.0, FRAME);
     }
 
     fn draw_dusty(&self) {
@@ -141,40 +150,42 @@ impl WoolChase {
             let colour = if i < sim.lives {
                 palette::MULBERRY
             } else {
-                WALL_LOW
+                EMPTY
             };
             draw_heart(50.0 + i as f32 * 50.0, 46.0, colour);
         }
-        let score = sim.score().to_string();
-        kit.screen
-            .text(&score, WIDTH - 32.0, 66.0, 54.0, palette::INK, Align::Right);
-        let best = format!("Best {}", kit.saves.best(INFO.id).max(sim.score()));
-        kit.screen
-            .text(&best, WIDTH - 32.0, 98.0, 26.0, palette::INK, Align::Right);
+        // On a dark plate, to stay readable in every room.
+        draw::panel(
+            Rect::new(WIDTH - 204.0, 14.0, 190.0, 94.0),
+            20.0,
+            palette::INK,
+        );
+        let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
+            kit.screen.text(text, x, y, size, colour, Align::Centre);
+        };
+        let best = kit.saves.best(INFO.id).max(sim.score());
+        let right = WIDTH - 109.0;
+        write(&sim.score().to_string(), right, 64.0, 52.0, palette::PAPER);
+        write(&format!("Best {best}"), right, 95.0, 26.0, palette::GOLD);
 
+        let middle = WIDTH / 2.0;
         if sim.zoomies > 0.0 {
-            let full = Rect::new(WIDTH / 2.0 - 160.0, 62.0, 320.0, 18.0);
-            kit.screen.text(
-                "ZOOMIES!",
-                WIDTH / 2.0,
-                50.0,
-                44.0,
+            draw::panel(
+                Rect::new(middle - 176.0, 14.0, 352.0, 78.0),
+                20.0,
                 palette::INK,
-                Align::Centre,
             );
-            draw_rectangle(full.x, full.y, full.w, full.h, palette::INK);
-            let left = (full.w - 6.0) * sim.zoomies / ZOOMIES;
-            draw_rectangle(
-                full.x + 3.0,
-                full.y + 3.0,
-                left,
-                full.h - 6.0,
-                palette::GOLD,
-            );
+            write("ZOOMIES!", middle, 58.0, 42.0, palette::GOLD);
+            let left = 320.0 * sim.zoomies / ZOOMIES;
+            draw_rectangle(middle - 160.0, 70.0, left, 12.0, palette::GOLD);
         } else if sim.multiplier() > 1 {
+            draw::panel(
+                Rect::new(middle - 96.0, 14.0, 192.0, 58.0),
+                20.0,
+                palette::INK,
+            );
             let text = format!("Wool x{}", sim.multiplier());
-            kit.screen
-                .text(&text, WIDTH / 2.0, 58.0, 40.0, palette::INK, Align::Centre);
+            write(&text, middle, 55.0, 38.0, palette::PAPER);
         }
     }
 }
@@ -198,6 +209,8 @@ impl Game for WoolChase {
         // One press is one jump, however many steps this frame has.
         self.input.jump = false;
         self.clock += STEP;
+        let start = self.sim.travelled - DUSTY_X;
+        self.rooms.step(STEP, start, start + WIDTH);
         self.landed += STEP;
         self.jumped += STEP;
         kit.bursts.step(STEP, self.sim.travelled - before);
@@ -231,27 +244,33 @@ impl Game for WoolChase {
                     kit.screen.shake(8.0);
                     kit.bursts.throw(paws, 30, 420.0, palette::LEAF);
                 }
-                Event::Smash { x, y } => {
-                    kit.sounds.play(Sound::Smash);
+                Event::Smash { kind, x, y } => {
+                    kit.sounds.play(knock(kind));
                     kit.screen.shake(10.0);
                     let at = vec2(self.on_screen(x), y - 30.0);
                     kit.bursts.throw(at, 24, 520.0, palette::CORAL);
                 }
-                Event::Hurt => {
+                Event::Bump { kind } => {
+                    kit.sounds.play(knock(kind));
                     kit.sounds.play(Sound::Hurt);
                     kit.screen.shake(16.0);
                     kit.bursts.throw(paws, 20, 380.0, palette::MULBERRY);
+                }
+                Event::Fall => {
+                    kit.sounds.play(Sound::Fall);
+                    kit.screen.shake(12.0);
                 }
             }
         }
     }
 
     fn draw(&self, kit: &Kit) {
-        self.draw_room();
+        let start = self.sim.travelled - DUSTY_X;
+        self.rooms.draw(kit, start, self.clock);
         for surface in &self.sim.surfaces {
             let left = self.on_screen(surface.start);
             if left < WIDTH + 40.0 {
-                draw_surface(surface, left);
+                self.draw_surface(surface, start);
             }
         }
         for thing in &self.sim.things {
@@ -273,88 +292,18 @@ impl Game for WoolChase {
     }
 }
 
-/// Left edges of tiles that cover the screen once `scroll` has passed.
-fn tiles(scroll: f32, width: f32) -> impl Iterator<Item = f32> {
-    let first = -scroll.rem_euclid(width) - width;
-    let count = (WIDTH / width) as u32 + 4;
-    (0..count).map(move |i| first + i as f32 * width)
+/// What it sounds like to run into something.
+fn knock(kind: Kind) -> Sound {
+    match kind {
+        Kind::Mug => Sound::Clink,
+        Kind::Plant => Sound::Rustle,
+        _ => Sound::Thump,
+    }
 }
 
 /// A random colour for a ball of wool.
 fn yarn(look: u32) -> Color {
     YARNS[look as usize % YARNS.len()]
-}
-
-fn draw_window(x: f32, y: f32) {
-    draw_rectangle(x - 14.0, y - 14.0, 268.0, 318.0, FRAME);
-    draw_rectangle(x, y, 240.0, 290.0, NIGHT);
-    draw_circle(x + 172.0, y + 70.0, 34.0, palette::PAPER);
-    draw_circle(x + 158.0, y + 62.0, 30.0, NIGHT);
-    for (dx, dy) in [
-        (40.0, 50.0),
-        (90.0, 120.0),
-        (36.0, 210.0),
-        (200.0, 190.0),
-        (150.0, 250.0),
-    ] {
-        draw_poly(x + dx, y + dy, 4, 5.0, 0.0, palette::PAPER);
-    }
-    draw_rectangle(x + 115.0, y, 10.0, 290.0, FRAME);
-    draw_rectangle(x, y + 140.0, 240.0, 10.0, FRAME);
-    draw_rectangle(x - 26.0, y + 300.0, 292.0, 16.0, FRAME);
-}
-
-fn draw_bookcase(x: f32, y: f32) {
-    draw_rectangle(x, y, 250.0, 400.0, WALL_LOW);
-    for row in 0..3_u8 {
-        let base = y + 112.0 + f32::from(row) * 120.0;
-        draw_rectangle(
-            x + 12.0,
-            base - 100.0,
-            226.0,
-            100.0,
-            Color::from_hex(0x6A5290),
-        );
-        for book in 0..8_u8 {
-            // A fixed pattern that looks unplanned.
-            let mix = (row * 5 + book * 3) % 7;
-            let tall = 56.0 + f32::from(mix) * 5.0;
-            let shade = [WALL, WALL_LOW, Color::from_hex(0x8C6BB0)][usize::from(mix % 3)];
-            let left = x + 20.0 + f32::from(book) * 25.0;
-            draw_rectangle(left, base - tall, 21.0, tall, shade);
-        }
-    }
-}
-
-fn draw_surface(surface: &Surface, left: f32) {
-    let width = surface.end - surface.start;
-    let top = surface.top;
-    if surface.shelf {
-        for x in [left + 40.0, left + width - 52.0] {
-            draw_triangle(
-                vec2(x, top + 14.0),
-                vec2(x + 12.0, top + 14.0),
-                vec2(x + 6.0, top + 48.0),
-                palette::INK,
-            );
-        }
-    } else {
-        for x in [left + 26.0, left + width - 54.0] {
-            draw_rectangle(x - 4.0, top + 20.0, 36.0, 400.0, palette::INK);
-            draw_rectangle(x, top + 20.0, 28.0, 400.0, palette::DARK_WOOD);
-        }
-    }
-    let thick = if surface.shelf { 18.0 } else { 34.0 };
-    draw_rectangle(
-        left - 4.0,
-        top - 4.0,
-        width + 8.0,
-        thick + 8.0,
-        palette::INK,
-    );
-    draw_rectangle(left, top, width, thick, palette::DARK_WOOD);
-    draw_rectangle(left, top, width, thick * 0.55, palette::WOOD);
-    draw_rectangle(left, top, width, 5.0, Color::from_hex(0xCB8C5C));
 }
 
 /// Draws an obstacle or treat standing at `x`, outlined like the mascots.
@@ -391,8 +340,7 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, clock: f32) {
             draw_rectangle(x - 20.0, y - 30.0, 40.0, 7.0, palette::LAVENDER);
         }
         Kind::Mug => {
-            draw_circle(x + 20.0, y - 24.0, 15.0, palette::INK);
-            draw_circle(x + 20.0, y - 24.0, 7.0, WALL);
+            draw_circle_lines(x + 20.0, y - 24.0, 15.0, 8.0, palette::INK);
             draw_rectangle(x - 24.0, y - 48.0, 44.0, 48.0, palette::INK);
             draw_rectangle(x - 20.0, y - 44.0, 36.0, 40.0, palette::TEAL);
             draw_heart(x - 2.0, y - 24.0, palette::PAPER);

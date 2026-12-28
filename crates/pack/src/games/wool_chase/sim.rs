@@ -81,10 +81,22 @@ pub enum Event {
     Jump,
     AirJump,
     Land,
-    Pick { x: f32, y: f32, look: u32 },
+    Pick {
+        x: f32,
+        y: f32,
+        look: u32,
+    },
     Zoomies,
-    Smash { x: f32, y: f32 },
-    Hurt,
+    Smash {
+        kind: Kind,
+        x: f32,
+        y: f32,
+    },
+    Bump {
+        kind: Kind,
+    },
+    /// She missed, and comes back up from below.
+    Fall,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -259,6 +271,7 @@ impl Sim {
                 self.events.push(Event::Land);
             } else if self.y > BELOW {
                 self.hurt();
+                self.events.push(Event::Fall);
                 self.y = BELOW;
                 self.rise = RESCUE;
                 self.cuttable = false;
@@ -280,7 +293,6 @@ impl Sim {
         self.lives -= 1;
         self.streak = 0;
         self.safe = SAFE_AFTER_HURT;
-        self.events.push(Event::Hurt);
     }
 
     /// Deals with everything Dusty is touching.
@@ -324,9 +336,13 @@ impl Sim {
                 }
                 _ if zoomies => {
                     self.points += 50;
-                    self.events.push(Event::Smash { x, y });
+                    self.events.push(Event::Smash { kind, x, y });
                 }
-                _ => self.hurt(),
+                _ if self.safe <= 0.0 => {
+                    self.hurt();
+                    self.events.push(Event::Bump { kind });
+                }
+                _ => {}
             }
         }
     }

@@ -120,10 +120,14 @@ impl Kit {
         let mut times = self.frame_times.split_off(self.frame_times.len().min(30));
         times.sort_by(f32::total_cmp);
         if let (Some(slowest), false) = (times.last(), times.is_empty()) {
-            let average = times.iter().sum::<f32>() / times.len() as f32;
+            let total = times.iter().sum::<f32>();
+            let average = total / times.len() as f32;
+            let refreshes = (total / REFRESH).round();
+            let missed = (refreshes - times.len() as f32).max(0.0);
             let nearly_all = times[times.len() * 99 / 100];
             println!(
-                "{} frames at {}x{}: average {:.1} ms, 99% within {:.1} ms, slowest {:.1} ms",
+                "{} frames at {}x{}: average {:.1} ms, 99% within {:.1} ms, slowest {:.1} ms, \
+                 missed {missed} of {refreshes} refreshes",
                 times.len(),
                 screen_width(),
                 screen_height(),
@@ -135,15 +139,44 @@ impl Kit {
     }
 }
 
-/// Smooths the frame time: a display close to 60 Hz gets exactly two steps a
-/// frame, so scrolling does not judder. Long stalls slow the game instead of
-/// making it jump.
-fn steady(frame_time: f32) -> f32 {
-    const FRAME: f32 = 1.0 / 60.0;
-    if (frame_time - FRAME).abs() < 0.003 {
-        FRAME
-    } else {
-        frame_time.min(0.05)
+/// One refresh of the laptop's screen.
+const REFRESH: f32 = 1.0 / 60.0;
+
+/// Decides how far the game moves each frame.
+///
+/// The measured times jump about (28 ms, then 5 ms) even while the screen shows
+/// every frame on time. So the game moves by whole refreshes and carries the
+/// difference over, which keeps scrolling even.
+struct Pace {
+    /// Time that has passed but has not been played yet.
+    owed: f32,
+    /// Slow average, to notice displays faster than 60 Hz.
+    usual: f32,
+}
+
+impl Pace {
+    fn new() -> Pace {
+        Pace {
+            owed: 0.0,
+            usual: REFRESH,
+        }
+    }
+
+    /// Seconds to play for a frame that took `frame_time`.
+    fn next(&mut self, frame_time: f32) -> f32 {
+        // Long stalls slow the game instead of making it jump.
+        let frame_time = frame_time.min(0.05);
+        self.usual += (frame_time - self.usual) * 0.02;
+        if self.usual < 0.015 {
+            self.owed = 0.0;
+            return frame_time;
+        }
+        self.owed += frame_time;
+        // A quarter of slack, as a missed refresh can measure a little short.
+        let refreshes = (self.owed / REFRESH + 0.25).floor().max(1.0);
+        // At most one refresh ahead, for a frame that came early.
+        self.owed = (self.owed - refreshes * REFRESH).max(-REFRESH);
+        refreshes * REFRESH
     }
 }
 
@@ -182,6 +215,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
     let mut game = start();
     let mut stage = if demo { Stage::Playing } else { Stage::Ready };
     let mut waiting = 0.0;
+    let mut pace = Pace::new();
     kit.bursts.clear();
 
     loop {
@@ -190,7 +224,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
 
         if let Stage::Playing = stage {
             game.input(demo);
-            waiting += steady(get_frame_time());
+            waiting += pace.next(get_frame_time());
             // Half a step of slack keeps rounding from dropping a step.
             while waiting >= STEP * 0.5 {
                 waiting -= STEP;
@@ -271,6 +305,31 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
         }
         if kit.end().await {
             return Exit::Quit;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn played(times: &[f32]) -> Vec<f32> {
+        let mut pace = Pace::new();
+        times.iter().map(|time| pace.next(*time)).collect()
+    }
+
+    #[test]
+    fn uneven_timing_still_moves_evenly() {
+        let times = [0.0167, 0.028, 0.005, 0.0167, 0.006, 0.027].repeat(50);
+        assert!(played(&times).iter().all(|time| *time == REFRESH));
+    }
+
+    #[test]
+    fn the_game_keeps_time_at_any_frame_rate() {
+        for hertz in [30.0, 45.0, 50.0, 60.0, 75.0, 120.0, 144.0] {
+            let times = vec![1.0 / hertz; hertz as usize * 60];
+            let minute: f32 = played(&times).iter().sum();
+            assert!((minute - 60.0).abs() < 0.5, "{hertz} Hz played {minute} s");
         }
     }
 }

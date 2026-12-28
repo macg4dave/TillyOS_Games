@@ -10,7 +10,7 @@ use macroquad::prelude::*;
 pub const WIDTH: f32 = 1280.0;
 pub const HEIGHT: f32 = 720.0;
 /// Every letter is prepared in these sizes when the canvas changes, because
-/// macroquad re-sends its whole font picture (about 60 ms here) whenever a new
+/// macroquad re-sends its whole font picture (20 to 70 ms here) whenever a new
 /// letter or size turns up. Text is drawn from the next size up.
 const LETTERING: [f32; 3] = [34.0, 56.0, 84.0];
 /// Full HD, as a multiple of the virtual screen.
@@ -31,6 +31,8 @@ pub struct Screen {
     /// Where the canvas goes in the window.
     place: Rect,
     shake: f32,
+    /// How far the shake moves this frame.
+    jolt: Vec2,
 }
 
 fn canvas(scale: f32) -> RenderTarget {
@@ -50,6 +52,7 @@ impl Screen {
             scale: 0.0,
             place: Rect::new(0.0, 0.0, WIDTH, HEIGHT),
             shake: 0.0,
+            jolt: Vec2::ZERO,
         })
     }
 
@@ -67,19 +70,46 @@ impl Screen {
             self.canvas = canvas(scale);
             for size in LETTERING {
                 let letters = Font::ascii_character_list();
-                self.font.populate_font_cache(&letters, self.pixels(size));
+                // macroquad draws letters at the display scale times the size asked.
+                let drawn = f32::from(self.pixels(size)) * screen_dpi_scale();
+                self.font.populate_font_cache(&letters, drawn.ceil() as u16);
             }
         }
 
         self.shake = (self.shake - frame_time * 40.0).max(0.0);
         let time = get_time() as f32;
-        let jolt = vec2((time * 91.0).sin(), (time * 77.0).cos()) * self.shake;
-        set_camera(&Camera2D {
-            target: vec2(WIDTH, HEIGHT) / 2.0 + jolt,
-            render_target: Some(self.canvas.clone()),
-            ..Camera2D::from_display_rect(Rect::new(0.0, 0.0, WIDTH, HEIGHT))
-        });
+        self.jolt = vec2((time * 91.0).sin(), (time * 77.0).cos()) * self.shake;
+        self.aim(0.0, WIDTH);
         clear_background(crate::palette::INK);
+    }
+
+    /// Points drawing at the part of the canvas from `left` to `right`.
+    fn aim(&self, left: f32, right: f32) {
+        let whole = Camera2D::from_display_rect(Rect::new(left, 0.0, right - left, HEIGHT));
+        let pixels = |x: f32| (x * self.scale).round() as i32;
+        set_camera(&Camera2D {
+            target: whole.target + self.jolt,
+            render_target: Some(self.canvas.clone()),
+            viewport: Some((
+                pixels(left),
+                0,
+                pixels(right) - pixels(left),
+                pixels(HEIGHT),
+            )),
+            ..whole
+        });
+    }
+
+    /// Runs `draw` with everything outside `left` to `right` cut off.
+    pub fn between(&self, left: f32, right: f32, draw: impl FnOnce()) {
+        // Whole canvas pixels, so nothing shifts as the cut moves.
+        let snap = |x: f32| (x.clamp(0.0, WIDTH) * self.scale).round() / self.scale;
+        let (left, right) = (snap(left), snap(right));
+        if right - left >= 1.0 {
+            self.aim(left, right);
+            draw();
+            self.aim(0.0, WIDTH);
+        }
     }
 
     /// Puts the finished canvas in the window.
@@ -113,11 +143,12 @@ impl Screen {
         (Vec2::from(mouse_position()) - self.place.point()) * WIDTH / self.place.w
     }
 
-    /// The prepared letter height to use for a size, in canvas pixels.
+    /// The letter height to ask macroquad for, to get a prepared one.
     fn pixels(&self, size: f32) -> u16 {
         let largest = LETTERING[LETTERING.len() - 1];
         let prepared = LETTERING.into_iter().find(|height| *height >= size);
-        (prepared.unwrap_or(largest) * self.scale).round().max(1.0) as u16
+        let pixels = prepared.unwrap_or(largest) * self.scale;
+        (pixels / screen_dpi_scale()).round().max(1.0) as u16
     }
 
     /// Writes one line with its baseline at `y`, sharp at any window size.
