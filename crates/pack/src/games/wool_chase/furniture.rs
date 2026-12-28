@@ -2,7 +2,7 @@
 //! what she lands on is always obvious, with the dark outline that marks
 //! everything she can touch.
 
-use super::{draw_heart, draw_leaf, pot};
+use super::{draw_leaf, pot};
 use kit::{HEIGHT, draw, palette};
 use macroquad::prelude::*;
 
@@ -143,7 +143,7 @@ pub fn bed(spot: Spot) {
     }
     draw_rectangle(covers, top + 8.0, across, 50.0, fabric);
     for x in parts(covers, across, 90.0).0 {
-        draw_heart(x + 45.0, top + 34.0, palette::PAPER);
+        draw::heart(x + 45.0, top + 34.0, 11.0, palette::PAPER);
     }
 }
 
@@ -520,7 +520,7 @@ pub fn cardboard_boxes(spot: Spot) {
         );
         draw_rectangle(x + each / 2.0 - 16.0, top, 32.0, 54.0, CREAM);
         if i % 2 == 0 {
-            draw_heart(x + each * 0.24, top + 92.0, palette::PAPER);
+            draw::heart(x + each * 0.24, top + 92.0, 11.0, palette::PAPER);
         } else {
             for bar in 0..3_u8 {
                 draw_rectangle(

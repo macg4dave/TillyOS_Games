@@ -4,7 +4,7 @@ mod furniture;
 mod rooms;
 mod sim;
 
-use kit::draw::Sheet;
+use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
 use kit::{Align, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, WIDTH, draw, palette};
 use macroquad::prelude::*;
@@ -27,21 +27,10 @@ pub const INFO: GameInfo = GameInfo {
 
 const EMPTY: Color = Color::from_hex(0x6A5B78);
 const FRAME: Color = Color::from_hex(0xE9DDF3);
-/// Bright enough to stay clear once the grey wool shades them.
-const YARNS: [Color; 7] = [
-    Color::from_hex(0xFF6FB5),
-    Color::from_hex(0xFF8A5C),
-    Color::from_hex(0xFFD04F),
-    Color::from_hex(0x7EDB6A),
-    Color::from_hex(0x4FD6CC),
-    Color::from_hex(0x6FB4FF),
-    Color::from_hex(0xC78BFF),
-];
 const LEMON: Color = Color::from_hex(0xFFE96B);
 /// How long Ruby stays, and how long she takes to pop up or down.
 const RUBY_STAYS: f32 = 3.0;
 const RUBY_POPS: f32 = 0.25;
-const WOOL_FRAMES: usize = 24;
 /// Seconds for a ball of wool to turn once.
 const WOOL_TURN: f32 = 1.4;
 
@@ -50,7 +39,7 @@ struct WoolChase {
     rooms: Rooms,
     input: Input,
     dusty: Texture2D,
-    wool: Sheet,
+    wool: Wool,
     fish: Texture2D,
     ruby: Texture2D,
     trophy: Texture2D,
@@ -70,11 +59,7 @@ impl WoolChase {
             rooms: Rooms::new(seed),
             input: Input::default(),
             dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
-            wool: Sheet::new(
-                include_bytes!("../../../../../assets/pictures/wool.png"),
-                8,
-                WOOL_FRAMES / 8,
-            ),
+            wool: Wool::load(),
             fish: draw::picture(include_bytes!(
                 "../../../../../assets/pictures/big-fish.png"
             )),
@@ -214,7 +199,9 @@ impl WoolChase {
             } else {
                 EMPTY
             };
-            draw_heart(50.0 + i as f32 * 48.0, 46.0, colour);
+            let x = 50.0 + i as f32 * 48.0;
+            draw::heart(x, 46.0, 23.0, palette::INK);
+            draw::heart(x, 46.0, 18.0, colour);
         }
         // On a dark plate, to stay readable in every room.
         draw::panel(
@@ -259,7 +246,7 @@ impl WoolChase {
 }
 
 impl Game for WoolChase {
-    fn input(&mut self, demo: bool) {
+    fn input(&mut self, _kit: &Kit, demo: bool) {
         self.input = if demo {
             self.sim.autopilot()
         } else {
@@ -306,7 +293,7 @@ impl Game for WoolChase {
                     let step = (self.sim.streak.saturating_sub(1) % 6) as u8;
                     kit.sounds.play(Sound::Pick(step));
                     let at = vec2(self.on_screen(x), y - 17.0);
-                    kit.bursts.throw(at, 7, 240.0, yarn(look));
+                    kit.bursts.throw(at, 7, 240.0, palette::yarn(look as usize));
                 }
                 Event::Zoomies => {
                     kit.sounds.play(Sound::Power);
@@ -395,20 +382,15 @@ fn knock(kind: Kind) -> Sound {
     }
 }
 
-/// A random colour for a ball of wool.
-fn yarn(look: u32) -> Color {
-    YARNS[look as usize % YARNS.len()]
-}
-
 /// Draws an obstacle or treat standing at `x`, outlined like the mascots.
-fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, fish: &Texture2D, clock: f32) {
+fn draw_thing(thing: &Thing, x: f32, wool: &Wool, fish: &Texture2D, clock: f32) {
     let y = thing.y;
     match thing.kind {
         Kind::Wool => {
             // Each ball starts its turn at a different point.
             let turn = clock / WOOL_TURN + (thing.look % 97) as f32 / 97.0;
-            let frame = (turn.fract() * WOOL_FRAMES as f32) as usize % WOOL_FRAMES;
-            wool.draw(frame, vec2(x, y - 17.0), 50.0, yarn(thing.look));
+            let colour = palette::yarn(thing.look as usize);
+            wool.draw(turn, vec2(x, y - 17.0), 50.0, colour);
         }
         Kind::Catnip => {
             let middle = y - 23.0 + (get_time() as f32 * 4.0).sin() * 5.0;
@@ -445,7 +427,7 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Sheet, fish: &Texture2D, clock: f32)
             draw_circle_lines(x + 20.0, y - 24.0, 15.0, 8.0, palette::INK);
             draw_rectangle(x - 24.0, y - 48.0, 44.0, 48.0, palette::INK);
             draw_rectangle(x - 20.0, y - 44.0, 36.0, 40.0, palette::TEAL);
-            draw_heart(x - 2.0, y - 24.0, palette::PAPER);
+            draw::heart(x - 2.0, y - 24.0, 11.0, palette::PAPER);
         }
         Kind::Books => {
             let books = [
@@ -506,25 +488,4 @@ fn draw_leaf(stem: Vec2, tip: Vec2, half: f32) {
         draw_triangle(stem, left, right, colour);
         draw_triangle(end, left, right, colour);
     }
-}
-
-fn draw_heart(x: f32, y: f32, colour: Color) {
-    let heart = |size: f32, colour: Color| {
-        let bump = size * 0.5;
-        for side in [-1.0, 1.0] {
-            draw_circle(x + side * bump * 0.9, y - bump * 0.4, bump * 1.05, colour);
-        }
-        let low = (PI / 4.0).sin() * size;
-        draw_triangle(
-            vec2(x - size * 0.92, y),
-            vec2(x + size * 0.92, y),
-            vec2(x, y + low * 1.25),
-            colour,
-        );
-    };
-    let size = if colour == palette::PAPER { 11.0 } else { 18.0 };
-    if colour != palette::PAPER {
-        heart(size + 5.0, palette::INK);
-    }
-    heart(size, colour);
 }

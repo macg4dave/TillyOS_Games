@@ -7,9 +7,13 @@ use macroquad::input::{is_mouse_button_down, is_mouse_button_pressed};
 pub enum Action {
     Up,
     Down,
+    Left,
+    Right,
     Confirm,
     /// Jump, fire, or whatever the game's main button does. Also a click.
     Main,
+    /// Changes over to something else. Also a two-finger tap.
+    Swap,
     Pause,
     Restart,
     Mute,
@@ -21,8 +25,11 @@ impl Action {
         match self {
             Action::Up => &[KeyCode::Up, KeyCode::W],
             Action::Down => &[KeyCode::Down, KeyCode::S],
+            Action::Left => &[KeyCode::Left, KeyCode::A],
+            Action::Right => &[KeyCode::Right, KeyCode::D],
             Action::Confirm => &[KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space],
             Action::Main => &[KeyCode::Space, KeyCode::Up, KeyCode::W],
+            Action::Swap => &[KeyCode::Down, KeyCode::S],
             Action::Pause => &[KeyCode::Escape, KeyCode::P],
             Action::Restart => &[KeyCode::R],
             Action::Mute => &[KeyCode::M],
@@ -30,19 +37,23 @@ impl Action {
         }
     }
 
-    fn clickable(self) -> bool {
-        matches!(self, Action::Main)
+    fn button(self) -> Option<MouseButton> {
+        match self {
+            Action::Main => Some(MouseButton::Left),
+            Action::Swap => Some(MouseButton::Right),
+            _ => None,
+        }
     }
 }
 
 /// Whether the action started this frame.
 pub fn pressed(action: Action) -> bool {
     action.keys().iter().any(|key| is_key_pressed(*key))
-        || action.clickable() && is_mouse_button_pressed(MouseButton::Left)
+        || action.button().is_some_and(is_mouse_button_pressed)
 }
 
 /// Whether the action is being held.
 pub fn held(action: Action) -> bool {
     action.keys().iter().any(|key| is_key_down(*key))
-        || action.clickable() && is_mouse_button_down(MouseButton::Left)
+        || action.button().is_some_and(is_mouse_button_down)
 }

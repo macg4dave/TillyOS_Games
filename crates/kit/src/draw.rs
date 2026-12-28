@@ -73,41 +73,58 @@ pub fn standing_frame(
     );
 }
 
-/// Pictures of one size in a grid, numbered along the rows.
-pub struct Sheet {
-    texture: Texture2D,
-    columns: usize,
-    size: Vec2,
+/// The ball of wool: a sheet of grey frames of one turn, coloured as drawn.
+pub struct Wool {
+    sheet: Texture2D,
 }
 
-impl Sheet {
-    pub fn new(png: &[u8], columns: usize, rows: usize) -> Sheet {
-        let texture = picture(png);
-        let size = texture.size() / vec2(columns as f32, rows as f32);
-        Sheet {
-            texture,
-            columns,
-            size,
+impl Wool {
+    const FRAMES: usize = 24;
+    const COLUMNS: usize = 8;
+
+    pub fn load() -> Wool {
+        Wool {
+            sheet: picture(include_bytes!("../../../assets/pictures/wool.png")),
         }
     }
 
-    /// Draws a frame around `middle`. A grey picture takes on the tint.
-    pub fn draw(&self, frame: usize, middle: Vec2, width: f32, tint: Color) {
-        let place = vec2((frame % self.columns) as f32, (frame / self.columns) as f32);
-        let corner = place * self.size;
-        let size = vec2(width, width * self.size.y / self.size.x);
+    /// Draws a ball around `middle`, `turn` whole turns into its spin.
+    pub fn draw(&self, turn: f32, middle: Vec2, width: f32, colour: Color) {
+        let frame = (turn.rem_euclid(1.0) * Self::FRAMES as f32) as usize % Self::FRAMES;
+        let rows = Self::FRAMES / Self::COLUMNS;
+        let size = self.sheet.size() / vec2(Self::COLUMNS as f32, rows as f32);
+        let place = vec2(
+            (frame % Self::COLUMNS) as f32,
+            (frame / Self::COLUMNS) as f32,
+        );
+        let corner = place * size;
         draw_texture_ex(
-            &self.texture,
-            middle.x - size.x / 2.0,
-            middle.y - size.y / 2.0,
-            tint,
+            &self.sheet,
+            middle.x - width / 2.0,
+            middle.y - width / 2.0,
+            colour,
             DrawTextureParams {
-                dest_size: Some(size),
-                source: Some(Rect::new(corner.x, corner.y, self.size.x, self.size.y)),
+                dest_size: Some(Vec2::splat(width)),
+                source: Some(Rect::new(corner.x, corner.y, size.x, size.y)),
                 ..Default::default()
             },
         );
     }
+}
+
+/// A heart about twice `size` wide.
+pub fn heart(x: f32, y: f32, size: f32, colour: Color) {
+    let bump = size * 0.5;
+    for side in [-1.0, 1.0] {
+        draw_circle(x + side * bump * 0.9, y - bump * 0.4, bump * 1.05, colour);
+    }
+    let low = std::f32::consts::FRAC_PI_4.sin() * size;
+    draw_triangle(
+        vec2(x - size * 0.92, y),
+        vec2(x + size * 0.92, y),
+        vec2(x, y + low * 1.25),
+        colour,
+    );
 }
 
 /// A solid rectangle with rounded corners.

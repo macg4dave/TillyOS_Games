@@ -3,7 +3,6 @@
 //! Rooms stay softer than what she runs on and into: middling wall colours that
 //! a black cat stands out from, and no dark outlines.
 
-use super::draw_heart;
 use super::furniture::{self, Piece, Spot};
 use kit::{HEIGHT, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
@@ -642,7 +641,7 @@ fn attic(x: f32, clock: f32) {
         draw_rectangle(x + dx, y, wide, 14.0, Color::from_hex(0xAF7A4C));
         draw_rectangle(x + dx + wide / 2.0 - 12.0, y, 24.0, tall * 0.4, trim);
     }
-    draw_heart(x + 595.0, 440.0, palette::PAPER);
+    draw::heart(x + 595.0, 440.0, 11.0, palette::PAPER);
 
     // A trunk under the window.
     draw::panel(

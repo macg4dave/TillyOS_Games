@@ -26,7 +26,7 @@ pub struct Kit {
 
 pub trait Game {
     /// Reads the controls, once a frame. In a demo the game plays itself.
-    fn input(&mut self, demo: bool);
+    fn input(&mut self, kit: &Kit, demo: bool);
     /// Advances by [`STEP`] seconds.
     fn step(&mut self, kit: &mut Kit);
     fn draw(&self, kit: &Kit);
@@ -231,7 +231,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
         let mut restart = false;
 
         if let Stage::Playing = stage {
-            game.input(demo);
+            game.input(kit, demo);
             waiting += pace.next(get_frame_time());
             // Half a step of slack keeps rounding from dropping a step.
             while waiting >= STEP * 0.5 {
