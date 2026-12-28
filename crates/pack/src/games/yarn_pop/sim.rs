@@ -30,11 +30,17 @@ const WIDEST: f32 = 1.4;
 /// guide takes the same hops, so it always shows the truth.
 const HOP: f32 = 5.0;
 const HOPS_IN_A_STEP: usize = 2;
+/// A bounce below this, near the line or under it, counts as low.
+const LOW: f32 = LINE_Y - 4.0 * R;
+/// How far past a low bounce the aim guide shows, in pixels.
+const REBOUND: f32 = 150.0;
 /// How near two balls touch, as a part of their width. Below 1 lets a ball
 /// squeeze through a gap that looks wide enough.
 const TOUCH: f32 = 0.82;
 /// Seconds to enjoy an empty board before the next one.
 const REST: f32 = 1.4;
+/// Seconds left when the cat clock begins to tick aloud.
+const HURRY: f32 = 5.0;
 
 const POP_POINTS: u32 = 10;
 const DROP_POINTS: u32 = 20;
@@ -44,29 +50,32 @@ const MOST_STREAK: u32 = 5;
 struct Level {
     rows: usize,
     colours: usize,
-    /// Shots without a pop before another row comes down.
-    misses: u32,
+    /// Seconds on the cat clock until another row comes down.
+    seconds: f32,
+    /// How far ahead the aim guide shows, in pixels.
+    guide: f32,
 }
 
-const fn level(rows: usize, colours: usize, misses: u32) -> Level {
+const fn level(rows: usize, colours: usize, seconds: f32, guide: f32) -> Level {
     Level {
         rows,
         colours,
-        misses,
+        seconds,
+        guide,
     }
 }
 
-/// Nine boards, one for each of a cat's lives.
+/// Nine boards, one for each of a cat's lives, each a little harder.
 const LEVELS: [Level; 9] = [
-    level(4, 3, 8),
-    level(5, 3, 7),
-    level(5, 4, 7),
-    level(6, 4, 7),
-    level(5, 5, 7),
-    level(6, 5, 6),
-    level(7, 5, 6),
-    level(6, 6, 6),
-    level(7, 6, 6),
+    level(4, 3, 35.0, 300.0),
+    level(5, 3, 34.0, 280.0),
+    level(5, 4, 33.0, 260.0),
+    level(6, 4, 32.0, 240.0),
+    level(6, 5, 31.0, 220.0),
+    level(6, 5, 30.0, 200.0),
+    level(7, 5, 29.0, 180.0),
+    level(7, 6, 28.0, 160.0),
+    level(7, 6, 27.0, 140.0),
 ];
 pub const BOARDS: usize = LEVELS.len();
 
@@ -289,6 +298,8 @@ pub enum Event {
         at: Vec2,
         points: u32,
     },
+    /// One of the last seconds before a new row.
+    Tick,
     /// Another row pushed the rest down.
     Row,
     Clear,
@@ -319,7 +330,8 @@ pub struct Sim {
     pub next: usize,
     /// The ball in the air and its colour.
     pub flying: Option<(Flight, usize)>,
-    misses: u32,
+    /// Seconds until another row comes down.
+    pub clock: f32,
     /// Shots in a row that popped something.
     pub streak: u32,
     /// Seconds until the next board, while an empty one is enjoyed.
@@ -347,7 +359,7 @@ impl Sim {
             loaded: 0,
             next: 0,
             flying: None,
-            misses: 0,
+            clock: 0.0,
             streak: 0,
             rest: 0.0,
             score: 0,
@@ -370,9 +382,14 @@ impl Sim {
         self.flying.is_none() && self.rest <= 0.0 && !self.over()
     }
 
-    /// Shots left without a pop before another row comes down.
-    pub fn patience(&self) -> u32 {
-        self.level().misses - self.misses
+    /// How much of the time until the next row is left, from 1 to 0.
+    pub fn time_left(&self) -> f32 {
+        self.clock / self.level().seconds
+    }
+
+    /// Whether the next row is only moments away.
+    pub fn hurry(&self) -> bool {
+        self.clock <= HURRY
     }
 
     fn level(&self) -> &'static Level {
@@ -387,7 +404,7 @@ impl Sim {
     fn lay_out(&mut self) {
         let Level { rows, colours, .. } = *self.level();
         self.board = Board::empty();
-        self.misses = 0;
+        self.clock = self.level().seconds;
         for row in 0..rows {
             let length = self.board.row_length(row);
             for column in 0..length.div_ceil(2) {
@@ -451,6 +468,20 @@ impl Sim {
             self.events.push(Event::Fire);
         }
         self.fly();
+        self.tick();
+    }
+
+    /// Runs the cat clock. A row waits for a ball in the air to settle.
+    fn tick(&mut self) {
+        let before = self.clock.ceil();
+        self.clock = (self.clock - STEP).max(0.0);
+        if self.clock.ceil() < before && self.hurry() && self.clock > 0.0 {
+            self.events.push(Event::Tick);
+        }
+        if self.clock <= 0.0 && self.ready() {
+            self.clock = self.level().seconds;
+            self.add_row();
+        }
     }
 
     fn turn(&mut self, input: Input) {
@@ -482,10 +513,17 @@ impl Sim {
         self.flying = Some((flight, colour));
     }
 
-    /// Where a ball fired at this angle flies, and where it settles.
-    pub fn path(&self, angle: f32) -> (Vec<Vec2>, Option<Vec2>) {
-        let (path, place) = self.trace(angle);
-        (path, place.map(|place| self.board.middle(place)))
+    /// The start of the way a ball fired now would fly, hop by hop. It always
+    /// reaches past a bounce low down, to show the rebound.
+    pub fn guide(&self) -> Vec<Vec2> {
+        let mut path = self.trace(self.angle).0;
+        let low_bounce = path.windows(3).rposition(|hops| {
+            let turned = (hops[1].x - hops[0].x) * (hops[2].x - hops[1].x) < 0.0;
+            turned && hops[1].y > LOW
+        });
+        let rebound = low_bounce.map_or(0, |hop| hop + (REBOUND / HOP) as usize);
+        path.truncate(rebound.max((self.level().guide / HOP) as usize));
+        path
     }
 
     fn trace(&self, angle: f32) -> (Vec<Vec2>, Option<Place>) {
@@ -507,12 +545,7 @@ impl Sim {
         let outcome = self.board.put(place, colour);
         if outcome.popped.is_empty() {
             self.streak = 0;
-            self.misses += 1;
             self.events.push(Event::Stick { at });
-            if self.patience() == 0 {
-                self.misses = 0;
-                self.add_row();
-            }
         } else {
             self.pop(at, colour, &outcome);
         }
@@ -684,7 +717,7 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_shows_where_the_ball_settles() {
+    fn the_guide_shows_only_the_start_of_the_true_way() {
         for seed in 0..20 {
             for i in -30..=30 {
                 let mut sim = Sim::new(seed);
@@ -693,41 +726,90 @@ mod tests {
                     aim: Some(angle),
                     ..Input::default()
                 });
-                let (_, shown) = sim.path(sim.angle);
-                shoot(&mut sim, Input::default());
-                let settled = sim.events.iter().find_map(|event| match event {
-                    Event::Stick { at } | Event::Pop { at, nth: 0, .. } => Some(*at),
-                    _ => None,
+                let guide = sim.guide();
+                assert!(guide.len() < sim.trace(sim.angle).0.len());
+                sim.step(Input {
+                    fire: true,
+                    ..Input::default()
                 });
-                assert_eq!(shown, settled, "level {seed}, angle {angle}");
+                for shown in guide.iter().skip(HOPS_IN_A_STEP).step_by(HOPS_IN_A_STEP) {
+                    let at = sim.flying.map(|(flight, _)| flight.at);
+                    assert_eq!(at, Some(*shown), "level {seed}, angle {angle}");
+                    sim.step(Input::default());
+                }
             }
         }
     }
 
     #[test]
-    fn too_many_misses_bring_a_row_and_keep_the_rest_in_line() {
-        let mut sim = game(&["0............"]);
-        sim.misses = sim.level().misses - 1;
-        sim.loaded = 1;
-        let before = sim.board.middle((0, 0));
-        shoot(&mut sim, Input::default());
-        assert!(sim.events.contains(&Event::Row));
-        assert_eq!(sim.board.middle((1, 0)).x, before.x);
-        assert_eq!(count(&sim), 12 + 2);
-        assert!(sim.board.loose().is_empty());
-        assert_eq!(sim.patience(), sim.level().misses);
+    fn the_guide_shows_the_rebound_from_a_low_bounce() {
+        let mut sim = Sim::new(1);
+        // On the last board the guide is too short to reach the wall by itself.
+        sim.number = BOARDS - 1;
+        for side in [-1.0, 1.0] {
+            let wall = if side < 0.0 { LEFT + R } else { RIGHT - R };
+            // Below the line, on it, and a little above it.
+            for height in [LINE_Y + 60.0, LINE_Y, LINE_Y - 60.0] {
+                sim.angle = angle_to(vec2(wall, height));
+                let guide = sim.guide();
+                let bounce = guide.iter().position(|at| (at.x - wall).abs() < HOP);
+                let bounce = bounce.unwrap();
+                let after = (guide.len() - bounce) as f32 * HOP;
+                assert!(after > REBOUND * 0.9, "only {after} after {height}");
+            }
+            // High up the wall, the bounce stays hidden.
+            sim.angle = angle_to(vec2(wall, LINE_Y - 200.0));
+            assert_eq!(sim.guide().len(), (sim.level().guide / HOP) as usize);
+        }
     }
 
     #[test]
-    fn missing_every_time_ends_the_game() {
+    fn the_clock_brings_a_row_and_keeps_the_rest_in_line() {
+        let mut sim = game(&["0............"]);
+        let before = sim.board.middle((0, 0));
+        sim.clock = 3.5;
+        for _ in 0..(3.6 / STEP) as u32 {
+            sim.step(Input::default());
+        }
+        let count_of = |wanted| sim.events.iter().filter(|event| **event == wanted).count();
+        assert_eq!((count_of(Event::Tick), count_of(Event::Row)), (3, 1));
+        assert_eq!(sim.board.middle((1, 0)).x, before.x);
+        assert_eq!(count(&sim), 12 + 1);
+        assert!(sim.board.loose().is_empty());
+        assert!(sim.time_left() > 0.9);
+    }
+
+    #[test]
+    fn a_row_waits_for_a_ball_in_the_air() {
+        let mut sim = Sim::new(1);
+        sim.clock = 0.1;
+        sim.step(Input {
+            fire: true,
+            ..Input::default()
+        });
+        while sim.flying.is_some() {
+            assert!(!sim.events.contains(&Event::Row));
+            sim.step(Input::default());
+        }
+        assert!(sim.events.contains(&Event::Row));
+    }
+
+    #[test]
+    fn every_board_is_harder_than_the_last() {
+        for pair in LEVELS.windows(2) {
+            let (easy, hard) = (&pair[0], &pair[1]);
+            assert!(hard.rows >= easy.rows && hard.colours >= easy.colours);
+            assert!(hard.seconds < easy.seconds && hard.guide < easy.guide);
+        }
+    }
+
+    #[test]
+    fn doing_nothing_ends_the_game() {
         let mut sim = Sim::new(3);
-        for _ in 0..500 {
-            shoot(&mut sim, Input::default());
+        for _ in 0..(600.0 / STEP) as u32 {
+            sim.step(Input::default());
         }
         assert!(sim.over() && !sim.won());
-        let score = sim.score;
-        shoot(&mut sim, Input::default());
-        assert_eq!(sim.score, score);
     }
 
     #[test]
@@ -741,26 +823,30 @@ mod tests {
         assert_eq!((sim.loaded, sim.next), (1, 0));
     }
 
-    /// Plays whole games with an unsteady paw, `wobble` radians off at most.
-    fn wins(wobble: f32) -> usize {
+    /// Plays whole games, taking `think` seconds over each shot with an
+    /// unsteady paw: `wobble` radians off at most.
+    fn wins(think: f32, wobble: f32) -> usize {
         let play = |seed| {
             let mut sim = Sim::new(seed);
             let rng = RandGenerator::new();
             rng.srand(seed);
-            let mut shots = 0;
+            let (mut shots, mut thought) = (0, 0.0);
             while !sim.over() {
-                let mut input = sim.autopilot();
-                if input.fire {
+                thought += STEP;
+                let mut input = Input::default();
+                if sim.ready() && thought >= think {
+                    input = sim.autopilot();
+                    input.aim = input.aim.map(|aim| aim + rng.gen_range(-wobble, wobble));
+                    thought = 0.0;
                     shots += 1;
                     assert!(shots < 2000, "game {seed} never ends");
                     let colours = sim.board.colours();
                     assert!(colours.contains(&sim.loaded) && colours.contains(&sim.next));
                 }
-                input.aim = input.aim.map(|aim| aim + rng.gen_range(-wobble, wobble));
                 sim.step(input);
             }
             println!(
-                "game {seed}: board {}, {shots} shots, {}",
+                "{think} s, {wobble}: game {seed} cleared {}, {shots} shots, {}",
                 sim.number, sim.score
             );
             sim.won()
@@ -778,13 +864,17 @@ mod tests {
     const GAMES: u64 = 40;
 
     #[test]
-    fn every_board_can_be_cleared() {
-        assert_eq!(wins(0.0001), GAMES as usize);
+    fn a_skilled_player_can_clear_every_board() {
+        let won = wins(2.0, 0.01);
+        println!("skilled: {won}");
+        assert!(won >= GAMES as usize * 9 / 10, "won only {won} of {GAMES}");
     }
 
     #[test]
-    fn an_unsteady_paw_still_wins_often() {
-        let won = wins(0.03);
-        assert!(won >= GAMES as usize / 2, "won only {won} of {GAMES}");
+    fn an_ordinary_player_wins_some_and_loses_some() {
+        let won = wins(3.0, 0.03);
+        println!("ordinary: {won}");
+        let fair = GAMES as usize / 4..=GAMES as usize * 3 / 4;
+        assert!(fair.contains(&won), "won {won} of {GAMES}");
     }
 }

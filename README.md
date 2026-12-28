@@ -1,0 +1,75 @@
+# TillyOS Game Pack
+
+Small, friendly 2D games for TillyOS, starring Ruby and her cat Dusty. They are written in Rust with [macroquad](https://macroquad.rs), and made to run well on a small laptop with only a keyboard and touchpad.
+
+## Games
+
+### Dusty's Wool Chase
+
+Run across desks and shelves, grab the wool and jump over whatever is in the way. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
+
+| Key | Does |
+| --- | --- |
+| Space, Up or click | Jump. Hold for a higher jump, and press again in the air for a second one |
+| Down | Drop faster |
+
+### Yarn Pop
+
+Aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak worth up to five times the score.
+
+Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. Clear nine boards to win. Each one has a faster clock and a shorter aiming guide than the last.
+
+| Touchpad | Key | Does |
+| --- | --- | --- |
+| Move the pointer | Left and Right | Aim |
+| Click | Space or Up | Fire |
+| Two-finger tap | Down | Swap the ball with the next one |
+
+### In every game
+
+| Key | Does |
+| --- | --- |
+| Escape or P | Pause |
+| R | Start again |
+| M | Sound on or off |
+| F or F11 | Full screen on or off |
+
+W, A, S and D work as arrow keys too.
+
+## Build and play
+
+You need [Rust](https://rustup.rs) 1.96 or later. On Debian, sound also needs `libasound2-dev`:
+
+```sh
+sudo apt install libasound2-dev
+```
+
+Then, from this folder:
+
+```sh
+cargo run --release              # the launcher
+cargo run --release -- yarn-pop  # straight into one game
+cargo run --release -- --help    # every option and game
+```
+
+Best scores and settings are kept in `~/.local/share/tillyos-games/saves`.
+
+## Work on it
+
+[AGENTS.md](AGENTS.md) has the project's rules and layout, for people as well as coding agents. Before sending a change:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+A game can play itself, which is handy for a quick look or a screenshot:
+
+```sh
+cargo run --release -- yarn-pop --demo 10 --shot target/shot.png
+```
+
+## Licence
+
+The code is under the [GNU General Public License, version 3](LICENSE.md) only. [CREDITS.md](CREDITS.md) lists borrowed code, and the Lilita One font has [its own licence](assets/fonts/LilitaOne-OFL.txt).
