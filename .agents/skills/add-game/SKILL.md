@@ -1,0 +1,18 @@
+---
+name: add-game
+description: Add a new game to the TillyOS game pack, from finding prior art through to the launcher card, tests and a check on screen. Use when asked to make, start or add a game.
+---
+
+# Add a game
+
+1. Follow the `borrow-code` skill for the game's genre and main mechanic.
+2. Say in one sentence what the player does and why it is fun. Build that part first.
+3. Read an existing game in `crates/pack/src/games/` and follow its shape:
+   - `sim.rs`: the rules. No macroquad drawing, input or clock. Fixed steps, seeded randomness.
+   - `mod.rs`: implements the `Game` trait: turns input into sim calls, and sim events into sound and particles.
+4. Use `kit` for the screen, input, text, sound, particles and saves. If the new game needs something another game already does privately, move it into `kit`, update both and remove the original.
+5. Add one entry to `GAMES` in `crates/pack/src/games/mod.rs`. The launcher, command line and scores come from that list.
+6. Give it a `demo` input, so it can play itself for tests and screenshots.
+7. Test the rules, and that generated levels are always fair.
+8. Update the game list in `README.md`, and `CREDITS.md` if anything was borrowed.
+9. Finish with the `run-checks` skill.

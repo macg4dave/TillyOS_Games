@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/artist", "crates/kit", "crates/pack"]
+default-members = ["crates/pack"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+kit = { path = "crates/kit" }
+# Window, drawing, input and sound. "audio" needs libasound2-dev to build.
+macroquad = { version = "0.4.16", features = ["audio"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+# Playable frame rates in debug builds.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+strip = true

@@ -1,0 +1,6 @@
+Game	What you do
+Dusty's Wool Chase	Endless runner across desks and shelves: jump, double-jump, grab wool, dodge plants
+Yarn Pop	Aim and fire coloured wool balls to match three; relaxed, and works well on a touchpad
+Cable Tangle	Puzzle: rotate the pieces to connect Ruby's PC parts to power, with generated levels
+Box Cat	Sokoban-style pushing puzzles, because Dusty needs every box
+Night Zoomies	Top-down 3am arcade chaos: knock everything off the shelves before Ruby wakes up

@@ -1,0 +1,78 @@
+# TillyOS Games agent instructions
+
+A small pack of 2D games for TillyOS, starring Ruby and her cat Dusty. This file is the only copy of the project rules. Antigravity, Codex and Copilot read it directly; Claude Code reads it through `CLAUDE.md`. Do not copy these rules into other files.
+
+## Hard rules
+
+- **Rust only.** No Python, ever: not for tools, tests, asset work, one-off scripts or commands run in a terminal. A small shell command is fine; anything with logic is Rust.
+- **Look on GitHub before writing something new.** Follow the `borrow-code` skill. Use a maintained crate, or adapt code with a compatible licence, before inventing it.
+- **No licence means no copying.** A public repository without a licence is ideas only.
+- **Change, update, remove.** See the next section.
+- **Shared code goes in `crates/kit`.** Games never import from each other.
+
+## Change, update, remove
+
+Work on the code that is here, in this order:
+
+1. **Change** an existing function, type or file so it covers the new need.
+2. **Update** every caller in the same edit, so there is one way to do each thing.
+3. **Remove** what the change made unused: code, assets, dependencies, settings and docs.
+
+Add a new file, type or dependency only when nothing existing can reasonably change to fit. In particular:
+
+- No `_old`, `_new` or `v2` copies, commented-out code, compatibility shims, or `#[allow(dead_code)]`. Git keeps the history.
+- No options, traits or helpers for a future that has not arrived.
+- When a second game needs something, move it from the first game into `kit` and delete the original.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, particles, saves, palette |
+| `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
+| `crates/artist` | Draws the spinning wool sheet from code. Also holds an unused Dusty puppet. Not part of the game |
+| `assets` | Pictures and fonts, embedded in the program at build time |
+| `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
+
+## Games
+
+- Split each game into `sim.rs` (rules, no drawing, no clock, seeded randomness) and `mod.rs` (drawing, sound, input). The sim advances in fixed steps of `kit::STEP`, so it plays the same at any frame rate and can be tested.
+- Draw in the 1280×720 virtual screen from `kit`. Never use window pixels.
+- Everything works from the keyboard alone, and with the touchpad where it makes sense. There is no gamepad requirement and no hover-only control.
+- Never rely on colour alone to tell pieces apart.
+- Pausing, muting, restarting and leaving are the same in every game because `kit` does them.
+
+## The laptop we target
+
+Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-G52 on `panfrost`, 1920×1080, Debian 13 with GNOME on Wayland.
+
+- Hold 60 frames per second at full screen. Measure on the device before claiming it.
+- Large see-through layers cost the most on this GPU. Prefer opaque shapes, and shrink pictures to about the size they are drawn.
+- Keep the X11 backend (miniquad's default, through XWayland). miniquad's Wayland backend can freeze when a held key is released ([miniquad#702](https://github.com/not-fl3/miniquad/issues/702)). Remove this rule when a fixed release is in use.
+
+## Code
+
+- `cargo fmt`, Clippy with `-D warnings`, and the tests pass. Lints are in the root `Cargo.toml`; `unsafe` is forbidden.
+- No `unwrap` or `expect` outside tests. A missing save file or sound device must never stop a game.
+- Few dependencies. Say why each one is there, in a comment beside it in `Cargo.toml`.
+- Comments explain why, not what. Plain British English in text and comments.
+- Test rules and fairness (for example, that a generated level can be finished), not drawing.
+
+## Working here
+
+- The project is small enough to build and test on the Chromebook. Use the `run-checks` skill once a change is complete, not after every edit.
+- After a visible change, run the game and look at it: `run-checks` explains how to take a screenshot. A successful build does not show that a game looks right.
+- Do not change the neighbouring TillyOS repository from here unless the owner asks.
+- Do not commit, push, publish or install packages unless the owner asks.
+- Follow the `make-art` skill before touching any picture. The mascots come from TillyOS `images/mascot`. Keep Ruby and Dusty friendly and family-suitable, and do not put them in the TillyOS logo.
+
+## Skills
+
+Edit the copy in `.agents/skills`. The files in `.claude/skills` only point to it.
+
+| Skill | Use it to |
+| --- | --- |
+| `borrow-code` | find, judge and credit existing code before writing something new |
+| `add-game` | add a game to the pack |
+| `make-art` | draw or change characters, animation frames, props and icons in the house style |
+| `run-checks` | check a finished change, including a look at the running game |

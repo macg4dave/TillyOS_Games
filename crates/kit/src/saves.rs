@@ -1,0 +1,118 @@
+//! Settings and best scores, as `name value` lines in one small file.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::{env, fs, io};
+
+#[derive(Default)]
+pub struct Saves {
+    /// `None` keeps everything in memory.
+    path: Option<PathBuf>,
+    values: BTreeMap<String, u32>,
+}
+
+impl Saves {
+    /// Opens the player's file. A missing or damaged file means a fresh start.
+    pub fn open() -> Saves {
+        let data = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| env::home_dir().map(|home| home.join(".local/share")));
+        match data {
+            Some(data) => Saves::at(data.join("tillyos-games/saves")),
+            None => Saves::default(),
+        }
+    }
+
+    fn at(path: PathBuf) -> Saves {
+        let values = fs::read_to_string(&path)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.split_once(' ')?;
+                Some((name.to_owned(), value.trim().parse().ok()?))
+            })
+            .collect();
+        Saves {
+            path: Some(path),
+            values,
+        }
+    }
+
+    /// Stops writing to the player's file, for demos.
+    pub(crate) fn detach(&mut self) {
+        self.path = None;
+    }
+
+    pub fn flag(&self, name: &str, default: bool) -> bool {
+        self.values.get(name).map_or(default, |value| *value != 0)
+    }
+
+    pub fn set_flag(&mut self, name: &str, on: bool) {
+        self.set(name, u32::from(on));
+    }
+
+    pub fn best(&self, game: &str) -> u32 {
+        let name = format!("best.{game}");
+        self.values.get(&name).copied().unwrap_or(0)
+    }
+
+    /// Records a finished game. Returns whether it is a new best.
+    pub fn finish(&mut self, game: &str, score: u32) -> bool {
+        let better = score > self.best(game);
+        if better {
+            self.set(&format!("best.{game}"), score);
+        }
+        better
+    }
+
+    fn set(&mut self, name: &str, value: u32) {
+        self.values.insert(name.to_owned(), value);
+        if let Err(error) = self.write() {
+            eprintln!("tillyos-games: could not save: {error}");
+        }
+    }
+
+    /// Replaces the file in one move, so a crash cannot leave half of it.
+    fn write(&self) -> io::Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let text: String = self
+            .values
+            .iter()
+            .map(|(name, value)| format!("{name} {value}\n"))
+            .collect();
+        let draft = path.with_extension("part");
+        fs::write(&draft, text)?;
+        fs::rename(draft, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_best_score_and_survives_damage() {
+        let folder = env::temp_dir().join(format!("tillyos-games-test-{}", std::process::id()));
+        let path = folder.join("saves");
+
+        let mut saves = Saves::at(path.clone());
+        assert!(saves.finish("chase", 40));
+        assert!(!saves.finish("chase", 30));
+        saves.set_flag("muted", true);
+
+        let saves = Saves::at(path.clone());
+        assert_eq!(saves.best("chase"), 40);
+        assert!(saves.flag("muted", false));
+
+        fs::write(&path, "nonsense\nbest.chase lots\nbest.other 7\n").unwrap();
+        let saves = Saves::at(path);
+        assert_eq!((saves.best("chase"), saves.best("other")), (0, 7));
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

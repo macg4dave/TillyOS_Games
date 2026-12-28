@@ -1,0 +1,146 @@
+//! The 1280×720 virtual screen that every game draws in.
+//!
+//! Drawing goes to a picture of at most 1080p, which is then stretched over the
+//! window. With GNOME's display scaling the window can have far more pixels
+//! than the laptop's screen, and drawing all of them drops frames. Adapted from
+//! macroquad's `letterbox` example.
+
+use macroquad::prelude::*;
+
+pub const WIDTH: f32 = 1280.0;
+pub const HEIGHT: f32 = 720.0;
+/// Every letter is prepared in these sizes when the canvas changes, because
+/// macroquad re-sends its whole font picture (about 60 ms here) whenever a new
+/// letter or size turns up. Text is drawn from the next size up.
+const LETTERING: [f32; 3] = [34.0, 56.0, 84.0];
+/// Full HD, as a multiple of the virtual screen.
+const SHARPEST: f32 = 1.5;
+
+#[derive(Clone, Copy)]
+pub enum Align {
+    Left,
+    Centre,
+    Right,
+}
+
+pub struct Screen {
+    font: Font,
+    canvas: RenderTarget,
+    /// Canvas pixels in one virtual pixel.
+    scale: f32,
+    /// Where the canvas goes in the window.
+    place: Rect,
+    shake: f32,
+}
+
+fn canvas(scale: f32) -> RenderTarget {
+    let size = vec2(WIDTH, HEIGHT) * scale;
+    let canvas = render_target(size.x as u32, size.y as u32);
+    canvas.texture.set_filter(FilterMode::Linear);
+    canvas
+}
+
+impl Screen {
+    pub(crate) fn new() -> Result<Screen, macroquad::Error> {
+        let font = include_bytes!("../../../assets/fonts/LilitaOne-Regular.ttf");
+        Ok(Screen {
+            font: load_ttf_font_from_bytes(font)?,
+            canvas: canvas(1.0),
+            // Not a real size, so the first frame prepares everything.
+            scale: 0.0,
+            place: Rect::new(0.0, 0.0, WIDTH, HEIGHT),
+            shake: 0.0,
+        })
+    }
+
+    /// Fits the virtual screen to the window and points drawing at it.
+    pub(crate) fn begin(&mut self, frame_time: f32) {
+        let window = vec2(screen_width(), screen_height());
+        let fit = (window.x / WIDTH).min(window.y / HEIGHT);
+        let size = vec2(WIDTH, HEIGHT) * fit;
+        let corner = (window - size) / 2.0;
+        self.place = Rect::new(corner.x, corner.y, size.x, size.y);
+
+        let scale = (fit * screen_dpi_scale()).clamp(0.25, SHARPEST);
+        if scale != self.scale {
+            self.scale = scale;
+            self.canvas = canvas(scale);
+            for size in LETTERING {
+                let letters = Font::ascii_character_list();
+                self.font.populate_font_cache(&letters, self.pixels(size));
+            }
+        }
+
+        self.shake = (self.shake - frame_time * 40.0).max(0.0);
+        let time = get_time() as f32;
+        let jolt = vec2((time * 91.0).sin(), (time * 77.0).cos()) * self.shake;
+        set_camera(&Camera2D {
+            target: vec2(WIDTH, HEIGHT) / 2.0 + jolt,
+            render_target: Some(self.canvas.clone()),
+            ..Camera2D::from_display_rect(Rect::new(0.0, 0.0, WIDTH, HEIGHT))
+        });
+        clear_background(crate::palette::INK);
+    }
+
+    /// Puts the finished canvas in the window.
+    pub(crate) fn present(&self) {
+        set_default_camera();
+        clear_background(crate::palette::INK);
+        draw_texture_ex(
+            &self.canvas.texture,
+            self.place.x,
+            self.place.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(self.place.size()),
+                flip_y: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    /// The canvas as last presented.
+    pub(crate) fn picture(&self) -> Image {
+        self.canvas.texture.get_texture_data()
+    }
+
+    /// Shakes the picture by up to this many pixels, fading quickly.
+    pub fn shake(&mut self, pixels: f32) {
+        self.shake = self.shake.max(pixels);
+    }
+
+    pub fn mouse(&self) -> Vec2 {
+        (Vec2::from(mouse_position()) - self.place.point()) * WIDTH / self.place.w
+    }
+
+    /// The prepared letter height to use for a size, in canvas pixels.
+    fn pixels(&self, size: f32) -> u16 {
+        let largest = LETTERING[LETTERING.len() - 1];
+        let prepared = LETTERING.into_iter().find(|height| *height >= size);
+        (prepared.unwrap_or(largest) * self.scale).round().max(1.0) as u16
+    }
+
+    /// Writes one line with its baseline at `y`, sharp at any window size.
+    pub fn text(&self, text: &str, x: f32, y: f32, size: f32, colour: Color, align: Align) {
+        let font_size = self.pixels(size);
+        let font_scale = size / f32::from(font_size);
+        let width = measure_text(text, Some(&self.font), font_size, font_scale).width;
+        let x = match align {
+            Align::Left => x,
+            Align::Centre => x - width / 2.0,
+            Align::Right => x - width,
+        };
+        draw_text_ex(
+            text,
+            x,
+            y,
+            TextParams {
+                font: Some(&self.font),
+                font_size,
+                font_scale,
+                color: colour,
+                ..Default::default()
+            },
+        );
+    }
+}

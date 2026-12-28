@@ -1,0 +1,525 @@
+//! The rules of Dusty's Wool Chase: no drawing, no clock, seeded randomness.
+//!
+//! Distances are virtual pixels. `y` grows downwards, as on screen.
+
+use kit::STEP;
+use macroquad::rand::RandGenerator;
+
+pub const LIVES: u32 = 3;
+pub const ZOOMIES: f32 = 5.0;
+/// How far ahead the level is built: just beyond the right of the screen.
+const AHEAD: f32 = 1700.0;
+const BEHIND: f32 = 500.0;
+
+const GRAVITY: f32 = 2600.0;
+const JUMP: f32 = 980.0;
+const AIR_JUMP: f32 = 850.0;
+/// Speed a jump is cut to when the button is let go early.
+const SHORT_JUMP: f32 = 350.0;
+/// Pushes Dusty back up from below the screen to above the highest desk.
+const RESCUE: f32 = 1560.0;
+const BELOW: f32 = 860.0;
+
+/// Grace periods, in seconds, so near misses go the player's way.
+const LATE_JUMP: f32 = 0.09;
+const EARLY_JUMP: f32 = 0.12;
+const SAFE_AFTER_HURT: f32 = 1.6;
+
+/// Dusty's body for collisions: a little smaller than she looks.
+const HALF_WIDTH: f32 = 38.0;
+const TALL: f32 = 62.0;
+/// How far a paw can hang over an edge, and how low she can still climb on.
+const PAW: f32 = 26.0;
+const CLIMB: f32 = 24.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Wool,
+    Catnip,
+    Plant,
+    Mug,
+    Books,
+}
+
+impl Kind {
+    pub fn size(self) -> (f32, f32) {
+        match self {
+            Kind::Wool => (34.0, 34.0),
+            Kind::Catnip => (46.0, 46.0),
+            Kind::Plant => (46.0, 84.0),
+            Kind::Mug => (44.0, 48.0),
+            Kind::Books => (84.0, 54.0),
+        }
+    }
+
+    fn obstacle(self) -> bool {
+        matches!(self, Kind::Plant | Kind::Mug | Kind::Books)
+    }
+}
+
+/// Something on the way. `x` is its middle and `y` its bottom.
+#[derive(Clone, Copy)]
+pub struct Thing {
+    pub kind: Kind,
+    pub x: f32,
+    pub y: f32,
+    /// A random number for choosing its colour.
+    pub look: u32,
+}
+
+/// Something to run on. Shelves hang above desks.
+#[derive(Clone, Copy)]
+pub struct Surface {
+    pub start: f32,
+    pub end: f32,
+    pub top: f32,
+    pub shelf: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Event {
+    Jump,
+    AirJump,
+    Land,
+    Pick { x: f32, y: f32, look: u32 },
+    Zoomies,
+    Smash { x: f32, y: f32 },
+    Hurt,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Input {
+    /// The button went down since the last step.
+    pub jump: bool,
+    pub hold: bool,
+    pub drop: bool,
+}
+
+pub struct Sim {
+    rng: RandGenerator,
+    pub surfaces: Vec<Surface>,
+    pub things: Vec<Thing>,
+    /// Where the level is built up to, and the height of its last desk.
+    built: f32,
+    last_top: f32,
+    next_catnip: f32,
+
+    pub travelled: f32,
+    pub y: f32,
+    pub rise: f32,
+    pub grounded: bool,
+    air_jump: bool,
+    /// Whether letting go of the button may shorten this jump.
+    cuttable: bool,
+    late: f32,
+    early: f32,
+    pub safe: f32,
+    pub zoomies: f32,
+    pub lives: u32,
+    /// Wool collected since the last bump.
+    pub streak: u32,
+    points: u32,
+    pub events: Vec<Event>,
+}
+
+/// Running speed after a distance: quick to pick up, then levelling off.
+fn pace_at(travelled: f32) -> f32 {
+    420.0 + 400.0 * (1.0 - (-travelled / 45_000.0).exp())
+}
+
+impl Sim {
+    pub fn new(seed: u64) -> Sim {
+        let rng = RandGenerator::new();
+        rng.srand(seed);
+        let mut sim = Sim {
+            rng,
+            surfaces: vec![Surface {
+                start: -600.0,
+                end: 1100.0,
+                top: 560.0,
+                shelf: false,
+            }],
+            things: Vec::new(),
+            built: 1100.0,
+            last_top: 560.0,
+            next_catnip: 9000.0,
+            travelled: 0.0,
+            y: 560.0,
+            rise: 0.0,
+            grounded: true,
+            air_jump: true,
+            cuttable: false,
+            late: 0.0,
+            early: 0.0,
+            safe: 0.0,
+            zoomies: 0.0,
+            lives: LIVES,
+            streak: 0,
+            points: 0,
+            events: Vec::new(),
+        };
+        sim.row_of_wool(600.0, 5, 520.0);
+        sim.build();
+        sim
+    }
+
+    pub fn pace(&self) -> f32 {
+        let boost = if self.zoomies > 0.0 { 1.35 } else { 1.0 };
+        pace_at(self.travelled) * boost
+    }
+
+    pub fn multiplier(&self) -> u32 {
+        (1 + self.streak / 10).min(5)
+    }
+
+    pub fn score(&self) -> u32 {
+        self.points + (self.travelled / 50.0) as u32
+    }
+
+    pub fn over(&self) -> bool {
+        self.lives == 0
+    }
+
+    pub fn step(&mut self, input: Input) {
+        if self.over() {
+            return;
+        }
+        let scroll = self.pace() * STEP;
+        self.travelled += scroll;
+        for timer in [&mut self.late, &mut self.early, &mut self.safe] {
+            *timer = (*timer - STEP).max(0.0);
+        }
+        if self.zoomies > 0.0 {
+            self.zoomies = (self.zoomies - STEP).max(0.0);
+            self.safe = self.safe.max(1.0);
+        }
+
+        self.jump(input);
+        self.fall(input);
+        self.touch();
+
+        let behind = self.travelled - BEHIND;
+        self.surfaces.retain(|surface| surface.end > behind);
+        self.things.retain(|thing| thing.x > behind);
+        self.build();
+    }
+
+    fn jump(&mut self, input: Input) {
+        if input.jump {
+            self.early = EARLY_JUMP;
+        }
+        if self.early > 0.0 {
+            if self.grounded || self.late > 0.0 {
+                self.leap(JUMP, Event::Jump);
+            } else if self.air_jump {
+                self.air_jump = false;
+                self.leap(AIR_JUMP, Event::AirJump);
+            }
+        }
+        if self.cuttable && !input.hold && self.rise > SHORT_JUMP {
+            self.rise = SHORT_JUMP;
+        }
+    }
+
+    fn leap(&mut self, speed: f32, event: Event) {
+        self.rise = speed;
+        self.grounded = false;
+        self.cuttable = true;
+        self.early = 0.0;
+        self.late = 0.0;
+        self.events.push(event);
+    }
+
+    fn fall(&mut self, input: Input) {
+        if self.grounded {
+            if self.surface_at(self.travelled, self.y).is_some() {
+                return;
+            }
+            self.grounded = false;
+            self.late = LATE_JUMP;
+        }
+        let before = self.y;
+        let pull = if input.drop { GRAVITY * 2.4 } else { GRAVITY };
+        self.rise -= pull * STEP;
+        self.y -= self.rise * STEP;
+
+        if self.rise <= 0.0 {
+            let landing = self.surfaces.iter().find(|surface| {
+                let climb = if surface.shelf { 0.5 } else { CLIMB };
+                surface.start - PAW <= self.travelled
+                    && self.travelled <= surface.end + PAW
+                    && before <= surface.top + climb
+                    && self.y >= surface.top
+            });
+            if let Some(surface) = landing {
+                self.y = surface.top;
+                self.rise = 0.0;
+                self.grounded = true;
+                self.air_jump = true;
+                self.events.push(Event::Land);
+            } else if self.y > BELOW {
+                self.hurt();
+                self.y = BELOW;
+                self.rise = RESCUE;
+                self.cuttable = false;
+                self.air_jump = true;
+            }
+        }
+    }
+
+    fn surface_at(&self, x: f32, top: f32) -> Option<&Surface> {
+        self.surfaces.iter().find(|surface| {
+            surface.start - PAW <= x && x <= surface.end + PAW && surface.top == top
+        })
+    }
+
+    fn hurt(&mut self) {
+        if self.safe > 0.0 {
+            return;
+        }
+        self.lives -= 1;
+        self.streak = 0;
+        self.safe = SAFE_AFTER_HURT;
+        self.events.push(Event::Hurt);
+    }
+
+    /// Deals with everything Dusty is touching.
+    fn touch(&mut self) {
+        let (x, y) = (self.travelled, self.y);
+        if self.zoomies > 0.0 {
+            // Wool flies towards a cat with the zoomies.
+            for thing in &mut self.things {
+                let (dx, dy) = (x - thing.x, y - 20.0 - thing.y);
+                if thing.kind == Kind::Wool && dx.hypot(dy) < 280.0 {
+                    thing.x += dx * STEP * 12.0;
+                    thing.y += dy * STEP * 12.0;
+                }
+            }
+        }
+
+        let mut touched = Vec::new();
+        let zoomies = self.zoomies > 0.0;
+        self.things.retain(|thing| {
+            let (width, height) = thing.kind.size();
+            // Generous for treats, forgiving for obstacles.
+            let reach = if thing.kind.obstacle() { -8.0 } else { 14.0 };
+            let hit = (thing.x - x).abs() < width / 2.0 + HALF_WIDTH + reach
+                && thing.y > y - TALL - reach
+                && thing.y - height < y + reach;
+            if hit {
+                touched.push(*thing);
+            }
+            !hit || thing.kind.obstacle() && !zoomies
+        });
+        for Thing { kind, x, y, look } in touched {
+            match kind {
+                Kind::Wool => {
+                    self.streak += 1;
+                    self.points += 10 * self.multiplier();
+                    self.events.push(Event::Pick { x, y, look });
+                }
+                Kind::Catnip => {
+                    self.zoomies = ZOOMIES;
+                    self.events.push(Event::Zoomies);
+                }
+                _ if zoomies => {
+                    self.points += 50;
+                    self.events.push(Event::Smash { x, y });
+                }
+                _ => self.hurt(),
+            }
+        }
+    }
+
+    /// Adds desks until the level reaches past the right of the screen.
+    ///
+    /// Spaces are measured in seconds of running, so every jump stays possible
+    /// as the pace rises. A test plays many levels to prove it.
+    fn build(&mut self) {
+        while self.built < self.travelled + AHEAD {
+            let pace = pace_at(self.built);
+            let gap = self.rng.gen_range(0.28, 0.48) * pace;
+            let start = self.built + gap;
+            let end = start + self.rng.gen_range(2.2, 4.4) * pace;
+            let top = (self.last_top + self.rng.gen_range(-100.0, 110.0)).clamp(440.0, 600.0);
+            self.surfaces.push(Surface {
+                start,
+                end,
+                top,
+                shelf: false,
+            });
+            // Wool over the gap shows the way across.
+            self.arc_of_wool(self.built + gap / 2.0, self.last_top.min(top), pace);
+
+            let mut at = start + 1.2 * pace;
+            while at < end - 0.6 * pace {
+                let kinds = [Kind::Plant, Kind::Mug, Kind::Books];
+                let kind = kinds[self.rng.gen_range(0, kinds.len() as u32) as usize];
+                self.place(kind, at, top);
+                if self.rng.gen_range(0.0, 1.0) < 0.6 {
+                    self.arc_of_wool(at, top, pace);
+                }
+                at += self.rng.gen_range(1.0, 1.7) * pace;
+            }
+
+            if self.rng.gen_range(0.0, 1.0) < 0.4 {
+                // Only a double jump reaches a shelf.
+                let shelf = Surface {
+                    start: start + 0.5 * pace,
+                    end: start + 1.6 * pace,
+                    top: top - 225.0,
+                    shelf: true,
+                };
+                self.surfaces.push(shelf);
+                self.row_of_wool(shelf.start + 40.0, 8, shelf.top - 24.0);
+            } else {
+                self.row_of_wool(start + 0.35 * pace, 4, top - 30.0);
+            }
+            if end > self.next_catnip {
+                self.place(Kind::Catnip, end - 0.3 * pace, top - 130.0);
+                self.next_catnip = end + self.rng.gen_range(14_000.0, 22_000.0);
+            }
+            self.built = end;
+            self.last_top = top;
+        }
+    }
+
+    fn place(&mut self, kind: Kind, x: f32, y: f32) {
+        let look = self.rng.rand();
+        self.things.push(Thing { kind, x, y, look });
+    }
+
+    fn row_of_wool(&mut self, start: f32, count: u32, y: f32) {
+        for i in 0..count {
+            self.place(Kind::Wool, start + i as f32 * 52.0, y);
+        }
+    }
+
+    /// Five balls along the path of a jump.
+    fn arc_of_wool(&mut self, middle: f32, top: f32, pace: f32) {
+        for i in -2..=2_i32 {
+            let across = i as f32;
+            let y = top - 150.0 + across * across * 14.0;
+            self.place(Kind::Wool, middle + across * 0.1 * pace, y);
+        }
+    }
+
+    /// What a careful player would press now. Plays demos and the fairness test.
+    pub fn autopilot(&self) -> Input {
+        let pace = self.pace();
+        let ahead = |distance: f32| distance > 0.0 && distance < 0.16 * pace;
+        let obstacle = self.things.iter().any(|thing| {
+            let front = thing.x - thing.kind.size().0 / 2.0 - self.travelled - HALF_WIDTH;
+            thing.kind.obstacle() && (thing.y - self.y).abs() < 1.0 && ahead(front)
+        });
+        let edge = self
+            .surface_at(self.travelled, self.y)
+            .is_some_and(|surface| surface.end - self.travelled < 0.05 * pace);
+        Input {
+            jump: self.grounded && (obstacle || edge),
+            hold: true,
+            drop: false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(sim: &mut Sim, seconds: f32, input: Input) {
+        for _ in 0..(seconds / STEP) as u32 {
+            sim.step(input);
+        }
+    }
+
+    #[test]
+    fn every_level_can_be_finished_without_a_bump() {
+        for seed in 0..200 {
+            let mut sim = Sim::new(seed);
+            for _ in 0..(180.0 / STEP) as u32 {
+                let input = sim.autopilot();
+                sim.step(input);
+                assert_eq!(
+                    sim.lives, LIVES,
+                    "bumped in level {seed} at {}",
+                    sim.travelled
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn doing_nothing_ends_the_game() {
+        let mut sim = Sim::new(1);
+        run(&mut sim, 60.0, Input::default());
+        assert!(sim.over());
+        let score = sim.score();
+        run(&mut sim, 1.0, Input::default());
+        assert_eq!(sim.score(), score);
+    }
+
+    #[test]
+    fn holding_jumps_higher_than_tapping() {
+        let peak = |hold| {
+            let mut sim = Sim::new(1);
+            let mut top = sim.y;
+            sim.step(Input {
+                jump: true,
+                hold: true,
+                drop: false,
+            });
+            for _ in 0..60 {
+                sim.step(Input {
+                    hold,
+                    ..Input::default()
+                });
+                top = top.min(sim.y);
+            }
+            560.0 - top
+        };
+        assert!(peak(true) > 170.0, "full jump {}", peak(true));
+        assert!(peak(false) < 60.0, "tap {}", peak(false));
+    }
+
+    #[test]
+    fn zoomies_smash_through_obstacles() {
+        let mut sim = Sim::new(1);
+        sim.things = vec![Thing {
+            kind: Kind::Plant,
+            x: 200.0,
+            y: 560.0,
+            look: 0,
+        }];
+        sim.zoomies = ZOOMIES;
+        run(&mut sim, 0.6, Input::default());
+        assert_eq!(sim.lives, LIVES);
+        assert!(
+            sim.events
+                .iter()
+                .any(|event| matches!(event, Event::Smash { .. }))
+        );
+    }
+
+    #[test]
+    fn a_double_jump_reaches_a_shelf_but_a_single_jump_does_not() {
+        for (double, expected) in [(false, 560.0), (true, 335.0)] {
+            let mut sim = Sim::new(1);
+            sim.things.clear();
+            sim.surfaces.push(Surface {
+                start: 0.0,
+                end: 900.0,
+                top: 335.0,
+                shelf: true,
+            });
+            for i in 0..150 {
+                sim.step(Input {
+                    jump: i == 0 || double && i == 40,
+                    hold: true,
+                    drop: false,
+                });
+            }
+            assert_eq!(sim.y, expected);
+        }
+    }
+}
