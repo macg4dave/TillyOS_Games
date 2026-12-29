@@ -53,14 +53,16 @@ async fn run(options: Options, saves: Saves) {
         }
     };
     let mut next = options.game;
+    let mut last = None;
     loop {
         let game = match next.take() {
             Some(game) => game,
-            None => match launcher::choose(&mut kit).await {
+            None => match launcher::choose(&mut kit, last).await {
                 Some(game) => game,
                 None => return,
             },
         };
+        last = Some(game);
         if kit::play(&mut kit, game).await == Exit::Quit {
             return;
         }

@@ -11,15 +11,19 @@ enum Page {
     Settings(Settings),
 }
 
-/// Shows the launcher until a game is picked. `None` means quit.
-pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
+/// Shows the launcher until a game is picked, starting on the `last` one played.
+/// `None` means quit.
+pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static GameInfo> {
     let music = include_bytes!("../../../assets/music/title.ogg");
     kit.sounds.play_music(music).await;
     let mascots = draw::picture(include_bytes!(
         "../../../assets/pictures/ruby-and-dusty-sitting.png"
     ));
-    let games = || Page::Games(Menu::new(70.0, 250.0, 480.0));
-    let mut page = games();
+    let games = |on: usize| Page::Games(Menu::new(70.0, 250.0, 480.0).on(on));
+    let last = GAMES
+        .iter()
+        .position(|game| last.is_some_and(|last| last.id == game.id));
+    let mut page = games(last.unwrap_or(0));
 
     loop {
         kit.begin();
@@ -69,7 +73,7 @@ pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
                 write(kit, "Badges", 100.0, 70.0, WHITE);
                 draw_badges(kit);
                 if menu.show(kit, &["Back"]).is_some() || pressed(Action::Pause) {
-                    next = Some(games());
+                    next = Some(games(GAMES.len()));
                 }
             }
             Page::Settings(settings) => {
@@ -77,7 +81,7 @@ pub async fn choose(kit: &mut Kit) -> Option<&'static GameInfo> {
                 let line = "Left and Right change them";
                 write(kit, line, 180.0, 32.0, palette::PAPER);
                 if settings.show(kit) {
-                    next = Some(games());
+                    next = Some(games(GAMES.len() + 1));
                 }
             }
         }
