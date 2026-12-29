@@ -19,6 +19,8 @@ pub struct Kit {
     pub sounds: Sounds,
     pub saves: Saves,
     pub bursts: Bursts,
+    /// For a lost game.
+    nap: Texture2D,
     /// What the score of this game is saved under.
     playing: String,
     /// A badge just won, and seconds left to show it.
@@ -103,6 +105,8 @@ impl Kit {
             full_screen: saves.flag("full-screen", true),
             saves,
             bursts: Bursts::default(),
+            // Placeholder: only Patches, until art/todo/nap-time.txt is done.
+            nap: draw::picture(include_bytes!("../../../assets/pictures/nap-time.png")),
             playing: String::new(),
             news: None,
             demo,
@@ -175,6 +179,7 @@ impl Kit {
 
     /// Starts a frame and handles the keys that work everywhere.
     pub fn begin(&mut self) {
+        self.sounds.start_music();
         self.screen.begin(get_frame_time());
         if pressed(Action::Mute) {
             self.toggle_mute();
@@ -287,6 +292,15 @@ enum Stage {
     Over(Menu, bool),
 }
 
+/// What a stage wants once it has been shown.
+enum Next {
+    Stay,
+    Show(Stage),
+    /// Starts again, from a board and score if there is one to carry on from.
+    Start(Option<(usize, u32)>),
+    Leave,
+}
+
 /// The ways to play a game. Each has its own best score.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -373,26 +387,30 @@ enum Choice {
     Relaxed,
 }
 
+fn ready_menu() -> Menu {
+    Menu::new(440.0, 374.0, 400.0)
+}
+
+fn short_menu() -> Menu {
+    Menu::new(440.0, 330.0, 400.0)
+}
+
 /// Plays a game until the player leaves it.
 pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
     kit.sounds.play_music(info.music).await;
-    let menu = || Menu::new(440.0, 330.0, 400.0);
     let demo = kit.demo.is_some();
     let mut mode = Mode::relaxed(!demo && kit.saves.flag("relaxed", false));
     let mut game = mode.start(kit, info, None);
     let mut stage = if demo {
         Stage::Playing
     } else {
-        Stage::Ready(Menu::new(440.0, 374.0, 400.0))
+        Stage::Ready(ready_menu())
     };
     let mut waiting = 0.0;
     let mut pace = Pace::new();
 
     loop {
         kit.begin();
-        let mut restart = None;
-        let mut leave = false;
-
         if let Stage::Playing = stage {
             game.input(kit, demo);
             waiting += pace.next(get_frame_time());
@@ -411,136 +429,149 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
         game.draw(kit);
 
         let next = match &mut stage {
-            Stage::Ready(menu) => {
-                let relaxed = mode == Mode::Relaxed;
-                let line = if relaxed { info.relaxed } else { info.blurb };
-                dialog(kit, TALL, info.name, line);
-                for (line, y) in info.controls.iter().zip((222..).step_by(38)) {
-                    kit.screen
-                        .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
-                }
-                let reached = kit.saves.progress(&kit.playing);
-                let from = reached.map(|(board, score)| Choice::Continue(board, score));
-                let choices: Vec<Choice> = from
-                    .into_iter()
-                    .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
-                    .collect();
-                let names: Vec<String> = choices
-                    .iter()
-                    .map(|choice| match choice {
-                        Choice::Continue(board, _) => carry_on(*board),
-                        Choice::Play if reached.is_some() => "New game".to_owned(),
-                        Choice::Play => "Play".to_owned(),
-                        Choice::Daily => "Daily challenge".to_owned(),
-                        Choice::Relaxed if relaxed => "Relaxed: on".to_owned(),
-                        Choice::Relaxed => "Relaxed: off".to_owned(),
-                    })
-                    .collect();
-                let names: Vec<&str> = names.iter().map(String::as_str).collect();
-                let picked = menu.show(kit, &names);
-                match picked.and_then(|index| choices.get(index)) {
-                    Some(Choice::Continue(board, score)) => restart = Some(Some((*board, *score))),
-                    Some(Choice::Play) => restart = Some(None),
-                    Some(Choice::Daily) => {
-                        mode = Mode::Daily;
-                        restart = Some(None);
-                    }
-                    Some(Choice::Relaxed) => {
-                        mode = Mode::relaxed(!relaxed);
-                        kit.saves.set_flag("relaxed", !relaxed);
-                        kit.playing = mode.name(info.id);
-                        // The list may have grown or shrunk above this choice.
-                        let above = usize::from(kit.saves.progress(&kit.playing).is_some());
-                        *menu = Menu::new(440.0, 374.0, 400.0).on(above + 2);
-                    }
-                    None => leave = pressed(Action::Pause),
-                }
-                None
-            }
-            Stage::Playing => {
-                if let Some(end) = game.end() {
-                    let best = kit.saves.finish(&kit.playing, game.score());
-                    if let End::Won(_) = end {
-                        kit.saves.forget_progress(&kit.playing);
-                    }
-                    kit.sounds.play(match end {
-                        End::Lost => Sound::Over,
-                        End::Won(_) => Sound::Power,
-                    });
-                    Some(Stage::Over(menu(), best))
-                } else if pressed(Action::Restart) {
-                    // One stray key must not throw a good game away.
-                    Some(Stage::Paused(menu().on(1)))
-                } else {
-                    pressed(Action::Pause).then(|| Stage::Paused(menu()))
-                }
-            }
-            Stage::Paused(menu) => {
-                dialog(kit, SHORT, "Paused", &format!("Score {}", game.score()));
-                let picked = menu.show(kit, &["Carry on", "Start again", "Settings", "Leave game"]);
-                match picked {
-                    Some(1) => restart = Some(None),
-                    Some(3) => leave = true,
-                    _ => {}
-                }
-                if picked == Some(2) {
-                    Some(Stage::Settings(Settings::new(440.0, 330.0, 400.0)))
-                } else {
-                    (picked == Some(0) || pressed(Action::Pause)).then_some(Stage::Playing)
-                }
-            }
+            Stage::Ready(menu) => ready(kit, info, menu, &mut mode),
+            Stage::Playing => playing(kit, &*game),
+            Stage::Paused(menu) => paused(kit, &*game, menu),
             Stage::Settings(settings) => {
                 dialog(kit, SHORT, "Settings", "Left and Right change them");
-                settings.show(kit).then(|| Stage::Paused(menu()))
-            }
-            Stage::Over(menu, best) => {
-                let line = if *best {
-                    format!("New best: {}!", game.score())
+                if settings.show(kit) {
+                    Next::Show(Stage::Paused(short_menu()))
                 } else {
-                    format!("Score {}   Best {}", game.score(), kit.best(0))
-                };
-                if let Some(End::Won(picture)) = game.end() {
-                    dialog(kit, SHORT, "You win", &line);
-                    draw::standing(picture, vec2(1085.0, 590.0), 320.0, draw::Pose::default());
-                } else {
-                    dialog(kit, SHORT, "Nap time", &line);
+                    Next::Stay
                 }
-                let reached = kit.saves.progress(&kit.playing);
-                let from = reached.map(|(board, _)| carry_on(board));
-                let choices: Vec<&str> = from
-                    .as_deref()
-                    .into_iter()
-                    .chain(["Play again", "Leave game"])
-                    .collect();
-                let last = choices.len() - 1;
-                match menu.show(kit, &choices) {
-                    Some(index) if index == last => leave = true,
-                    Some(0) => restart = Some(reached),
-                    Some(_) => restart = Some(None),
-                    None if pressed(Action::Restart) => restart = Some(None),
-                    None => leave = pressed(Action::Pause),
-                }
-                None
             }
+            Stage::Over(menu, best) => over(kit, &*game, menu, *best),
         };
-        if let Some(next) = next {
-            stage = next;
-        }
         let closed = kit.end().await;
         // However a game is left, its score counts.
-        if closed || leave || restart.is_some() {
+        if closed || matches!(next, Next::Start(_) | Next::Leave) {
             kit.saves.finish(&kit.playing, game.score());
         }
         if closed {
             return Exit::Quit;
         }
-        if leave {
-            return Exit::Launcher;
+        match next {
+            Next::Stay => {}
+            Next::Show(next) => stage = next,
+            Next::Start(reached) => {
+                game = mode.start(kit, info, reached);
+                stage = Stage::Playing;
+            }
+            Next::Leave => return Exit::Launcher,
         }
-        if let Some(reached) = restart {
-            game = mode.start(kit, info, reached);
-            stage = Stage::Playing;
+    }
+}
+
+/// How to play, and the ways to start.
+fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Next {
+    let relaxed = *mode == Mode::Relaxed;
+    let line = if relaxed { info.relaxed } else { info.blurb };
+    dialog(kit, TALL, info.name, line);
+    for (line, y) in info.controls.iter().zip((222..).step_by(38)) {
+        kit.screen
+            .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
+    }
+    let reached = kit.saves.progress(&kit.playing);
+    let from = reached.map(|(board, score)| Choice::Continue(board, score));
+    let choices: Vec<Choice> = from
+        .into_iter()
+        .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
+        .collect();
+    let names: Vec<String> = choices
+        .iter()
+        .map(|choice| match choice {
+            Choice::Continue(board, _) => carry_on(*board),
+            Choice::Play if reached.is_some() => "New game".to_owned(),
+            Choice::Play => "Play".to_owned(),
+            Choice::Daily => "Daily challenge".to_owned(),
+            Choice::Relaxed if relaxed => "Relaxed: on".to_owned(),
+            Choice::Relaxed => "Relaxed: off".to_owned(),
+        })
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let picked = menu.show(kit, &names);
+    match picked.and_then(|index| choices.get(index)) {
+        Some(Choice::Continue(board, score)) => Next::Start(Some((*board, *score))),
+        Some(Choice::Play) => Next::Start(None),
+        Some(Choice::Daily) => {
+            *mode = Mode::Daily;
+            Next::Start(None)
         }
+        Some(Choice::Relaxed) => {
+            *mode = Mode::relaxed(!relaxed);
+            kit.saves.set_flag("relaxed", !relaxed);
+            kit.playing = mode.name(info.id);
+            // The list may have grown or shrunk above this choice.
+            let above = usize::from(kit.saves.progress(&kit.playing).is_some());
+            *menu = ready_menu().on(above + 2);
+            Next::Stay
+        }
+        None if pressed(Action::Pause) => Next::Leave,
+        None => Next::Stay,
+    }
+}
+
+fn playing(kit: &mut Kit, game: &dyn Game) -> Next {
+    if let Some(end) = game.end() {
+        let best = kit.saves.finish(&kit.playing, game.score());
+        if let End::Won(_) = end {
+            kit.saves.forget_progress(&kit.playing);
+        }
+        kit.sounds.play(match end {
+            End::Lost => Sound::Over,
+            End::Won(_) => Sound::Power,
+        });
+        Next::Show(Stage::Over(short_menu(), best))
+    } else if pressed(Action::Restart) {
+        // One stray key must not throw a good game away.
+        Next::Show(Stage::Paused(short_menu().on(1)))
+    } else if pressed(Action::Pause) {
+        Next::Show(Stage::Paused(short_menu()))
+    } else {
+        Next::Stay
+    }
+}
+
+fn paused(kit: &mut Kit, game: &dyn Game, menu: &mut Menu) -> Next {
+    dialog(kit, SHORT, "Paused", &format!("Score {}", game.score()));
+    match menu.show(kit, &["Carry on", "Start again", "Settings", "Leave game"]) {
+        Some(0) => Next::Show(Stage::Playing),
+        Some(1) => Next::Start(None),
+        Some(2) => Next::Show(Stage::Settings(Settings::new(440.0, 330.0, 400.0))),
+        Some(_) => Next::Leave,
+        None if pressed(Action::Pause) => Next::Show(Stage::Playing),
+        None => Next::Stay,
+    }
+}
+
+/// The score, a picture, and another go. `best` is whether it beat the rest.
+fn over(kit: &mut Kit, game: &dyn Game, menu: &mut Menu, best: bool) -> Next {
+    let line = if best {
+        format!("New best: {}!", game.score())
+    } else {
+        format!("Score {}   Best {}", game.score(), kit.best(0))
+    };
+    let (title, picture) = match game.end() {
+        Some(End::Won(picture)) => ("You win", picture),
+        _ => ("Nap time", &kit.nap),
+    };
+    dialog(kit, SHORT, title, &line);
+    draw::standing(picture, vec2(1085.0, 590.0), 320.0, draw::Pose::default());
+    let reached = kit.saves.progress(&kit.playing);
+    let from = reached.map(|(board, _)| carry_on(board));
+    let choices: Vec<&str> = from
+        .as_deref()
+        .into_iter()
+        .chain(["Play again", "Leave game"])
+        .collect();
+    let last = choices.len() - 1;
+    match menu.show(kit, &choices) {
+        Some(index) if index == last => Next::Leave,
+        Some(0) => Next::Start(reached),
+        Some(_) => Next::Start(None),
+        None if pressed(Action::Restart) => Next::Start(None),
+        None if pressed(Action::Pause) => Next::Leave,
+        None => Next::Stay,
     }
 }
 

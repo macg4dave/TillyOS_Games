@@ -7,6 +7,7 @@
 use crate::Saves;
 use macroquad::audio::{self, PlaySoundParams, load_sound_from_bytes};
 use macroquad::rand::RandGenerator;
+use macroquad::time::get_time;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
@@ -14,6 +15,10 @@ use std::f32::consts::{PI, TAU};
 const RATE: f32 = 44_100.0;
 /// How loud the music is at its usual level.
 const MUSIC_VOLUME: f32 = 0.18;
+/// Seconds between unpacking music and starting it. The sound thread copies it
+/// first, which can take longer than the sound it has ready, and the opening
+/// notes would be lost.
+const MUSIC_WAIT: f64 = 0.3;
 /// Levels go from 0, which is off, to this.
 pub(crate) const LOUDEST: u32 = 5;
 const USUAL_MUSIC: u32 = 3;
@@ -172,259 +177,326 @@ fn pitch(semitones: i32) -> f32 {
     261.63 * (semitones as f32 / 12.0).exp2()
 }
 
+/// A note with another voice.
+fn with(voice: Voice, note: Note) -> Note {
+    Note { voice, ..note }
+}
+
+/// A kitten's cry. The pitches are where it begins, its peak and where it ends.
+fn mew(start: f32, length: f32, [from, peak, to]: [f32; 3], purr: f32, loudness: f32) -> Note {
+    with(
+        Voice::Mew { peak, purr },
+        slide(start, length, from, to, loudness),
+    )
+}
+
 /// Makes up one version of a sound.
 fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
-    let any = |low: f32, high: f32| rng.gen_range(low, high);
-    let mew =
-        |start: f32, length: f32, [from, peak, to]: [f32; 3], purr: f32, loudness: f32| Note {
-            voice: Voice::Mew { peak, purr },
-            ..slide(start, length, from, to, loudness)
-        };
-    let with = |voice: Voice, note: Note| Note { voice, ..note };
     // Makes a whole version a little higher or lower.
-    let key = any(0.88, 1.14);
+    let key = rng.gen_range(0.88, 1.14);
     match sound {
-        // A chirp, a rolled "prrp" or a springy boing.
-        Sound::Jump => match version % 3 {
-            0 => vec![mew(
-                0.0,
-                any(0.13, 0.19),
-                [620.0 * key, 1020.0 * key, 900.0 * key],
-                0.0,
-                0.42,
-            )],
-            1 => vec![mew(
-                0.0,
-                any(0.18, 0.26),
-                [430.0 * key, 640.0 * key, 860.0 * key],
-                0.8,
-                0.45,
-            )],
-            _ => vec![
-                slide(0.0, 0.16, 300.0 * key, 620.0 * key, 0.26),
-                mew(
-                    0.03,
-                    0.13,
-                    [700.0 * key, 960.0 * key, 1050.0 * key],
-                    0.0,
-                    0.26,
-                ),
-            ],
-        },
-        // Two quick chirps, the second one higher.
-        Sound::AirJump => {
-            let gap = any(0.07, 0.11);
-            vec![
-                mew(0.0, 0.1, [640.0 * key, 820.0 * key, 800.0 * key], 0.0, 0.36),
-                mew(
-                    gap,
-                    any(0.14, 0.2),
-                    [820.0 * key, 1250.0 * key, 1150.0 * key],
-                    0.3,
-                    0.42,
-                ),
-            ]
-        }
-        // Soft paws: pat, or pit-pat.
-        Sound::Land => {
-            let pat = |start: f32, loudness: f32| {
-                with(
-                    Voice::Thud(0.35),
-                    slide(start, 0.07, 190.0 * key, 95.0 * key, loudness),
-                )
-            };
-            if version.is_multiple_of(2) {
-                vec![pat(0.0, 0.3)]
-            } else {
-                vec![pat(0.0, 0.22), pat(any(0.04, 0.06), 0.26)]
-            }
-        }
-        // Something soft gives, then a low boing on the way up.
-        Sound::Spring => {
-            let low = 130.0 * key;
-            vec![
-                with(Voice::Thud(0.25), slide(0.0, 0.1, low, 70.0, 0.3)),
-                slide(0.04, any(0.18, 0.26), low, low * any(1.9, 2.4), 0.3),
-                slide(0.2, 0.16, low * 2.0, low * 1.5, 0.12),
-            ]
-        }
-        Sound::Pick(step) => {
-            let scale = [12, 14, 16, 19, 21, 24];
-            let note = pitch(scale[usize::from(step) % scale.len()]);
-            // The tune stays; what plays it changes.
-            match version % 3 {
-                0 => vec![
-                    slide(0.0, 0.08, note, note, 0.25),
-                    slide(0.05, 0.16, note * 1.5, note * 1.5, 0.22),
-                ],
-                1 => vec![with(Voice::Bell, slide(0.0, 0.32, note, note, 0.26))],
-                _ => vec![
-                    slide(0.0, 0.07, note * 0.6, note * 1.1, 0.28),
-                    with(Voice::Bell, slide(0.04, 0.2, note * 2.0, note * 2.0, 0.12)),
-                ],
-            }
-        }
-        // "Mew!", "mrow!" or "eek!"
-        Sound::Hurt => match version % 3 {
-            0 => vec![mew(
-                0.0,
-                any(0.24, 0.32),
-                [760.0 * key, 1080.0 * key, 560.0 * key],
-                0.0,
-                0.55,
-            )],
-            1 => vec![mew(
-                0.0,
-                any(0.3, 0.38),
-                [480.0 * key, 820.0 * key, 420.0 * key],
-                0.35,
-                0.58,
-            )],
-            _ => vec![
-                mew(
-                    0.0,
-                    0.11,
-                    [1000.0 * key, 1350.0 * key, 1200.0 * key],
-                    0.0,
-                    0.45,
-                ),
-                mew(0.13, 0.2, [900.0 * key, 980.0 * key, 600.0 * key], 0.0, 0.5),
-            ],
-        },
-        // "Meeeow" on the way down, sometimes with a whistle.
-        Sound::Fall => {
-            let length = any(0.5, 0.7);
-            let mut notes = vec![mew(
-                0.0,
-                length,
-                [820.0 * key, 1120.0 * key, 330.0 * key],
-                0.0,
-                0.52,
-            )];
-            if version % 2 == 1 {
-                notes.push(slide(0.05, length, 1500.0 * key, 380.0 * key, 0.12));
-            }
-            notes
-        }
-        // A gurgling grumble, a spit, and a wobbly slide as the world turns.
-        Sound::Yuck => {
-            let length = any(0.3, 0.42);
-            let mut notes = vec![
-                mew(
-                    0.0,
-                    length,
-                    [420.0 * key, 560.0 * key, 260.0 * key],
-                    0.9,
-                    0.5,
-                ),
-                with(Voice::Rustle, slide(length, 0.14, 30.0, 30.0, 0.4)),
-            ];
-            let (from, to) = if version.is_multiple_of(2) {
-                (700.0, 180.0)
-            } else {
-                (200.0, 760.0)
-            };
-            for i in 0..4 {
-                let part = i as f32 / 4.0;
-                let note = (from + (to - from) * part) * key;
-                notes.push(slide(0.1 + part * 0.45, 0.13, note, note * 0.75, 0.16));
-            }
-            notes
-        }
-        Sound::Clink => {
-            let note = any(1500.0, 2100.0);
-            let again = any(0.06, 0.11);
-            vec![
-                with(Voice::Bell, slide(0.0, 0.35, note, note, 0.3)),
-                with(
-                    Voice::Bell,
-                    slide(again, 0.3, note * any(1.1, 1.3), note * 1.2, 0.2),
-                ),
-            ]
-        }
-        // A pile of books: up to three thuds.
-        Sound::Thump => (0..=version % 3)
-            .map(|i| {
-                let i = i as f32;
-                let from = any(170.0, 240.0);
-                let loudness = 0.5 - i * 0.12;
-                with(
-                    Voice::Thud(0.4),
-                    slide(i * any(0.06, 0.09), 0.16, from, 60.0, loudness),
-                )
-            })
-            .collect(),
-        Sound::Rustle => (0..3)
-            .map(|i| {
-                let start = i as f32 * any(0.05, 0.08);
-                with(
-                    Voice::Rustle,
-                    slide(start, any(0.12, 0.2), any(14.0, 26.0), 20.0, 0.4),
-                )
-            })
-            .collect(),
+        Sound::Jump => jump(version, key, rng),
+        Sound::AirJump => air_jump(key, rng),
+        Sound::Land => land(version, key, rng),
+        Sound::Spring => spring(key, rng),
+        Sound::Pick(step) => pick(step, version),
+        Sound::Hurt => hurt(version, key, rng),
+        Sound::Fall => fall(version, key, rng),
+        Sound::Yuck => yuck(version, key, rng),
+        Sound::Clink => clink(rng),
+        Sound::Thump => thump(version, rng),
+        Sound::Rustle => rustle(rng),
         Sound::Tick => vec![with(
             Voice::Thud(0.2),
             slide(0.0, 0.06, 1100.0 * key, 700.0 * key, 0.4),
         )],
-        // A blown fuse: a crackle over a buzz that dies away.
-        Sound::Zap => vec![
-            with(Voice::Rustle, slide(0.0, any(0.16, 0.24), 60.0, 30.0, 0.4)),
-            with(
-                Voice::Thud(0.5),
-                slide(0.0, any(0.35, 0.45), 130.0 * key, 55.0 * key, 0.45),
-            ),
-            slide(0.02, 0.3, 240.0 * key, 70.0 * key, 0.2),
-        ],
-        // A delighted trill, over a run of bells.
-        Sound::Power => {
-            let mut notes = vec![mew(
-                0.0,
-                any(0.5, 0.65),
-                [520.0 * key, 900.0 * key, 1250.0 * key],
-                0.9,
-                0.42,
-            )];
-            let runs = [[0, 4, 7, 12, 16], [0, 5, 9, 12, 17], [4, 7, 12, 16, 19]];
-            for (i, step) in runs[version % runs.len()].into_iter().enumerate() {
-                let note = pitch(step + 12);
-                notes.push(with(
-                    Voice::Bell,
-                    slide(i as f32 * 0.07, 0.3, note, note, 0.13),
-                ));
-            }
-            notes
-        }
-        Sound::Skill => {
-            let runs = [[12, 19, 24], [16, 19, 28], [12, 16, 24]];
-            let run = runs[version % runs.len()].into_iter().enumerate();
-            run.map(|(i, step)| {
-                let note = pitch(step);
-                let start = i as f32 * any(0.05, 0.07);
-                with(Voice::Bell, slide(start, 0.35, note, note, 0.2))
-            })
-            .collect()
-        }
-        // A yawn, a purr and a falling lullaby.
-        Sound::Over => {
-            let mut notes = vec![
-                mew(
-                    0.0,
-                    any(0.7, 0.9),
-                    [520.0 * key, 760.0 * key, 300.0 * key],
-                    0.0,
-                    0.34,
-                ),
-                mew(0.8, 1.1, [120.0, 135.0, 110.0], 1.0, 0.5),
-            ];
-            let tunes = [[7, 4, 0, -5], [9, 7, 4, 0], [12, 7, 5, 0]];
-            for (i, step) in tunes[version % tunes.len()].into_iter().enumerate() {
-                notes.push(slide(i as f32 * 0.24, 0.5, pitch(step), pitch(step), 0.16));
-            }
-            notes
-        }
+        Sound::Zap => zap(key, rng),
+        Sound::Power => power(version, key, rng),
+        Sound::Skill => skill(version, rng),
+        Sound::Over => over(version, key, rng),
         Sound::Select => vec![slide(0.0, 0.07, 520.0 * key, 640.0 * key, 0.2)],
     }
+}
+
+/// A chirp, a rolled "prrp" or a springy boing.
+fn jump(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    match version % 3 {
+        0 => vec![mew(
+            0.0,
+            rng.gen_range(0.13, 0.19),
+            [620.0 * key, 1020.0 * key, 900.0 * key],
+            0.0,
+            0.42,
+        )],
+        1 => vec![mew(
+            0.0,
+            rng.gen_range(0.18, 0.26),
+            [430.0 * key, 640.0 * key, 860.0 * key],
+            0.8,
+            0.45,
+        )],
+        _ => vec![
+            slide(0.0, 0.16, 300.0 * key, 620.0 * key, 0.26),
+            mew(
+                0.03,
+                0.13,
+                [700.0 * key, 960.0 * key, 1050.0 * key],
+                0.0,
+                0.26,
+            ),
+        ],
+    }
+}
+
+/// Two quick chirps, the second one higher.
+fn air_jump(key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let gap = rng.gen_range(0.07, 0.11);
+    vec![
+        mew(0.0, 0.1, [640.0 * key, 820.0 * key, 800.0 * key], 0.0, 0.36),
+        mew(
+            gap,
+            rng.gen_range(0.14, 0.2),
+            [820.0 * key, 1250.0 * key, 1150.0 * key],
+            0.3,
+            0.42,
+        ),
+    ]
+}
+
+/// Soft paws: pat, or pit-pat.
+fn land(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let pat = |start: f32, loudness: f32| {
+        with(
+            Voice::Thud(0.35),
+            slide(start, 0.07, 190.0 * key, 95.0 * key, loudness),
+        )
+    };
+    if version.is_multiple_of(2) {
+        vec![pat(0.0, 0.3)]
+    } else {
+        vec![pat(0.0, 0.22), pat(rng.gen_range(0.04, 0.06), 0.26)]
+    }
+}
+
+/// Something soft gives, then a low boing on the way up.
+fn spring(key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let low = 130.0 * key;
+    vec![
+        with(Voice::Thud(0.25), slide(0.0, 0.1, low, 70.0, 0.3)),
+        slide(
+            0.04,
+            rng.gen_range(0.18, 0.26),
+            low,
+            low * rng.gen_range(1.9, 2.4),
+            0.3,
+        ),
+        slide(0.2, 0.16, low * 2.0, low * 1.5, 0.12),
+    ]
+}
+
+fn pick(step: u8, version: usize) -> Vec<Note> {
+    let scale = [12, 14, 16, 19, 21, 24];
+    let note = pitch(scale[usize::from(step) % scale.len()]);
+    // The tune stays; what plays it changes.
+    match version % 3 {
+        0 => vec![
+            slide(0.0, 0.08, note, note, 0.25),
+            slide(0.05, 0.16, note * 1.5, note * 1.5, 0.22),
+        ],
+        1 => vec![with(Voice::Bell, slide(0.0, 0.32, note, note, 0.26))],
+        _ => vec![
+            slide(0.0, 0.07, note * 0.6, note * 1.1, 0.28),
+            with(Voice::Bell, slide(0.04, 0.2, note * 2.0, note * 2.0, 0.12)),
+        ],
+    }
+}
+
+/// "Mew!", "mrow!" or "eek!"
+fn hurt(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    match version % 3 {
+        0 => vec![mew(
+            0.0,
+            rng.gen_range(0.24, 0.32),
+            [760.0 * key, 1080.0 * key, 560.0 * key],
+            0.0,
+            0.55,
+        )],
+        1 => vec![mew(
+            0.0,
+            rng.gen_range(0.3, 0.38),
+            [480.0 * key, 820.0 * key, 420.0 * key],
+            0.35,
+            0.58,
+        )],
+        _ => vec![
+            mew(
+                0.0,
+                0.11,
+                [1000.0 * key, 1350.0 * key, 1200.0 * key],
+                0.0,
+                0.45,
+            ),
+            mew(0.13, 0.2, [900.0 * key, 980.0 * key, 600.0 * key], 0.0, 0.5),
+        ],
+    }
+}
+
+/// "Meeeow" on the way down, sometimes with a whistle.
+fn fall(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let length = rng.gen_range(0.5, 0.7);
+    let mut notes = vec![mew(
+        0.0,
+        length,
+        [820.0 * key, 1120.0 * key, 330.0 * key],
+        0.0,
+        0.52,
+    )];
+    if version % 2 == 1 {
+        notes.push(slide(0.05, length, 1500.0 * key, 380.0 * key, 0.12));
+    }
+    notes
+}
+
+/// A gurgling grumble, a spit, and a wobbly slide as the world turns.
+fn yuck(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let length = rng.gen_range(0.3, 0.42);
+    let mut notes = vec![
+        mew(
+            0.0,
+            length,
+            [420.0 * key, 560.0 * key, 260.0 * key],
+            0.9,
+            0.5,
+        ),
+        with(Voice::Rustle, slide(length, 0.14, 30.0, 30.0, 0.4)),
+    ];
+    let (from, to) = if version.is_multiple_of(2) {
+        (700.0, 180.0)
+    } else {
+        (200.0, 760.0)
+    };
+    for i in 0..4 {
+        let part = i as f32 / 4.0;
+        let note = (from + (to - from) * part) * key;
+        notes.push(slide(0.1 + part * 0.45, 0.13, note, note * 0.75, 0.16));
+    }
+    notes
+}
+
+fn clink(rng: &RandGenerator) -> Vec<Note> {
+    let note = rng.gen_range(1500.0, 2100.0);
+    let again = rng.gen_range(0.06, 0.11);
+    vec![
+        with(Voice::Bell, slide(0.0, 0.35, note, note, 0.3)),
+        with(
+            Voice::Bell,
+            slide(again, 0.3, note * rng.gen_range(1.1, 1.3), note * 1.2, 0.2),
+        ),
+    ]
+}
+
+/// A pile of books: up to three thuds.
+fn thump(version: usize, rng: &RandGenerator) -> Vec<Note> {
+    (0..=version % 3)
+        .map(|i| {
+            let i = i as f32;
+            let from = rng.gen_range(170.0, 240.0);
+            let loudness = 0.5 - i * 0.12;
+            with(
+                Voice::Thud(0.4),
+                slide(i * rng.gen_range(0.06, 0.09), 0.16, from, 60.0, loudness),
+            )
+        })
+        .collect()
+}
+
+fn rustle(rng: &RandGenerator) -> Vec<Note> {
+    (0..3)
+        .map(|i| {
+            let start = i as f32 * rng.gen_range(0.05, 0.08);
+            with(
+                Voice::Rustle,
+                slide(
+                    start,
+                    rng.gen_range(0.12, 0.2),
+                    rng.gen_range(14.0, 26.0),
+                    20.0,
+                    0.4,
+                ),
+            )
+        })
+        .collect()
+}
+
+/// A blown fuse: a crackle over a buzz that dies away.
+fn zap(key: f32, rng: &RandGenerator) -> Vec<Note> {
+    vec![
+        with(
+            Voice::Rustle,
+            slide(0.0, rng.gen_range(0.16, 0.24), 60.0, 30.0, 0.4),
+        ),
+        with(
+            Voice::Thud(0.5),
+            slide(
+                0.0,
+                rng.gen_range(0.35, 0.45),
+                130.0 * key,
+                55.0 * key,
+                0.45,
+            ),
+        ),
+        slide(0.02, 0.3, 240.0 * key, 70.0 * key, 0.2),
+    ]
+}
+
+/// A delighted trill, over a run of bells.
+fn power(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let mut notes = vec![mew(
+        0.0,
+        rng.gen_range(0.5, 0.65),
+        [520.0 * key, 900.0 * key, 1250.0 * key],
+        0.9,
+        0.42,
+    )];
+    let runs = [[0, 4, 7, 12, 16], [0, 5, 9, 12, 17], [4, 7, 12, 16, 19]];
+    for (i, step) in runs[version % runs.len()].into_iter().enumerate() {
+        let note = pitch(step + 12);
+        notes.push(with(
+            Voice::Bell,
+            slide(i as f32 * 0.07, 0.3, note, note, 0.13),
+        ));
+    }
+    notes
+}
+
+fn skill(version: usize, rng: &RandGenerator) -> Vec<Note> {
+    let runs = [[12, 19, 24], [16, 19, 28], [12, 16, 24]];
+    let run = runs[version % runs.len()].into_iter().enumerate();
+    run.map(|(i, step)| {
+        let note = pitch(step);
+        let start = i as f32 * rng.gen_range(0.05, 0.07);
+        with(Voice::Bell, slide(start, 0.35, note, note, 0.2))
+    })
+    .collect()
+}
+
+/// A yawn, a purr and a falling lullaby.
+fn over(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let mut notes = vec![
+        mew(
+            0.0,
+            rng.gen_range(0.7, 0.9),
+            [520.0 * key, 760.0 * key, 300.0 * key],
+            0.0,
+            0.34,
+        ),
+        mew(0.8, 1.1, [120.0, 135.0, 110.0], 1.0, 0.5),
+    ];
+    let tunes = [[7, 4, 0, -5], [9, 7, 4, 0], [12, 7, 5, 0]];
+    for (i, step) in tunes[version % tunes.len()].into_iter().enumerate() {
+        notes.push(slide(i as f32 * 0.24, 0.5, pitch(step), pitch(step), 0.16));
+    }
+    notes
 }
 
 /// The throat and mouth of a kitten: how loud each overtone of the voice is.
@@ -617,6 +689,8 @@ struct Bank {
 pub struct Sounds {
     banks: HashMap<Sound, Bank>,
     music: Option<audio::Sound>,
+    /// When to start the music, if it is still waiting.
+    music_at: Option<f64>,
     music_level: u32,
     effects_level: u32,
     muted: bool,
@@ -639,6 +713,7 @@ impl Sounds {
         Ok(Sounds {
             banks,
             music: None,
+            music_at: None,
             music_level: saves.number(MUSIC).unwrap_or(USUAL_MUSIC).min(LOUDEST),
             effects_level: saves.number(EFFECTS).unwrap_or(LOUDEST).min(LOUDEST),
             muted,
@@ -652,10 +727,18 @@ impl Sounds {
         self.music = None;
         // Without music, the games still play.
         self.music = load_sound_from_bytes(file).await.ok();
-        if let Some(music) = &self.music {
-            let volume = self.music_volume();
-            let looped = true;
-            audio::play_sound(music, PlaySoundParams { looped, volume });
+        self.music_at = Some(get_time() + MUSIC_WAIT);
+    }
+
+    /// Starts new music once it is ready. Called every frame.
+    pub(crate) fn start_music(&mut self) {
+        if self.music_at.is_some_and(|start| get_time() >= start) {
+            self.music_at = None;
+            if let Some(music) = &self.music {
+                let volume = self.music_volume();
+                let looped = true;
+                audio::play_sound(music, PlaySoundParams { looped, volume });
+            }
         }
     }
 

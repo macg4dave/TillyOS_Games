@@ -9,7 +9,7 @@ Files: *
 Copyright: 2026 TillyOS contributors
 License: GPL-3.0-only
 
-Files: assets/pictures/*
+Files: assets/pictures/* crates/pack/linux/screenshots/*
 Copyright: 2026 Dave (@macg4dave)
 License: CC-BY-ND-4.0
 

@@ -2,9 +2,13 @@
 
 Small, friendly 2D games for TillyOS, starring Ruby and her cats Dusty and Patches. They are written in Rust with [macroquad](https://macroquad.rs), and made to run well on a small laptop with only a keyboard and touchpad.
 
+![The launcher, with Ruby and Dusty](crates/pack/linux/screenshots/launcher.png)
+
 ## Games
 
 ### Dusty's Wool Chase
+
+![Dusty running along a desk towards some wool](crates/pack/linux/screenshots/wool-chase.png)
 
 Run across desks and shelves, grab the wool and jump over whatever is in the way. Beds and sofas are bouncy, and the widest gaps take a double jump. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
 
@@ -14,6 +18,8 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 | Down | Drop faster |
 
 ### Patches Pop
+
+![Patches aiming at a board of wool](crates/pack/linux/screenshots/patches-pop.png)
 
 Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most. Bounces off the walls, tight gaps and big drops earn extra.
 
@@ -37,6 +43,8 @@ Bells and dye do nothing if they fall.
 | Two-finger tap | Down or X | Swap the ball with the next one |
 
 ### Cable Tangle
+
+![Cable tiles laid across a desk](crates/pack/linux/screenshots/cable-tangle.png)
 
 Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the desk. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
 
@@ -133,4 +141,4 @@ cargo run --release -- patches-pop --demo 10 --shot target/shot.png
 
 The code is under the [GNU General Public License, version 3](LICENSE.md) only. [CREDITS.md](CREDITS.md) lists borrowed code, music and cat recordings, and the Lilita One font has [its own licence](assets/fonts/LilitaOne-OFL.txt).
 
-Ruby, Dusty and Patches mascot artwork (`assets/pictures/`) is copyright © 2026 Dave (`@macg4dave`) and licensed separately under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See [My_Mascots](https://github.com/macg4dave/My_Mascots) for the canonical artwork and usage guidelines.
+Ruby, Dusty and Patches mascot artwork (`assets/pictures/`, and in the screenshots) is copyright © 2026 Dave (`@macg4dave`) and licensed separately under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See [My_Mascots](https://github.com/macg4dave/My_Mascots) for the canonical artwork and usage guidelines.

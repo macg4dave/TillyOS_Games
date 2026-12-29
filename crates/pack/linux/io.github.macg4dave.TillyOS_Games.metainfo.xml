@@ -19,6 +19,24 @@
     <p>Each has a daily challenge, a relaxed way to play and badges to earn.</p>
   </description>
   <launchable type="desktop-id">tillyos-games.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Grab the wool in Dusty's Wool Chase</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/macg4dave/TillyOS_Games/main/crates/pack/linux/screenshots/wool-chase.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Help Patches clear the board in Patches Pop</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/macg4dave/TillyOS_Games/main/crates/pack/linux/screenshots/patches-pop.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Wire up the PC in Cable Tangle</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/macg4dave/TillyOS_Games/main/crates/pack/linux/screenshots/cable-tangle.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pick a game</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/macg4dave/TillyOS_Games/main/crates/pack/linux/screenshots/launcher.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/macg4dave/TillyOS_Games</url>
   <url type="bugtracker">https://github.com/macg4dave/TillyOS_Games/issues</url>
   <supports>

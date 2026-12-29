@@ -3,6 +3,8 @@ tillyos-games (0.9.0-1) trixie; urgency=medium
   * Patches stars in Patches Pop herself, instead of Dusty.
   * Patches Pop: 32 boards, with tins, clocks, dye and two-tone wool, and
     points for clearing a board in few shots.
+  * Patches has a nap beside your score when you lose.
+  * Music no longer loses its first notes.
   * Add a manual page, a software centre entry and full licence details.
   * Add --version.
 
