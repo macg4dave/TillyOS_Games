@@ -63,7 +63,7 @@ jobs:
           fi
       # Keeps the built dependencies and cargo-deb, so that only our own code is
       # built again. Not for a tag: what people install is built from scratch.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning] skipped for tags
         if: github.ref_type != 'tag'
         with:
           # Pull requests use the cache from main but leave none of their own.
