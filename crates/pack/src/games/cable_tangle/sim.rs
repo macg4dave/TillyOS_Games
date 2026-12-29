@@ -98,6 +98,13 @@ pub struct Sim {
     pub won_here: u32,
     pub fuses: u32,
     pub score: u32,
+    /// The score on arrival at this board, for carrying on from here later.
+    arrived: u32,
+    /// The longest cable powered, and whether one has crossed itself.
+    longest: usize,
+    crossed: bool,
+    /// Whether this game began at the first board and no fuse has blown.
+    unhurt: bool,
     /// Whether the clock stands still.
     pub relaxed: bool,
     pub events: Vec<Event>,
@@ -111,7 +118,7 @@ impl Sim {
         let mut sim = Sim {
             rng,
             board,
-            number: start.board,
+            number: start.board.min(BOARDS - 1),
             cursor: (0, 0),
             queue: VecDeque::new(),
             bag: Vec::new(),
@@ -120,6 +127,10 @@ impl Sim {
             won_here: 0,
             fuses: FUSES,
             score: start.score,
+            arrived: start.score,
+            longest: 0,
+            crossed: false,
+            unhurt: start.board == 0,
             relaxed: start.relaxed,
             events: Vec::new(),
         };
@@ -166,6 +177,21 @@ impl Sim {
 
     pub fn over(&self) -> bool {
         self.won() || self.fuses == 0
+    }
+
+    /// The board to carry on from, and the score to begin it with.
+    pub fn reached(&self) -> Option<(usize, u32)> {
+        (!self.won()).then_some((self.number, self.arrived))
+    }
+
+    /// Whether the player has earned a badge, by its `id`.
+    pub fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "long" => self.longest >= 20,
+            "cross" => self.crossed,
+            "safe" => self.won() && self.unhurt,
+            _ => false,
+        }
     }
 
     /// Seconds until the power comes on.
@@ -341,6 +367,7 @@ impl Sim {
             // Stay at the end of the cable, for the picture.
             self.power = leg as f32 - 0.001;
             self.fuses -= 1;
+            self.unhurt = false;
             self.rest(false);
             self.events.push(Event::Blown(cable.legs[before].place));
             return;
@@ -356,6 +383,8 @@ impl Sim {
         }
         let points = cable.points[leg];
         self.won_here += points;
+        self.longest = self.longest.max(leg);
+        self.crossed |= cable.crosses(leg);
         self.events.push(Event::Powered {
             place,
             points,
@@ -373,6 +402,7 @@ impl Sim {
     fn carry_on(&mut self, lit: bool) {
         if lit {
             self.number += 1;
+            self.arrived = self.score;
             if self.won() {
                 return;
             }
@@ -431,7 +461,7 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
-    use super::super::board::TREAT_POINTS;
+    use super::super::board::{DOWN, TREAT_POINTS};
     use super::*;
 
     fn from_seed(seed: u64) -> Start {
@@ -680,6 +710,80 @@ mod tests {
             });
             assert_eq!((sim.number, sim.score, sim.over()), (board, 700, false));
             assert_eq!(sim.clock(), level.seconds);
+        }
+    }
+
+    #[test]
+    fn carrying_on_later_brings_only_the_score_on_arrival() {
+        let mut sim = Sim::new(Start {
+            board: 2,
+            score: 700,
+            ..from_seed(1)
+        });
+        sim.board = Board::in_a_row(&[straight(); 7]);
+        wait(&mut sim, Sim::lit);
+        // The points are won, but the board only counts once she moves on.
+        assert!(sim.score > 700);
+        assert_eq!(sim.reached(), Some((2, 700)));
+        wait(&mut sim, |sim| sim.number == 3);
+        assert_eq!(sim.reached(), Some((3, sim.score)));
+        sim.number = BOARDS;
+        assert_eq!(sim.reached(), None);
+    }
+
+    #[test]
+    fn a_saved_board_that_does_not_exist_is_not_a_win() {
+        let sim = Sim::new(Start {
+            board: 99,
+            ..from_seed(1)
+        });
+        assert!(!sim.won() && !sim.over());
+        assert_eq!(sim.number, BOARDS - 1);
+    }
+
+    #[test]
+    fn a_long_cable_earns_its_badge_at_twenty_tiles() {
+        let mut sim = game(&[straight(); 7]);
+        wait(&mut sim, Sim::lit);
+        assert_eq!((sim.longest, sim.earned("long")), (7, false));
+        sim.longest = 19;
+        assert!(!sim.earned("long"));
+        sim.longest = 20;
+        assert!(sim.earned("long"));
+        assert!(!sim.earned("cross"));
+    }
+
+    #[test]
+    fn a_cable_that_crosses_itself_earns_its_badge_once_it_has_power() {
+        // Along the top, over a cross, and round a loop back through it.
+        let mut sim = game(&[straight(), Tile::CROSS]);
+        for (place, from, to) in [
+            ((0, 3), LEFT, DOWN),
+            ((1, 3), UP, LEFT),
+            ((1, 2), RIGHT, UP),
+        ] {
+            sim.board.set(place, Cell::Tile(Tile::joining(from, to)));
+        }
+        let legs = sim.board.cable().legs.len();
+        assert!((0..legs).any(|leg| sim.board.cable().crosses(leg)));
+        assert!(!sim.earned("cross"));
+        wait(&mut sim, Sim::resting);
+        assert!(sim.earned("cross"));
+    }
+
+    #[test]
+    fn only_a_whole_game_with_every_fuse_earns_safe_hands() {
+        // From the first board, from a later one, and with a blown fuse.
+        for (board, tiles, safe) in [(0, 7, true), (1, 7, false), (0, 3, false)] {
+            let mut sim = Sim::new(Start {
+                board,
+                ..from_seed(1)
+            });
+            sim.board = Board::in_a_row(&vec![straight(); tiles]);
+            wait(&mut sim, Sim::resting);
+            assert!(!sim.earned("safe"));
+            sim.number = BOARDS;
+            assert_eq!(sim.earned("safe"), safe, "board {board}, {tiles} tiles");
         }
     }
 }

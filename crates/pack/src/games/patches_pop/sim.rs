@@ -159,6 +159,10 @@ pub struct Sim {
     /// Seconds until the next board, while an empty one is enjoyed.
     rest: f32,
     pub score: u32,
+    /// The score on arrival at this board, for carrying on from here later.
+    arrived: u32,
+    /// The most points won with one shot.
+    best_shot: u32,
     /// Whether the clock stands still.
     pub relaxed: bool,
     pub events: Vec<Event>,
@@ -177,7 +181,7 @@ impl Sim {
         let mut sim = Sim {
             rng,
             board: Board::empty(),
-            number: start.board,
+            number: start.board.min(BOARDS - 1),
             angle: 0.0,
             turning: 0.0,
             loaded: 0,
@@ -195,6 +199,8 @@ impl Sim {
             brushed_y: None,
             rest: 0.0,
             score: start.score,
+            arrived: start.score,
+            best_shot: 0,
             relaxed: start.relaxed,
             events: Vec::new(),
         };
@@ -208,6 +214,21 @@ impl Sim {
 
     pub fn over(&self) -> bool {
         self.won() || self.board.lowest() >= LINE
+    }
+
+    /// The board to carry on from, and the score to begin it with.
+    pub fn reached(&self) -> Option<(usize, u32)> {
+        (!self.won()).then_some((self.number, self.arrived))
+    }
+
+    /// Whether the player has earned a badge, by its `id`.
+    pub fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "streak" => self.streak >= 5,
+            "shot" => self.best_shot >= 2000,
+            "win" => self.won(),
+            _ => false,
+        }
     }
 
     /// Whether the wool is within two rows of the line.
@@ -285,6 +306,7 @@ impl Sim {
             self.rest -= STEP;
             if self.rest <= 0.0 {
                 self.number += 1;
+                self.arrived = self.score;
                 if !self.won() {
                     self.lay_out();
                     self.events.push(Event::NextBoard);
@@ -469,6 +491,7 @@ impl Sim {
             * self.multiplier()
             + skill.map_or(0, Skill::points);
         self.score += points;
+        self.best_shot = self.best_shot.max(points);
         self.events.push(Event::Scored { at, points, skill });
     }
 
@@ -1069,5 +1092,66 @@ mod tests {
             assert_eq!((sim.number, sim.score, sim.over()), (board, 700, false));
             assert_eq!(sim.board.lowest() + 1, level.rows);
         }
+    }
+
+    #[test]
+    fn carrying_on_later_brings_only_the_score_on_arrival() {
+        let mut sim = game(&["000"]);
+        (sim.number, sim.score, sim.arrived) = (2, 700, 700);
+        sim.loaded = 0;
+        while count(&sim) > 0 {
+            let input = sim.autopilot();
+            shoot(&mut sim, input);
+        }
+        // The board is clear, but only counts once she moves on.
+        assert!(sim.score > 700);
+        assert_eq!(sim.reached(), Some((2, 700)));
+        while sim.number == 2 {
+            sim.step(Input::default());
+        }
+        assert_eq!(sim.reached(), Some((3, sim.score)));
+        sim.number = BOARDS;
+        assert_eq!(sim.reached(), None);
+    }
+
+    #[test]
+    fn a_saved_board_that_does_not_exist_is_not_a_win() {
+        let sim = Sim::new(Start {
+            board: 99,
+            ..from_seed(1)
+        });
+        assert!(!sim.won() && !sim.over() && !sim.earned("win"));
+        assert_eq!(sim.number, BOARDS - 1);
+    }
+
+    #[test]
+    fn badges_are_earned_exactly_when_they_say() {
+        let mut sim = game(&["000"]);
+        let earned = |sim: &Sim| ["streak", "shot", "win"].map(|badge| sim.earned(badge));
+        assert_eq!(earned(&sim), [false; 3]);
+        (sim.streak, sim.best_shot) = (4, 1999);
+        assert_eq!(earned(&sim), [false; 3]);
+        (sim.streak, sim.best_shot) = (5, 2000);
+        assert_eq!(earned(&sim), [true, true, false]);
+        sim.number = BOARDS;
+        assert!(sim.earned("win"));
+    }
+
+    #[test]
+    fn the_best_shot_is_kept_after_a_worse_one() {
+        let mut sim = game(&["000"]);
+        sim.loaded = 0;
+        let input = sim.autopilot();
+        shoot(&mut sim, input);
+        let best = sim.best_shot;
+        // Only the shot itself, without the points for clearing the board.
+        assert!((4 * POP_POINTS..CLEAR_POINTS).contains(&best), "{best}");
+        let before = sim.score;
+        let smaller = game(&["00"]).board.put((0, 2), 0);
+        (sim.streak, sim.bounces) = (0, 0);
+        (sim.quick_shot, sim.brushed_y) = (false, None);
+        sim.pop(PAW, &smaller);
+        assert_eq!(sim.score - before, 3 * POP_POINTS);
+        assert_eq!(sim.best_shot, best);
     }
 }

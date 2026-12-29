@@ -141,14 +141,14 @@ impl Kit {
     }
 
     pub fn has_badge(&self, info: &GameInfo, badge: &Badge) -> bool {
-        self.saves.flag(&badge_name(info, badge), false)
+        self.saves.flag(&badge_name(info.id, badge.id), false)
     }
 
     /// Gives any badges just earned.
     fn award(&mut self, info: &GameInfo, game: &dyn Game) {
         for badge in info.badges {
             if game.earned(badge.id) && !self.has_badge(info, badge) {
-                self.saves.set_flag(&badge_name(info, badge), true);
+                self.saves.set_flag(&badge_name(info.id, badge.id), true);
                 self.sounds.play(Sound::Power);
                 self.news.push_back((badge.name, NEWS));
             }
@@ -237,8 +237,8 @@ impl Kit {
 /// Seconds to show a new badge.
 const NEWS: f32 = 3.0;
 
-fn badge_name(info: &GameInfo, badge: &Badge) -> String {
-    format!("badge.{}.{}", info.id, badge.id)
+fn badge_name(game: &str, badge: &str) -> String {
+    format!("badge.{game}.{badge}")
 }
 
 /// One refresh of the laptop's screen.
@@ -290,17 +290,41 @@ enum Stage {
     Over(Menu, bool),
 }
 
+impl Stage {
+    fn open(page: Page) -> Stage {
+        match page {
+            Page::Playing => Stage::Playing,
+            Page::Paused(row) => Stage::Paused(short_menu().on(row)),
+            Page::Settings => Stage::Settings(Settings::new(440.0, 330.0, 400.0)),
+            Page::Over { best } => Stage::Over(short_menu(), best),
+        }
+    }
+}
+
+/// A stage to open. Unlike the stage itself, it needs no window.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Page {
+    Playing,
+    /// With this row selected.
+    Paused(usize),
+    Settings,
+    Over {
+        best: bool,
+    },
+}
+
 /// What a stage wants once it has been shown.
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Next {
     Stay,
-    Show(Stage),
+    Show(Page),
     /// Starts again, from a board and score if there is one to carry on from.
     Start(Option<(usize, u32)>),
     Leave,
 }
 
 /// The ways to play a game. Each has its own best score.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Normal,
     /// No rush: see [`GameInfo::relaxed`].
@@ -321,6 +345,15 @@ impl Mode {
             Mode::Relaxed => format!("{game}.relaxed"),
             Mode::Daily => format!("{game}.daily"),
         }
+    }
+
+    /// Whether a board reached can be carried on from another time.
+    fn keeps_progress(self) -> bool {
+        self != Mode::Daily
+    }
+
+    fn gives_badges(self) -> bool {
+        self != Mode::Relaxed
     }
 
     /// Starts a new game, or one from the board `reached`.
@@ -377,12 +410,33 @@ const TALL: f32 = 40.0;
 const SHORT: f32 = 130.0;
 
 /// What can be picked before a game starts.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Choice {
     Continue(usize, u32),
     Play,
     Daily,
     Relaxed,
+}
+
+impl Choice {
+    /// Every choice, from the top, with the board `reached` if there is one.
+    fn all(reached: Option<(usize, u32)>) -> Vec<Choice> {
+        reached
+            .map(|(board, score)| Choice::Continue(board, score))
+            .into_iter()
+            .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
+            .collect()
+    }
+
+    /// The way to play once this is picked, and what comes next.
+    fn pick(self, mode: Mode) -> (Mode, Next) {
+        match self {
+            Choice::Continue(board, score) => (mode, Next::Start(Some((board, score)))),
+            Choice::Play => (mode, Next::Start(None)),
+            Choice::Daily => (Mode::Daily, Next::Start(None)),
+            Choice::Relaxed => (Mode::relaxed(mode != Mode::Relaxed), Next::Stay),
+        }
+    }
 }
 
 fn ready_menu() -> Menu {
@@ -417,10 +471,10 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
                 waiting -= STEP;
                 game.step(kit);
             }
-            if let Some(reached) = game.reached().filter(|_| mode != Mode::Daily) {
+            if let Some(reached) = game.reached().filter(|_| mode.keeps_progress()) {
                 kit.saves.reach(&kit.playing, reached);
             }
-            if mode != Mode::Relaxed && !demo {
+            if mode.gives_badges() && !demo {
                 kit.award(info, &*game);
             }
         }
@@ -433,7 +487,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
             Stage::Settings(settings) => {
                 dialog(kit, SHORT, "Settings", "Left and Right change them");
                 if settings.show(kit) {
-                    Next::Show(Stage::Paused(short_menu()))
+                    Next::Show(Page::Paused(0))
                 } else {
                     Next::Stay
                 }
@@ -450,7 +504,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
         }
         match next {
             Next::Stay => {}
-            Next::Show(next) => stage = next,
+            Next::Show(page) => stage = Stage::open(page),
             Next::Start(reached) => {
                 game = mode.start(kit, info, reached);
                 stage = Stage::Playing;
@@ -470,11 +524,7 @@ fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Ne
             .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
     }
     let reached = kit.saves.progress(&kit.playing);
-    let from = reached.map(|(board, score)| Choice::Continue(board, score));
-    let choices: Vec<Choice> = from
-        .into_iter()
-        .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
-        .collect();
+    let choices = Choice::all(reached);
     let names: Vec<String> = choices
         .iter()
         .map(|choice| match choice {
@@ -488,58 +538,88 @@ fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Ne
         .collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let picked = menu.show(kit, &names);
-    match picked.and_then(|index| choices.get(index)) {
-        Some(Choice::Continue(board, score)) => Next::Start(Some((*board, *score))),
-        Some(Choice::Play) => Next::Start(None),
-        Some(Choice::Daily) => {
-            *mode = Mode::Daily;
-            Next::Start(None)
-        }
-        Some(Choice::Relaxed) => {
-            *mode = Mode::relaxed(!relaxed);
-            kit.saves.set_flag("relaxed", !relaxed);
-            kit.playing = mode.name(info.id);
-            // The list may have grown or shrunk above this choice.
-            let above = usize::from(kit.saves.progress(&kit.playing).is_some());
-            *menu = ready_menu().on(above + 2);
+    let Some(choice) = picked.and_then(|index| choices.get(index)) else {
+        return if pressed(Action::Pause) {
+            Next::Leave
+        } else {
             Next::Stay
-        }
-        None if pressed(Action::Pause) => Next::Leave,
-        None => Next::Stay,
+        };
+    };
+    let next;
+    (*mode, next) = choice.pick(*mode);
+    if *choice == Choice::Relaxed {
+        kit.saves.set_flag("relaxed", !relaxed);
+        kit.playing = mode.name(info.id);
+        // The list may have grown or shrunk above this choice.
+        let choices = Choice::all(kit.saves.progress(&kit.playing));
+        let row = choices.iter().position(|it| it == choice);
+        *menu = ready_menu().on(row.unwrap_or(0));
     }
+    next
+}
+
+/// Saves a finished game. Returns whether it is a new best.
+fn record(saves: &mut Saves, playing: &str, end: End, score: u32) -> bool {
+    if let End::Won(_) = end {
+        saves.forget_progress(playing);
+    }
+    saves.finish(playing, score)
 }
 
 fn playing(kit: &mut Kit, game: &dyn Game) -> Next {
     if let Some(end) = game.end() {
-        let best = kit.saves.finish(&kit.playing, game.score());
-        if let End::Won(_) = end {
-            kit.saves.forget_progress(&kit.playing);
-        }
+        let best = record(&mut kit.saves, &kit.playing, end, game.score());
         kit.sounds.play(match end {
             End::Lost => Sound::Over,
             End::Won(_) => Sound::Power,
         });
-        Next::Show(Stage::Over(short_menu(), best))
-    } else if pressed(Action::Restart) {
+        Next::Show(Page::Over { best })
+    } else {
+        stopped(pressed(Action::Restart), pressed(Action::Pause))
+    }
+}
+
+/// What the keys do during a game.
+fn stopped(restart: bool, pause: bool) -> Next {
+    if restart {
         // One stray key must not throw a good game away.
-        Next::Show(Stage::Paused(short_menu().on(1)))
-    } else if pressed(Action::Pause) {
-        Next::Show(Stage::Paused(short_menu()))
+        Next::Show(Page::Paused(PAUSED_AGAIN))
+    } else if pause {
+        Next::Show(Page::Paused(0))
     } else {
         Next::Stay
     }
 }
 
-fn paused(kit: &mut Kit, game: &dyn Game, menu: &mut Menu) -> Next {
-    dialog(kit, SHORT, "Paused", &format!("Score {}", game.score()));
-    match menu.show(kit, &["Carry on", "Start again", "Settings", "Leave game"]) {
-        Some(0) => Next::Show(Stage::Playing),
-        Some(1) => Next::Start(None),
-        Some(2) => Next::Show(Stage::Settings(Settings::new(440.0, 330.0, 400.0))),
+const PAUSED: [&str; 4] = ["Carry on", "Start again", "Settings", "Leave game"];
+/// The row to start again.
+const PAUSED_AGAIN: usize = 1;
+
+fn from_pause(picked: Option<usize>, pause: bool) -> Next {
+    match picked {
+        Some(0) => Next::Show(Page::Playing),
+        Some(PAUSED_AGAIN) => Next::Start(None),
+        Some(2) => Next::Show(Page::Settings),
         Some(_) => Next::Leave,
-        None if pressed(Action::Pause) => Next::Show(Stage::Playing),
+        None if pause => Next::Show(Page::Playing),
         None => Next::Stay,
     }
+}
+
+fn paused(kit: &mut Kit, game: &dyn Game, menu: &mut Menu) -> Next {
+    dialog(kit, SHORT, "Paused", &format!("Score {}", game.score()));
+    from_pause(menu.show(kit, &PAUSED), pressed(Action::Pause))
+}
+
+/// What the end screen offers, from the top, and what each choice does.
+fn after(reached: Option<(usize, u32)>) -> Vec<(String, Next)> {
+    let from = reached.map(|(board, _)| (carry_on(board), Next::Start(reached)));
+    from.into_iter()
+        .chain([
+            ("Play again".to_owned(), Next::Start(None)),
+            ("Leave game".to_owned(), Next::Leave),
+        ])
+        .collect()
 }
 
 /// The score, a picture, and another go. `best` is whether it beat the rest.
@@ -557,18 +637,11 @@ fn over(kit: &mut Kit, game: &dyn Game, menu: &mut Menu, best: bool) -> Next {
         dialog(kit, SHORT, "Nap time", &line);
         draw::standing(&kit.nap, feet, wide, still);
     }
-    let reached = kit.saves.progress(&kit.playing);
-    let from = reached.map(|(board, _)| carry_on(board));
-    let choices: Vec<&str> = from
-        .as_deref()
-        .into_iter()
-        .chain(["Play again", "Leave game"])
-        .collect();
-    let last = choices.len() - 1;
-    match menu.show(kit, &choices) {
-        Some(index) if index == last => Next::Leave,
-        Some(0) => Next::Start(reached),
-        Some(_) => Next::Start(None),
+    let choices = after(kit.saves.progress(&kit.playing));
+    let names: Vec<&str> = choices.iter().map(|(name, _)| name.as_str()).collect();
+    let picked = menu.show(kit, &names).and_then(|row| choices.get(row));
+    match picked {
+        Some((_, next)) => *next,
         None if pressed(Action::Restart) => Next::Start(None),
         None if pressed(Action::Pause) => Next::Leave,
         None => Next::Stay,
@@ -601,5 +674,81 @@ mod tests {
             let minute: f32 = played(&times).iter().sum();
             assert!((minute - 60.0).abs() < 0.5, "{hertz} Hz played {minute} s");
         }
+    }
+
+    #[test]
+    fn a_stray_restart_key_asks_first() {
+        assert_eq!(stopped(true, false), Next::Show(Page::Paused(PAUSED_AGAIN)));
+        assert_eq!(PAUSED[PAUSED_AGAIN], "Start again");
+        assert_eq!(stopped(false, true), Next::Show(Page::Paused(0)));
+        assert_eq!(stopped(false, false), Next::Stay);
+    }
+
+    #[test]
+    fn each_choice_on_the_pause_menu_does_what_it_says() {
+        let does = [
+            ("Carry on", Next::Show(Page::Playing)),
+            ("Start again", Next::Start(None)),
+            ("Settings", Next::Show(Page::Settings)),
+            ("Leave game", Next::Leave),
+        ];
+        for (row, (name, next)) in does.into_iter().enumerate() {
+            assert_eq!((PAUSED[row], from_pause(Some(row), false)), (name, next));
+        }
+        // The key that paused the game also carries on.
+        assert_eq!(from_pause(None, true), Next::Show(Page::Playing));
+        assert_eq!(from_pause(None, false), Next::Stay);
+    }
+
+    #[test]
+    fn the_end_screen_offers_the_board_reached_first() {
+        let carry_on = ("Continue: board 4".to_owned(), Next::Start(Some((3, 900))));
+        let again = ("Play again".to_owned(), Next::Start(None));
+        let leave = ("Leave game".to_owned(), Next::Leave);
+        assert_eq!(after(None), [again.clone(), leave.clone()]);
+        assert_eq!(after(Some((3, 900))), [carry_on, again, leave]);
+    }
+
+    #[test]
+    fn each_way_to_start_plays_in_the_right_mode() {
+        let all = Choice::all(Some((3, 900)));
+        let begin = |choice: Choice, mode| choice.pick(mode);
+        for mode in [Mode::Normal, Mode::Relaxed] {
+            assert_eq!(begin(all[0], mode), (mode, Next::Start(Some((3, 900)))));
+            assert_eq!(begin(all[1], mode), (mode, Next::Start(None)));
+            assert_eq!(begin(all[2], mode), (Mode::Daily, Next::Start(None)));
+        }
+        // Relaxed is a switch, and stays on the same screen.
+        assert_eq!(begin(all[3], Mode::Normal), (Mode::Relaxed, Next::Stay));
+        assert_eq!(begin(all[3], Mode::Relaxed), (Mode::Normal, Next::Stay));
+        // Without a board to carry on from, the rest move up.
+        assert_eq!(Choice::all(None), all[1..]);
+    }
+
+    #[test]
+    fn a_win_leaves_nothing_to_carry_on_from_but_a_loss_does() {
+        for (end, left) in [(End::Won(Trophy::Dusty), None), (End::Lost, Some((3, 900)))] {
+            let mut saves = Saves::default();
+            saves.reach("pop", (3, 900));
+            assert!(record(&mut saves, "pop", end, 1200));
+            assert!(!record(&mut saves, "pop", end, 1200));
+            assert_eq!((saves.best("pop"), saves.progress("pop")), (1200, left));
+        }
+    }
+
+    #[test]
+    fn a_daily_game_keeps_no_progress_and_a_relaxed_one_gives_no_badges() {
+        let rules = |mode: Mode| (mode.keeps_progress(), mode.gives_badges());
+        assert_eq!(rules(Mode::Normal), (true, true));
+        assert_eq!(rules(Mode::Relaxed), (true, false));
+        assert_eq!(rules(Mode::Daily), (false, true));
+    }
+
+    #[test]
+    fn names_in_the_saves_never_change() {
+        assert_eq!(Mode::Normal.name("wool-chase"), "wool-chase");
+        assert_eq!(Mode::Relaxed.name("wool-chase"), "wool-chase.relaxed");
+        assert_eq!(Mode::Daily.name("wool-chase"), "wool-chase.daily");
+        assert_eq!(badge_name("wool-chase", "far"), "badge.wool-chase.far");
     }
 }

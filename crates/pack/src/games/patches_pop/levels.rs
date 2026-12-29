@@ -427,4 +427,19 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn no_board_hangs_from_a_tin() {
+        // Tins have no colour, so a board of only tins would never clear.
+        for (number, level) in LEVELS.iter().enumerate() {
+            for seed in 0..50 {
+                let rng = RandGenerator::new();
+                rng.srand(seed);
+                let (board, _) = lay_out(level, &rng);
+                let mut top = board.cells[0].iter().flatten();
+                assert!(top.all(|ball| ball.kind != Tin), "board {number}");
+                assert!(!board.colours().is_empty(), "board {number}");
+            }
+        }
+    }
 }

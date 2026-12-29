@@ -384,12 +384,7 @@ impl Game for WoolChase {
     }
 
     fn earned(&self, badge: &str) -> bool {
-        match badge {
-            "streak" => self.sim.multiplier() >= 5,
-            "far" => self.sim.score() >= 20_000,
-            "win" => self.sim.won(),
-            _ => false,
-        }
+        self.sim.earned(badge)
     }
 
     fn end(&self) -> Option<End> {

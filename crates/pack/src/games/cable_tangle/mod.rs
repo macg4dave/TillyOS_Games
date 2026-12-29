@@ -4,7 +4,7 @@ mod board;
 mod pieces;
 mod sim;
 
-use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, UP};
+use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, Side, UP};
 use kit::cast::{self, Actor, Dusty, Trophy};
 use kit::input::{Action, held, pressed};
 use kit::{
@@ -70,6 +70,58 @@ const DEMO_WAIT: f32 = 0.3;
 const HOLD: f32 = 0.28;
 const REPEAT: f32 = 0.09;
 
+/// Lets a held arrow key repeat, after a moment.
+#[derive(Default)]
+struct Repeat {
+    /// When a held key next counts.
+    again: f32,
+}
+
+impl Repeat {
+    /// Which way to move now, from the arrows just pressed and those held.
+    fn next(&mut self, now: f32, pressed: Option<Side>, held: Option<Side>) -> Option<Side> {
+        if pressed.is_some() {
+            self.again = now + HOLD;
+            pressed
+        } else if now >= self.again {
+            self.again = now + REPEAT;
+            held
+        } else {
+            None
+        }
+    }
+}
+
+/// What the player did in one frame, besides the arrows.
+#[derive(Clone, Copy, Default)]
+struct Touch {
+    /// The square under the pointer, and whether the pointer has moved.
+    under: Option<Place>,
+    moved: bool,
+    click: bool,
+    /// With two fingers.
+    tap: bool,
+    confirm: bool,
+    swap: bool,
+}
+
+impl Touch {
+    /// Adds this to `waiting`, which a frame without a step has not used yet.
+    fn add_to(self, waiting: Input, go: Option<Side>) -> Input {
+        // A click acts on the square under the pointer, wherever the cursor has
+        // gone since, and beside the board it does nothing.
+        let touch = (self.click || self.tap) && self.under.is_some();
+        let press = self.confirm || self.click && touch;
+        let lift = self.swap || self.tap && touch;
+        Input {
+            point: self.under.filter(|_| self.moved || touch).or(waiting.point),
+            go: go.or(waiting.go),
+            press: waiting.press || press,
+            lift: waiting.lift || lift,
+        }
+    }
+}
+
 struct CableTangle {
     sim: Sim,
     input: Input,
@@ -78,18 +130,12 @@ struct CableTangle {
     dusty: Actor<Dusty>,
     ruby: Ruby,
     points: Points,
-    /// The longest cable powered, and whether one has crossed itself.
-    longest: usize,
-    crossed: bool,
-    /// Whether this game began at the first board and no fuse has blown.
-    unhurt: bool,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
     swing: f32,
     /// In a demo, seconds since the last touch.
     thought: f32,
-    /// When a held arrow key next moves the cursor.
-    again: f32,
+    repeat: Repeat,
 }
 
 fn middle((row, column): Place) -> Vec2 {
@@ -111,13 +157,10 @@ impl CableTangle {
             dusty: Actor::load(),
             ruby: Ruby::new(cast::Ruby::Treats, 230.0),
             points: Points::default(),
-            longest: 0,
-            crossed: false,
-            unhurt: start.board == 0,
             clock: 0.0,
             swing: 0.0,
             thought: 0.0,
-            again: 0.0,
+            repeat: Repeat::default(),
         }
     }
 
@@ -157,8 +200,6 @@ impl CableTangle {
                 treat,
             } => {
                 let at = middle(place);
-                self.longest = self.longest.max(nth);
-                self.crossed |= crossing;
                 // At full speed they would pile up, and the PC shows the total.
                 if !self.sim.fast() {
                     self.points.add(at, points);
@@ -175,7 +216,6 @@ impl CableTangle {
                 }
             }
             Event::Blown(place) => {
-                self.unhurt = false;
                 self.ruby.cheer("Oh no!");
                 kit.sounds.play(Sound::Zap);
                 kit.screen.shake(12.0);
@@ -445,7 +485,6 @@ impl Game for CableTangle {
             .pointer
             .replace(pointer)
             .is_some_and(|last| last != pointer);
-        let under = square_at(pointer);
         let arrows = [
             (Action::Right, RIGHT),
             (Action::Down, DOWN),
@@ -456,29 +495,21 @@ impl Game for CableTangle {
             let mut arrows = arrows.into_iter();
             arrows.find_map(|(action, side)| on(action).then_some(side))
         };
-        let mut go = side_for(pressed);
-        if go.is_some() {
-            self.again = self.clock + HOLD;
-        } else if self.clock >= self.again {
-            go = side_for(held);
-            self.again = self.clock + REPEAT;
-        }
-        // A click acts on the square under the pointer, wherever the cursor has
-        // gone since, and beside the board it does nothing.
-        let click = is_mouse_button_pressed(MouseButton::Left);
+        let go = self
+            .repeat
+            .next(self.clock, side_for(pressed), side_for(held));
         let tap = is_mouse_button_pressed(MouseButton::Right);
-        let touch = (click || tap) && under.is_some();
-        // Up and Down also work the main buttons of other games. Here they only
-        // move, which leaves the space bar and the touchpad.
-        let press = pressed(Action::Confirm) || click && touch;
-        let lift = pressed(Action::Swap) && !pressed(Action::Down) && (!tap || touch);
-        self.input = Input {
-            // Keeps what a frame without a step has not used yet.
-            point: under.filter(|_| moved || touch).or(self.input.point),
-            go: go.or(self.input.go),
-            press: self.input.press || press,
-            lift: self.input.lift || lift,
+        let touch = Touch {
+            under: square_at(pointer),
+            moved,
+            click: is_mouse_button_pressed(MouseButton::Left),
+            tap,
+            // Up and Down also work the main buttons of other games. Here they
+            // only move, which leaves the space bar and the touchpad.
+            confirm: pressed(Action::Confirm),
+            swap: pressed(Action::Swap) && !pressed(Action::Down) && !tap,
         };
+        self.input = touch.add_to(self.input, go);
     }
 
     fn step(&mut self, kit: &mut Kit) {
@@ -517,16 +548,11 @@ impl Game for CableTangle {
     }
 
     fn reached(&self) -> Option<(usize, u32)> {
-        Some((self.sim.number, self.sim.score)).filter(|_| !self.sim.won())
+        self.sim.reached()
     }
 
     fn earned(&self, badge: &str) -> bool {
-        match badge {
-            "long" => self.longest >= 20,
-            "cross" => self.crossed,
-            "safe" => self.sim.won() && self.unhurt,
-            _ => false,
-        }
+        self.sim.earned(badge)
     }
 
     fn end(&self) -> Option<End> {
@@ -534,6 +560,90 @@ impl Game for CableTangle {
             Some(End::Won(Trophy::Dusty))
         } else {
             self.sim.over().then_some(End::Lost)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_arrow_waits_and_then_repeats() {
+        let mut repeat = Repeat::default();
+        let mut moves = Vec::new();
+        assert_eq!(repeat.next(1.0, Some(UP), Some(UP)), Some(UP));
+        for frame in 1..=60_u8 {
+            let time = f32::from(frame) / 60.0;
+            if repeat.next(1.0 + time, None, Some(UP)).is_some() {
+                moves.push(time);
+            }
+        }
+        assert!((HOLD..HOLD + 0.03).contains(&moves[0]), "{moves:?}");
+        assert!((7..=8).contains(&moves.len()), "{moves:?}");
+        // Another press counts at once, and letting go stops.
+        assert_eq!(repeat.next(2.01, Some(LEFT), Some(LEFT)), Some(LEFT));
+        assert_eq!(repeat.next(3.0, None, None), None);
+    }
+
+    #[test]
+    fn a_click_or_tap_beside_the_board_does_nothing() {
+        for (click, tap) in [(true, false), (false, true)] {
+            let touch = Touch {
+                moved: true,
+                click,
+                tap,
+                ..Touch::default()
+            };
+            let input = touch.add_to(Input::default(), None);
+            assert!(!input.press && !input.lift && input.point.is_none());
+            let on_board = Touch {
+                under: Some((2, 3)),
+                moved: false,
+                ..touch
+            };
+            let input = on_board.add_to(Input::default(), None);
+            assert_eq!((input.press, input.lift), (click, tap));
+            assert_eq!(input.point, Some((2, 3)));
+        }
+    }
+
+    #[test]
+    fn a_resting_pointer_does_not_hold_the_cursor() {
+        let mut touch = Touch {
+            under: Some((2, 3)),
+            confirm: true,
+            ..Touch::default()
+        };
+        let input = touch.add_to(Input::default(), Some(UP));
+        assert_eq!((input.point, input.go, input.press), (None, Some(UP), true));
+        touch.moved = true;
+        assert_eq!(touch.add_to(input, None).point, Some((2, 3)));
+    }
+
+    #[test]
+    fn a_press_waits_for_the_next_step() {
+        let press = Touch {
+            under: Some((2, 3)),
+            click: true,
+            ..Touch::default()
+        };
+        let waiting = press.add_to(Input::default(), Some(LEFT));
+        let input = Touch::default().add_to(waiting, None);
+        assert!(input.press);
+        assert_eq!((input.point, input.go), (Some((2, 3)), Some(LEFT)));
+    }
+
+    #[test]
+    fn the_pointer_finds_every_square_and_nothing_beside_them() {
+        for row in 0..ROWS {
+            for column in 0..COLUMNS {
+                assert_eq!(square_at(middle((row, column))), Some((row, column)));
+            }
+        }
+        let far = CORNER + vec2(COLUMNS as f32, ROWS as f32) * SIZE;
+        for beside in [CORNER - vec2(1.0, -5.0), CORNER - vec2(-5.0, 1.0), far] {
+            assert_eq!(square_at(beside), None);
         }
     }
 }

@@ -4,11 +4,15 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::{env, fs, io};
 
+type Values = BTreeMap<String, u32>;
+
 #[derive(Default)]
 pub struct Saves {
     /// `None` keeps everything in memory.
     path: Option<PathBuf>,
-    values: BTreeMap<String, u32>,
+    values: Values,
+    /// What has changed but is not in the file yet.
+    unsaved: Values,
 }
 
 impl Saves {
@@ -26,17 +30,35 @@ impl Saves {
     }
 
     fn at(path: PathBuf) -> Saves {
-        let values = String::from_utf8_lossy(&fs::read(&path).unwrap_or_default())
+        let mut saves = Saves {
+            path: Some(path),
+            ..Saves::default()
+        };
+        if let Err(error) = saves.refresh() {
+            eprintln!("tillyos-games: could not read the saves: {error}");
+        }
+        saves
+    }
+
+    /// Takes in what another copy of the program has saved since. Fails if there
+    /// is a file that cannot be read, which must then be left alone.
+    fn refresh(&mut self) -> io::Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        let file = match fs::read(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            file => file?,
+        };
+        self.values = String::from_utf8_lossy(&file)
             .lines()
             .filter_map(|line| {
                 let (name, value) = line.split_once(' ')?;
                 Some((name.to_owned(), value.trim().parse().ok()?))
             })
             .collect();
-        Saves {
-            path: Some(path),
-            values,
-        }
+        self.values.extend(self.unsaved.clone());
+        Ok(())
     }
 
     /// Stops writing to the player's file, for demos.
@@ -63,7 +85,7 @@ impl Saves {
 
     /// Records a finished game. Returns whether it is a new best.
     pub fn finish(&mut self, game: &str, score: u32) -> bool {
-        let better = score > self.best(game);
+        let better = self.still(|saves| score > saves.best(game));
         if better {
             self.set(&format!("best.{game}"), score);
         }
@@ -79,7 +101,8 @@ impl Saves {
 
     /// Keeps a board to carry on from, unless a further one is kept already.
     pub(crate) fn reach(&mut self, game: &str, reached: (usize, u32)) {
-        if self.progress(game).unwrap_or((0, 0)) < reached && reached.0 > 0 {
+        let further = |saves: &Saves| saves.progress(game).unwrap_or((0, 0)) < reached;
+        if reached.0 > 0 && self.still(further) {
             self.set(&format!("carried.{game}"), reached.1);
             self.set(&format!("board.{game}"), reached.0 as u32);
         }
@@ -93,10 +116,17 @@ impl Saves {
     /// Starts the best score of a daily challenge afresh on another day.
     pub(crate) fn begin_day(&mut self, game: &str, day: u32) {
         let name = format!("day.{game}");
-        if self.number(&name) != Some(day) {
+        if self.still(|saves| saves.number(&name) != Some(day)) {
             self.set(&name, day);
             self.set(&format!("best.{game}"), 0);
         }
+    }
+
+    /// Whether something holds, also with what another copy of the program may
+    /// have saved. Only then is the file read, as games ask this every frame.
+    fn still(&mut self, holds: impl Fn(&Saves) -> bool) -> bool {
+        // If the file cannot be read now, saving will say so.
+        holds(self) && (self.refresh().is_err() || holds(self))
     }
 
     pub(crate) fn set(&mut self, name: &str, value: u32) {
@@ -104,13 +134,16 @@ impl Saves {
             return;
         }
         self.values.insert(name.to_owned(), value);
-        if let Err(error) = self.write() {
-            eprintln!("tillyos-games: could not save: {error}");
+        self.unsaved.insert(name.to_owned(), value);
+        match self.write() {
+            Ok(()) => self.unsaved.clear(),
+            Err(error) => eprintln!("tillyos-games: could not save: {error}"),
         }
     }
 
     /// Replaces the file in one move, so a crash cannot leave half of it.
-    fn write(&self) -> io::Result<()> {
+    fn write(&mut self) -> io::Result<()> {
+        self.refresh()?;
         let Some(path) = &self.path else {
             return Ok(());
         };
@@ -132,10 +165,80 @@ impl Saves {
 mod tests {
     use super::*;
 
+    /// A folder for one test, and a file to save to in it.
+    fn place(test: &str) -> (PathBuf, PathBuf) {
+        let name = format!("tillyos-games-test-{}-{test}", std::process::id());
+        let folder = env::temp_dir().join(name);
+        let path = folder.join("saves");
+        (folder, path)
+    }
+
+    #[test]
+    fn two_copies_of_the_program_keep_what_each_other_saves() {
+        let (folder, path) = place("two");
+        let mut one = Saves::at(path.clone());
+        let mut other = Saves::at(path.clone());
+        one.finish("chase", 500);
+        one.reach("pop", (6, 900));
+        one.begin_day("pop.daily", 10);
+        one.finish("pop.daily", 300);
+        // The other has not seen any of that.
+        assert!(!other.finish("chase", 400));
+        other.reach("pop", (2, 5000));
+        other.begin_day("pop.daily", 10);
+        other.set_flag("muted", true);
+
+        let saves = Saves::at(path);
+        assert_eq!((saves.best("chase"), saves.best("pop.daily")), (500, 300));
+        assert_eq!(saves.progress("pop"), Some((6, 900)));
+        assert!(saves.flag("muted", false));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_setting_changed_in_one_copy_keeps_a_score_from_the_other() {
+        let (folder, path) = place("setting");
+        let mut one = Saves::at(path.clone());
+        let mut other = Saves::at(path.clone());
+        one.finish("chase", 500);
+        other.set_flag("muted", true);
+        assert_eq!(Saves::at(path).best("chase"), 500);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_left_alone() {
+        let (folder, path) = place("unreadable");
+        // Nobody can read a folder as a file, whatever their permissions.
+        let inside = path.join("precious");
+        fs::create_dir_all(&inside).unwrap();
+        let mut saves = Saves::at(path.clone());
+        assert!(saves.finish("chase", 500));
+        assert!(inside.exists() && !path.with_extension("part").exists());
+        // The score still counts, and is saved once the file can be read.
+        assert_eq!(saves.best("chase"), 500);
+        fs::remove_dir_all(&path).unwrap();
+        fs::write(&path, "best.pop 40\n").unwrap();
+        saves.set_flag("muted", true);
+        let saves = Saves::at(path);
+        assert_eq!((saves.best("chase"), saves.best("pop")), (500, 40));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_demo_leaves_the_file_alone() {
+        let (folder, path) = place("demo");
+        let mut saves = Saves::at(path.clone());
+        saves.finish("chase", 40);
+        saves.detach();
+        saves.finish("chase", 900);
+        assert_eq!(Saves::at(path).best("chase"), 40);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn keeps_the_best_score_and_survives_damage() {
-        let folder = env::temp_dir().join(format!("tillyos-games-test-{}", std::process::id()));
-        let path = folder.join("saves");
+        let (folder, path) = place("damage");
 
         let mut saves = Saves::at(path.clone());
         assert!(saves.finish("chase", 40));

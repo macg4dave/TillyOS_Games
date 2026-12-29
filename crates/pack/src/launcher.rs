@@ -11,9 +11,20 @@ enum Page {
     Settings(Settings),
 }
 
-/// Shows the launcher until a game is picked, starting on the `last` one played.
+fn choices() -> Vec<&'static str> {
+    let games = GAMES.iter().map(|game| game.name);
+    games.chain(["Badges", "Settings", "Quit"]).collect()
+}
+
+/// Which of the choices is picked out at first.
+fn first_choice(leaving: bool) -> usize {
+    if leaving { choices().len() - 1 } else { 0 }
+}
+
+/// Shows the launcher until a game is picked. After `leaving` one it starts on
+/// Quit, so that pressing again does not open the same game.
 /// `None` means quit.
-pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static GameInfo> {
+pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<&'static GameInfo> {
     let music = include_bytes!("../../../assets/music/title.ogg");
     kit.sounds.play_music(music).await;
     // Placeholder: Patches only sits beside them, until art/todo/launcher.txt is done.
@@ -21,10 +32,7 @@ pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static G
         "../../../assets/pictures/mascots-sitting.png"
     ));
     let games = |on: usize| Page::Games(Menu::new(70.0, 250.0, 480.0).on(on));
-    let last = GAMES
-        .iter()
-        .position(|game| last.is_some_and(|last| last.id == game.id));
-    let mut page = games(last.unwrap_or(0));
+    let mut page = games(first_choice(leaving));
 
     loop {
         kit.begin();
@@ -49,11 +57,7 @@ pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static G
             Page::Games(menu) => {
                 write(kit, "TillyOS Game Pack", 130.0, 70.0, WHITE);
                 write(kit, "Pick something to play", 180.0, 32.0, palette::PAPER);
-                let choices: Vec<&str> = GAMES
-                    .iter()
-                    .map(|game| game.name)
-                    .chain(["Badges", "Settings", "Quit"])
-                    .collect();
+                let choices = choices();
                 let picked = menu.show(kit, &choices);
                 if let Some(game) = GAMES.get(menu.selected()) {
                     let line = format!("{}  Best {}", game.blurb, kit.saves.best(game.id));
@@ -117,5 +121,20 @@ fn draw_badges(kit: &Kit) {
             text(badge.name, x + 22.0, y + 52.0, 32.0, front);
             text(badge.how, x + 22.0, y + 98.0, 21.0, front);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_a_game_and_pressing_again_does_not_open_it() {
+        assert_eq!(choices()[first_choice(true)], "Quit");
+    }
+
+    #[test]
+    fn the_pack_opens_on_the_first_game() {
+        assert_eq!(choices()[first_choice(false)], GAMES[0].name);
     }
 }

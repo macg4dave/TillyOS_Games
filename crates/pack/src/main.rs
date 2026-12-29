@@ -21,13 +21,21 @@ struct Options {
     demo: Option<Demo>,
 }
 
-fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
+enum Request {
+    Play(Options),
+    Help,
+    Version,
+}
+
+fn request(mut args: impl Iterator<Item = String>) -> Result<Request, String> {
     let (mut game, mut seconds, mut shot) = (None, None, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--help" => return Ok(Request::Help),
+            "--version" => return Ok(Request::Version),
             "--demo" => {
                 let value = args.next().and_then(|value| value.parse::<f32>().ok());
-                let value = value.filter(|value| *value > 0.0);
+                let value = value.filter(|value| *value > 0.0 && value.is_finite());
                 seconds = Some(value.ok_or("--demo needs a number of seconds")?);
             }
             "--shot" => shot = Some(args.next().ok_or("--shot needs a file name")?.into()),
@@ -41,7 +49,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
         return Err("--shot needs --demo".to_owned());
     }
     let demo = seconds.map(|seconds| Demo { seconds, shot });
-    Ok(Options { game, demo })
+    Ok(Request::Play(Options { game, demo }))
 }
 
 async fn run(options: Options, saves: Saves) {
@@ -53,16 +61,16 @@ async fn run(options: Options, saves: Saves) {
         }
     };
     let mut next = options.game;
-    let mut last = None;
+    let mut leaving = false;
     loop {
         let game = match next.take() {
             Some(game) => game,
-            None => match launcher::choose(&mut kit, last).await {
+            None => match launcher::choose(&mut kit, leaving).await {
                 Some(game) => game,
                 None => return,
             },
         };
-        last = Some(game);
+        leaving = true;
         if kit::play(&mut kit, game).await == Exit::Quit {
             return;
         }
@@ -70,20 +78,19 @@ async fn run(options: Options, saves: Saves) {
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1).peekable();
-    if args.peek().is_some_and(|arg| arg == "--help") {
-        println!("{USAGE}\n\nGames:");
-        for game in GAMES {
-            println!("  {:<14}{}", game.id, game.name);
+    let options = match request(std::env::args().skip(1)) {
+        Ok(Request::Play(options)) => options,
+        Ok(Request::Help) => {
+            println!("{USAGE}\n\nGames:");
+            for game in GAMES {
+                println!("  {:<14}{}", game.id, game.name);
+            }
+            return ExitCode::SUCCESS;
         }
-        return ExitCode::SUCCESS;
-    }
-    if args.peek().is_some_and(|arg| arg == "--version") {
-        println!("tillyos-games {}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
-    }
-    let options = match options(args) {
-        Ok(options) => options,
+        Ok(Request::Version) => {
+            println!("tillyos-games {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
         Err(problem) => {
             eprintln!("tillyos-games: {problem}\n\n{USAGE}");
             return ExitCode::FAILURE;
@@ -100,4 +107,70 @@ fn main() -> ExitCode {
     conf.platform.linux_wm_class = "tillyos-games";
     macroquad::Window::from_config(conf, run(options, saves));
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(line: &str) -> Result<Request, String> {
+        request(line.split_whitespace().map(str::to_owned))
+    }
+
+    #[test]
+    fn every_game_starts_by_its_name_and_no_name_opens_the_launcher() {
+        for game in GAMES {
+            let Ok(Request::Play(options)) = ask(game.id) else {
+                panic!("{} does not start", game.id);
+            };
+            assert_eq!(options.game.map(|it| it.id), Some(game.id));
+            assert!(options.demo.is_none());
+        }
+        assert!(matches!(
+            ask(""),
+            Ok(Request::Play(Options {
+                game: None,
+                demo: None
+            }))
+        ));
+    }
+
+    #[test]
+    fn a_demo_takes_its_seconds_and_picture_in_any_order() {
+        for line in [
+            "wool-chase --demo 2.5 --shot a.png",
+            "--shot a.png --demo 2.5 wool-chase",
+        ] {
+            let Ok(Request::Play(Options {
+                game: Some(_),
+                demo: Some(demo),
+            })) = ask(line)
+            else {
+                panic!("not understood: {line}");
+            };
+            assert_eq!(demo.seconds, 2.5);
+            assert_eq!(demo.shot, Some("a.png".into()));
+        }
+    }
+
+    #[test]
+    fn help_and_version_work_after_other_words() {
+        assert!(matches!(ask("--help"), Ok(Request::Help)));
+        assert!(matches!(ask("wool-chase --help"), Ok(Request::Help)));
+        assert!(matches!(ask("--demo 3 --version"), Ok(Request::Version)));
+    }
+
+    #[test]
+    fn a_demo_that_would_never_end_is_refused() {
+        for seconds in ["inf", "nan", "0", "-3", "soon", ""] {
+            assert!(ask(&format!("--demo {seconds}")).is_err(), "{seconds}");
+        }
+    }
+
+    #[test]
+    fn mistakes_are_refused() {
+        for line in ["chess", "--fast", "--shot a.png", "--demo 3 --shot"] {
+            assert!(ask(line).is_err(), "{line}");
+        }
+    }
 }

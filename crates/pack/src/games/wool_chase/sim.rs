@@ -173,6 +173,16 @@ impl Sim {
         self.lives >= NINE_LIVES
     }
 
+    /// Whether the player has earned a badge, by its `id`.
+    pub fn earned(&self, badge: &str) -> bool {
+        match badge {
+            "streak" => self.multiplier() >= 5,
+            "far" => self.score() >= 20_000,
+            "win" => self.won(),
+            _ => false,
+        }
+    }
+
     pub fn step(&mut self, input: Input) {
         if self.over() {
             return;
@@ -843,5 +853,19 @@ mod tests {
             sim.events.clear();
         }
         assert!(falls > 0 && sim.lives >= LIVES);
+    }
+
+    #[test]
+    fn badges_are_earned_exactly_when_they_say() {
+        let mut sim = Sim::new(from_seed(1));
+        let earned = |sim: &Sim| ["streak", "far", "win"].map(|badge| sim.earned(badge));
+        (sim.streak, sim.points, sim.lives) = (39, 19_999, NINE_LIVES - 1);
+        assert_eq!(earned(&sim), [false; 3]);
+        sim.streak = 40;
+        assert_eq!(earned(&sim), [true, false, false]);
+        sim.points = 20_000;
+        assert_eq!(earned(&sim), [true, true, false]);
+        sim.lives = NINE_LIVES;
+        assert_eq!(earned(&sim), [true; 3]);
     }
 }

@@ -88,8 +88,6 @@ struct PatchesPop {
     ruby: Ruby,
     loose: Vec<Loose>,
     points: Points,
-    /// The most points won with one shot.
-    best_shot: u32,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
     swing: f32,
@@ -124,7 +122,6 @@ impl PatchesPop {
             ruby: Ruby::new(cast::Ruby::Cheer, 150.0),
             loose: Vec::new(),
             points: Points::default(),
-            best_shot: 0,
             clock: 0.0,
             swing: 0.0,
             fired: 10.0,
@@ -197,7 +194,6 @@ impl PatchesPop {
             }
             Event::Scored { at, points, skill } => {
                 self.points.add_score(at, points);
-                self.best_shot = self.best_shot.max(points);
                 self.ruby.cheer_from(cheers::for_shot(points, skill));
                 if skill.is_some() {
                     kit.sounds.play(Sound::Skill);
@@ -597,16 +593,11 @@ impl Game for PatchesPop {
     }
 
     fn reached(&self) -> Option<(usize, u32)> {
-        Some((self.sim.number, self.sim.score)).filter(|_| !self.sim.won())
+        self.sim.reached()
     }
 
     fn earned(&self, badge: &str) -> bool {
-        match badge {
-            "streak" => self.sim.streak >= 5,
-            "shot" => self.best_shot >= 2000,
-            "win" => self.sim.won(),
-            _ => false,
-        }
+        self.sim.earned(badge)
     }
 
     fn end(&self) -> Option<End> {

@@ -297,3 +297,41 @@ pub fn make(mascots: &Path, pictures: &Path, overview: &Path) -> Result<(), Fail
     let back = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
     Ok(sheet(&all, back)?.save_png(overview)?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn the_games_have_every_pose_in_its_place_and_no_others() {
+        let pictures = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/pictures"
+        ));
+        for cat in &CATS {
+            let folder = pictures.join(cat.name);
+            let made: BTreeSet<String> = std::fs::read_dir(&folder)
+                .unwrap()
+                .map(|file| file.unwrap().file_name().into_string().unwrap())
+                .collect();
+            let listed = cat.poses.iter().map(|(name, _)| format!("{name}.png"));
+            assert_eq!(made, listed.collect(), "{}", cat.name);
+
+            for (name, source) in cat.poses {
+                let pose = Pixmap::load_png(folder.join(name).with_extension("png")).unwrap();
+                assert_eq!((pose.width(), pose.height()), (CELL, CELL), "{name}");
+                assert!(clear_edge(&pose), "{} {name} is cut off", cat.name);
+                let seen = |y| (0..CELL).any(|x| pose.pixel(x, y).unwrap().alpha() > 128);
+                let feet = (0..CELL).rev().find(|y| seen(*y)).unwrap() as f32;
+                // Dusty's strip has her in the air in some of its poses.
+                let in_the_air = matches!(source, Strip(_)) && feet < GROUND;
+                assert!(
+                    in_the_air || (feet - GROUND).abs() <= 3.0,
+                    "{} {name} stands at {feet}",
+                    cat.name
+                );
+            }
+        }
+    }
+}

@@ -84,6 +84,28 @@ pub struct Board {
     pub shifted: bool,
 }
 
+/// A set of places, to look one up at once instead of searching a list.
+struct Marks([[bool; COLUMNS]; ROWS]);
+
+impl Marks {
+    fn of(places: &[Place]) -> Marks {
+        let mut marks = Marks([[false; COLUMNS]; ROWS]);
+        for place in places {
+            marks.add(*place);
+        }
+        marks
+    }
+
+    fn has(&self, (row, column): Place) -> bool {
+        self.0[row][column]
+    }
+
+    /// Returns whether it is new.
+    fn add(&mut self, (row, column): Place) -> bool {
+        !std::mem::replace(&mut self.0[row][column], true)
+    }
+}
+
 /// What a ball does where it settles.
 pub struct Outcome {
     /// The balls that match, then any that bells took with them. None when
@@ -156,11 +178,12 @@ impl Board {
     fn joined(&self, starts: Vec<Place>, pass: impl Fn(Place) -> bool) -> Vec<Place> {
         let mut found = starts;
         found.retain(|place| pass(*place));
+        let mut seen = Marks::of(&found);
         let mut next = 0;
         while let Some(place) = found.get(next).copied() {
             next += 1;
             for near in self.neighbours(place) {
-                if pass(near) && !found.contains(&near) {
+                if pass(near) && seen.add(near) {
                     found.push(near);
                 }
             }
@@ -196,13 +219,14 @@ impl Board {
 
     /// Adds the neighbours of every bell that pops. One bell can ring another.
     fn ring(&self, popped: &mut Vec<Place>) {
+        let mut seen = Marks::of(popped);
         let mut next = 0;
         while let Some(place) = popped.get(next).copied() {
             next += 1;
             if self.get(place).is_some_and(|ball| ball.kind == Kind::Bell) {
                 for near in self.neighbours(place) {
                     let there = self.get(near).is_some_and(|ball| ball.kind != Kind::Tin);
-                    if there && !popped.contains(&near) {
+                    if there && seen.add(near) {
                         popped.push(near);
                     }
                 }
@@ -229,12 +253,13 @@ impl Board {
     /// Spreads the colour of any dye that pops to the balls left around it.
     fn dye(&mut self, popped: &[Place]) -> Vec<Place> {
         let mut dyed = Vec::new();
+        let gone = Marks::of(popped);
         for place in popped {
             let Some(dye) = self.get(*place).filter(|ball| ball.kind == Kind::Dye) else {
                 continue;
             };
             let around: Vec<Place> = self.neighbours(*place).collect();
-            for near in around.into_iter().filter(|near| !popped.contains(near)) {
+            for near in around.into_iter().filter(|near| !gone.has(*near)) {
                 if let Some(ball) = &mut self.cells[near.0][near.1]
                     && ball.kind != Kind::Tin
                 {
@@ -251,9 +276,10 @@ impl Board {
 
     /// The balls that touch any of these but are not among them.
     fn beside(&self, places: &[Place]) -> Vec<Place> {
+        let marks = Marks::of(places);
         self.places()
-            .filter(|place| self.get(*place).is_some() && !places.contains(place))
-            .filter(|place| self.neighbours(*place).any(|near| places.contains(&near)))
+            .filter(|place| self.get(*place).is_some() && !marks.has(*place))
+            .filter(|place| self.neighbours(*place).any(|near| marks.has(near)))
             .collect()
     }
 
@@ -273,9 +299,9 @@ impl Board {
     /// Balls with nothing between them and the top to hold on to.
     pub fn loose(&self) -> Vec<Place> {
         let top = (0..self.row_length(0)).map(|column| (0, column)).collect();
-        let held = self.joined(top, |place| self.get(place).is_some());
+        let held = Marks::of(&self.joined(top, |place| self.get(place).is_some()));
         self.places()
-            .filter(|place| self.get(*place).is_some() && !held.contains(place))
+            .filter(|place| self.get(*place).is_some() && !held.has(*place))
             .collect()
     }
 
@@ -291,8 +317,12 @@ impl Board {
     }
 
     pub fn lowest(&self) -> usize {
-        let filled = self.places().filter(|place| self.get(*place).is_some());
-        filled.map(|(row, _)| row).max().unwrap_or(0)
+        let filled = |row: &usize| {
+            self.cells[*row][..self.row_length(*row)]
+                .iter()
+                .any(Option::is_some)
+        };
+        (0..ROWS).rev().find(filled).unwrap_or(0)
     }
 
     /// Whether a flying ball at this point has met the top or another ball.
@@ -304,11 +334,18 @@ impl Board {
     }
 
     /// Whether any ball on the board is closer than `reach` to `at`.
+    ///
+    /// Only looks at the few near enough to touch: an aimed shot asks this
+    /// hundreds of times, and the game tries many shots to play by itself.
     pub fn near_ball(&self, at: Vec2, reach: f32) -> bool {
-        // Only the rows beside it can be near enough to touch.
-        let above = ((at.y - TOP - R).max(0.0) / ROW_HEIGHT) as usize;
-        (above.saturating_sub(1)..(above + 3).min(ROWS)).any(|row| {
-            (0..self.row_length(row)).any(|column| {
+        let within = |along: f32, apart: f32, count: usize| {
+            let first = ((along - reach) / apart).max(0.0) as usize;
+            let last = ((along + reach) / apart).max(0.0) as usize;
+            first..(last + 1).min(count)
+        };
+        within(at.y - TOP - R, ROW_HEIGHT, ROWS).any(|row| {
+            let across = at.x - self.middle((row, 0)).x;
+            within(across, 2.0 * R, self.row_length(row)).any(|column| {
                 let place = (row, column);
                 self.get(place).is_some() && self.middle(place).distance(at) < reach
             })
@@ -352,5 +389,37 @@ impl Flight {
             self.way.x = -self.way.x;
         }
         bounced
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use macroquad::rand::RandGenerator;
+
+    #[test]
+    fn looking_only_nearby_misses_no_ball() {
+        let rng = RandGenerator::new();
+        rng.srand(1);
+        let mut near = 0;
+        for i in 0..200 {
+            let mut board = Board::empty();
+            board.shifted = i % 2 == 1;
+            let places: Vec<Place> = board.places().collect();
+            for (row, column) in places {
+                if rng.gen_range(0, 4) == 0 {
+                    board.cells[row][column] = Some(Ball::plain(0));
+                }
+            }
+            for _ in 0..200 {
+                let at = vec2(rng.gen_range(LEFT, RIGHT), rng.gen_range(0.0, PAW.y));
+                for reach in [2.0 * R * TOUCH, 3.0 * R] {
+                    let truth = board.balls().any(|(ball, _)| ball.distance(at) < reach);
+                    assert_eq!(board.near_ball(at, reach), truth, "{at} within {reach}");
+                    near += u32::from(truth);
+                }
+            }
+        }
+        assert!(near > 1000);
     }
 }

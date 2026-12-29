@@ -63,7 +63,18 @@ Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-
 - No `unwrap` or `expect` outside tests. A missing save file or sound device must never stop a game.
 - Few dependencies. Say why each one is there, in a comment beside it in `Cargo.toml`.
 - Comments explain why, not what. Plain British English in text and comments.
-- Test rules and fairness (for example, that a generated level can be finished), not drawing.
+
+## Tests
+
+Tests are Rust, run by `cargo test`, and sit in a `mod tests` at the foot of the file they test.
+
+- **Every bug gets a test.** First write one that fails because of the bug, then fix the bug and see it pass. Name it after what should happen, such as `leaving_a_game_and_pressing_again_does_not_open_it`. It stays for good.
+- **New or changed behaviour comes with tests**, in the same change. Write them first when the rule is clear.
+- Test what a player would notice: rules, scores, saves, menus, timing, and fairness (for example, that a generated level can be finished). Not drawing: look at that instead.
+- If something is hard to test because it needs a window, a clock or a key press, move the decision into a plain function and test that.
+- Tests give the same result every time: fixed seeds, no waiting, no real saves. Keep them quick.
+- Never delete, ignore or weaken a test to make it pass. Change one only when the behaviour is meant to change, and say so.
+- If a bug really cannot be tested, say why when reporting the fix.
 
 ## Released games
 
