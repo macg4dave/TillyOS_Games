@@ -76,6 +76,8 @@ Each game starts with a choice:
 - **Daily challenge** gives everyone the same start until midnight, Greenwich time, with a best score for the day.
 - **Relaxed** stops the cat clock and the quick-shot bonus, and keeps your streak while you think, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
 
+To start Patches Pop on any board, hold Shift as you click it in the launcher, or as you press Enter on it, and type the number. These games have their own best score, and leave your badges and the board to continue from alone.
+
 There are nine badges to earn, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds.
 
 ## Build and play

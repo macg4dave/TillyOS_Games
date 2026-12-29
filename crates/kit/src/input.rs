@@ -19,6 +19,10 @@ pub enum Action {
     Restart,
     Mute,
     FullScreen,
+    /// Held while picking a game, to choose the board it starts on.
+    ChooseBoard,
+    /// Takes back the last digit typed.
+    Erase,
 }
 
 impl Action {
@@ -35,6 +39,8 @@ impl Action {
             Action::Restart => &[KeyCode::R],
             Action::Mute => &[KeyCode::M],
             Action::FullScreen => &[KeyCode::F11, KeyCode::F],
+            Action::ChooseBoard => &[KeyCode::LeftShift, KeyCode::RightShift],
+            Action::Erase => &[KeyCode::Backspace, KeyCode::Delete],
         }
     }
 
@@ -77,6 +83,27 @@ pub(crate) fn clicked() -> bool {
     listening() && is_mouse_button_pressed(MouseButton::Left)
 }
 
+/// Each digit's key above the letters and on the number pad. Keys rather than
+/// typed characters, so that a Shift still held down does not matter.
+const DIGITS: [[KeyCode; 2]; 10] = [
+    [KeyCode::Key0, KeyCode::Kp0],
+    [KeyCode::Key1, KeyCode::Kp1],
+    [KeyCode::Key2, KeyCode::Kp2],
+    [KeyCode::Key3, KeyCode::Kp3],
+    [KeyCode::Key4, KeyCode::Kp4],
+    [KeyCode::Key5, KeyCode::Kp5],
+    [KeyCode::Key6, KeyCode::Kp6],
+    [KeyCode::Key7, KeyCode::Kp7],
+    [KeyCode::Key8, KeyCode::Kp8],
+    [KeyCode::Key9, KeyCode::Kp9],
+];
+
+/// The digit typed this frame.
+pub fn digit() -> Option<usize> {
+    let typed = |keys: &[KeyCode; 2]| keys.iter().any(|key| is_key_pressed(*key));
+    listening().then(|| DIGITS.iter().position(typed)).flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +116,6 @@ mod tests {
             assert!(!pressed(action) && !held(action));
         }
         assert!(!clicked());
+        assert_eq!(digit(), None);
     }
 }

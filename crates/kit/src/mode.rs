@@ -11,6 +11,9 @@ pub enum Mode {
     Relaxed,
     /// The same start for everyone until midnight, Greenwich time.
     Daily,
+    /// From a board the player chose, counted from 0. It keeps no progress and
+    /// gives no badges, as the boards before it were skipped.
+    Chosen(usize),
 }
 
 impl Mode {
@@ -24,16 +27,17 @@ impl Mode {
             Mode::Normal => game.to_owned(),
             Mode::Relaxed => format!("{game}.relaxed"),
             Mode::Daily => format!("{game}.daily"),
+            Mode::Chosen(_) => format!("{game}.chosen"),
         }
     }
 
     /// Whether a board reached can be carried on from another time.
     pub fn keeps_progress(self) -> bool {
-        self != Mode::Daily
+        matches!(self, Mode::Normal | Mode::Relaxed)
     }
 
     pub fn gives_badges(self) -> bool {
-        self != Mode::Relaxed
+        matches!(self, Mode::Normal | Mode::Daily)
     }
 
     /// Starts a new game, or one from the board `reached`.
@@ -50,7 +54,7 @@ impl Mode {
             kit.saves.begin_day(&kit.playing, today);
         }
         kit.bursts.clear();
-        let (board, score) = reached.unwrap_or((0, 0));
+        let (board, score) = reached.unwrap_or((self.first_board(), 0));
         (info.start)(Start {
             seed: if self == Mode::Daily {
                 u64::from(today)
@@ -61,6 +65,14 @@ impl Mode {
             score,
             relaxed: self == Mode::Relaxed,
         })
+    }
+
+    /// Where a new game begins, also when starting again.
+    fn first_board(self) -> usize {
+        match self {
+            Mode::Chosen(board) => board,
+            _ => 0,
+        }
     }
 }
 
@@ -77,9 +89,18 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_board_starts_there_and_leaves_progress_and_badges_alone() {
+        let mode = Mode::Chosen(11);
+        assert_eq!(mode.first_board(), 11);
+        assert!(!mode.keeps_progress() && !mode.gives_badges());
+        assert_eq!(Mode::Normal.first_board(), 0);
+    }
+
+    #[test]
     fn names_in_the_saves_never_change() {
         assert_eq!(Mode::Normal.name("wool-chase"), "wool-chase");
         assert_eq!(Mode::Relaxed.name("wool-chase"), "wool-chase.relaxed");
         assert_eq!(Mode::Daily.name("wool-chase"), "wool-chase.daily");
+        assert_eq!(Mode::Chosen(3).name("wool-chase"), "wool-chase.chosen");
     }
 }

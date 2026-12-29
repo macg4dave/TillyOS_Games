@@ -34,6 +34,7 @@ pub const INFO: GameInfo = GameInfo {
         "Quick, few and clever shots pay",
     ],
     relaxed: "No clock, no rush",
+    boards: levels::BOARDS,
     music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
     badges: &[
         Badge {

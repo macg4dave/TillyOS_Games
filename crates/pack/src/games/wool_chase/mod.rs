@@ -35,6 +35,7 @@ pub const INFO: GameInfo = GameInfo {
         "Down: drop faster",
     ],
     relaxed: "Bumps never cost a heart",
+    boards: 0,
     music: include_bytes!("../../../../../assets/music/wool-chase.ogg"),
     badges: &[
         Badge {

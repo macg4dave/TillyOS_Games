@@ -60,6 +60,8 @@ pub struct GameInfo {
     /// What is different in a relaxed game.
     pub relaxed: &'static str,
     pub badges: &'static [Badge],
+    /// How many boards the launcher lets the player choose from, if any.
+    pub boards: usize,
     /// An Ogg file that plays round and round.
     pub music: &'static [u8],
     pub start: fn(Start) -> Box<dyn Game>,
@@ -209,13 +211,20 @@ impl Kit {
 /// Seconds to show a new badge.
 const NEWS: f32 = 3.0;
 
-/// Plays a game until the player leaves it.
-pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
+/// Plays a game until the player leaves it. With a `chosen` board, counted from
+/// 0, it begins there at once.
+pub async fn play(kit: &mut Kit, info: &GameInfo, chosen: Option<usize>) -> Exit {
     kit.sounds.play_music(info.music).await;
     let demo = kit.demo.is_some();
-    let mut mode = Mode::relaxed(!demo && kit.saves.flag("relaxed", false));
+    let relaxed = !demo && kit.saves.flag("relaxed", false);
+    let mut mode = chosen.map_or(Mode::relaxed(relaxed), Mode::Chosen);
     let mut game = mode.start(kit, info, None);
-    let mut stage = if demo { Stage::Playing } else { Stage::first() };
+    let begun = demo || chosen.is_some();
+    let mut stage = if begun {
+        Stage::Playing
+    } else {
+        Stage::first()
+    };
     let mut waiting = 0.0;
     let mut pace = Pace::default();
 

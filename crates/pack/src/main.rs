@@ -67,15 +67,15 @@ async fn run(options: Options, saves: Saves) {
     let mut next = options.game;
     let mut leaving = false;
     loop {
-        let game = match next.take() {
-            Some(game) => game,
+        let (game, board) = match next.take() {
+            Some(game) => (game, None),
             None => match launcher::choose(&mut kit, leaving).await {
-                Some(game) => game,
+                Some(choice) => choice,
                 None => return,
             },
         };
         leaving = true;
-        if kit::play(&mut kit, game).await == Exit::Quit {
+        if kit::play(&mut kit, game, board).await == Exit::Quit {
             return;
         }
     }
