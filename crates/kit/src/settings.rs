@@ -44,9 +44,18 @@ impl Settings {
                 level
             }
         };
+        let touched = picked.is_some() || pressed(Action::Left) || pressed(Action::Right);
         match self.menu.selected() {
-            0 if change(music) != music => kit.set_levels(change(music), effects),
-            1 if change(effects) != effects => kit.set_levels(music, change(effects)),
+            // Whoever touches a muted level wants to hear something, as loud as before.
+            0 | 1 if touched && kit.sounds.muted() => kit.toggle_mute(),
+            0 if change(music) != music => {
+                kit.sounds
+                    .set_levels(change(music), effects, &mut kit.saves);
+            }
+            1 if change(effects) != effects => {
+                kit.sounds
+                    .set_levels(music, change(effects), &mut kit.saves);
+            }
             2 if picked.is_some() => kit.toggle_full_screen(),
             _ => {}
         }

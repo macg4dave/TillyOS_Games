@@ -133,13 +133,6 @@ impl Kit {
         self.saves.set_flag("muted", muted);
     }
 
-    pub(crate) fn set_levels(&mut self, music: u32, effects: u32) {
-        self.sounds.set_levels(music, effects, &mut self.saves);
-        if self.sounds.muted() {
-            self.toggle_mute();
-        }
-    }
-
     /// The best score for the game being played, which may be this one.
     pub fn best(&self, score: u32) -> u32 {
         self.saves.best(&self.playing).max(score)
