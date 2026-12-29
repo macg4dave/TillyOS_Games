@@ -3,8 +3,8 @@
 //! Rooms stay softer than what she runs on and into: middling wall colours that
 //! a black cat stands out from, and no dark outlines.
 
-use super::furniture::{self, Piece, Spot, hard, soft};
-use kit::{HEIGHT, Kit, WIDTH, draw, palette};
+use super::furniture::{self, Piece, Spot, on};
+use kit::{Ground, HEIGHT, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
 
@@ -50,10 +50,10 @@ const ROOMS: &[Room] = &[
         tiled: false,
         furnish: study,
         pieces: &[
-            soft(furniture::sofa),
-            hard(furniture::table),
-            hard(furniture::piano),
-            hard(furniture::low_bookcase),
+            on(Ground::Soft, furniture::sofa),
+            on(Ground::Wood, furniture::table),
+            on(Ground::Piano, furniture::piano),
+            on(Ground::Wood, furniture::low_bookcase),
         ],
         fabric: Color::from_hex(0xC4587F),
         shade: Color::from_hex(0x9C4166),
@@ -67,10 +67,10 @@ const ROOMS: &[Room] = &[
         tiled: true,
         furnish: kitchen,
         pieces: &[
-            hard(furniture::counter),
-            hard(furniture::cooker),
-            hard(furniture::table),
-            hard(furniture::washer),
+            on(Ground::Stone, furniture::counter),
+            on(Ground::Metal, furniture::cooker),
+            on(Ground::Wood, furniture::table),
+            on(Ground::Stone, furniture::washer),
         ],
         fabric: Color::from_hex(0xE98F6F),
         shade: Color::from_hex(0xC76F52),
@@ -84,9 +84,9 @@ const ROOMS: &[Room] = &[
         tiled: false,
         furnish: bedroom,
         pieces: &[
-            soft(furniture::bed),
-            hard(furniture::drawers),
-            soft(furniture::sofa),
+            on(Ground::Soft, furniture::bed),
+            on(Ground::Wood, furniture::drawers),
+            on(Ground::Soft, furniture::sofa),
         ],
         fabric: Color::from_hex(0x8E6CC4),
         shade: Color::from_hex(0x6E4FA3),
@@ -100,9 +100,9 @@ const ROOMS: &[Room] = &[
         tiled: true,
         furnish: workshop,
         pieces: &[
-            hard(furniture::workbench),
-            hard(furniture::flight_case),
-            hard(furniture::drawers),
+            on(Ground::Wood, furniture::workbench),
+            on(Ground::Metal, furniture::flight_case),
+            on(Ground::Wood, furniture::drawers),
         ],
         fabric: Color::from_hex(0xE0A03C),
         shade: Color::from_hex(0xB97F2A),
@@ -116,9 +116,9 @@ const ROOMS: &[Room] = &[
         tiled: false,
         furnish: plant_room,
         pieces: &[
-            hard(furniture::garden_bench),
-            hard(furniture::staging),
-            soft(furniture::sofa),
+            on(Ground::Wood, furniture::garden_bench),
+            on(Ground::Wood, furniture::staging),
+            on(Ground::Soft, furniture::sofa),
         ],
         fabric: Color::from_hex(0x4FA6A0),
         shade: Color::from_hex(0x3A857F),
@@ -132,9 +132,9 @@ const ROOMS: &[Room] = &[
         tiled: false,
         furnish: attic,
         pieces: &[
-            hard(furniture::cardboard_boxes),
-            hard(furniture::trunk),
-            soft(furniture::bed),
+            on(Ground::Card, furniture::cardboard_boxes),
+            on(Ground::Wood, furniture::trunk),
+            on(Ground::Soft, furniture::bed),
         ],
         fabric: Color::from_hex(0x5E8FA8),
         shade: Color::from_hex(0x48748B),
@@ -213,14 +213,14 @@ impl Rooms {
         (room, piece)
     }
 
-    /// Whether there is something soft at `x` in a run of furniture.
-    pub fn soft_at(&self, x: f32, from: f32, to: f32) -> bool {
+    /// What is underfoot at `x` in a run of furniture.
+    pub fn ground_at(&self, x: f32, from: f32, to: f32) -> Ground {
         let (count, wide) = split(from, to);
         // Her paws can hang over either end.
         let number = ((x - from) / wide).clamp(0.0, count - 1.0).floor();
         self.piece(from, number as usize, from + number * wide)
             .1
-            .soft
+            .ground
     }
 
     /// Draws a run of furniture of the kind found in the room it stands in.

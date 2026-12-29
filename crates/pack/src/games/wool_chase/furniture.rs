@@ -2,7 +2,7 @@
 //! what she lands on is always obvious, with the dark outline that marks
 //! everything she can touch.
 
-use kit::{HEIGHT, draw, palette, props};
+use kit::{Ground, HEIGHT, draw, palette, props};
 use macroquad::prelude::*;
 
 /// Where one piece goes: its top edge, the room's fabric colours and the time.
@@ -19,16 +19,12 @@ pub struct Spot {
 
 pub struct Piece {
     pub draw: fn(Spot),
-    /// Whether she bounces on it.
-    pub soft: bool,
+    /// What its top is made of. She bounces on soft ones.
+    pub ground: Ground,
 }
 
-pub const fn hard(draw: fn(Spot)) -> Piece {
-    Piece { draw, soft: false }
-}
-
-pub const fn soft(draw: fn(Spot)) -> Piece {
-    Piece { draw, soft: true }
+pub const fn on(ground: Ground, draw: fn(Spot)) -> Piece {
+    Piece { draw, ground }
 }
 
 /// Below the bottom of the screen, even while it shakes.

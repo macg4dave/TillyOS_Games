@@ -2,6 +2,8 @@
 
 mod board;
 mod cheers;
+mod drawings;
+mod layout;
 mod levels;
 mod panels;
 mod patches;

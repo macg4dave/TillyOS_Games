@@ -10,6 +10,8 @@ use macroquad::prelude::*;
 /// rules have her, so that she stands on things.
 const WIDE: f32 = 196.0;
 const PAWS: f32 = 11.5;
+/// How far she runs in one pose of her stride.
+const POSE: f32 = 48.0;
 /// Going up or down slower than this, she is at the top of a jump.
 const FLOATS: f32 = 220.0;
 /// Seconds a squash or stretch takes to settle.
@@ -51,7 +53,7 @@ impl Spring {
 
 fn pose(sim: &Sim) -> Dusty {
     if sim.grounded {
-        Dusty::running(sim.travelled / 48.0)
+        Dusty::running(sim.travelled / POSE)
     } else if sim.rise > FLOATS {
         Dusty::Leap
     } else if sim.rise >= -FLOATS {
@@ -60,6 +62,13 @@ fn pose(sim: &Sim) -> Dusty {
         // Paws out, ready to land.
         Dusty::Run4
     }
+}
+
+/// Whether paws come down between two places, a step apart: the back ones, then
+/// the front ones, as in her pictures.
+pub fn paws_land(before: f32, now: f32) -> bool {
+    (before / POSE).floor() != (now / POSE).floor()
+        && matches!(Dusty::running(now / POSE), Dusty::Run1 | Dusty::Run4)
 }
 
 pub fn draw(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring) {
@@ -123,5 +132,18 @@ mod tests {
             }
         }
         assert_eq!(seen, ["leap", "glide", "land"]);
+    }
+
+    #[test]
+    fn her_paws_land_twice_in_each_stride_at_any_pace() {
+        const STRIDES: u32 = 20;
+        for step in [3.5, 6.8, 9.3] {
+            let count = (STRIDES as f32 * 6.0 * POSE / step) as u32;
+            let landed = (0..count)
+                .map(|i| i as f32 * step)
+                .filter(|at| paws_land(*at, at + step))
+                .count();
+            assert!((39..=40).contains(&landed), "{landed} at {step}");
+        }
     }
 }

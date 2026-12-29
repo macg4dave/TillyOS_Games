@@ -13,10 +13,12 @@ use kit::cast::{Actor, Dusty, Ruby, Trophy};
 use kit::draw::Bend;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw, palette,
+    Align, Badge, End, Game, GameInfo, Ground, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw,
+    palette,
 };
 use level::{Kind, Surface};
 use macroquad::prelude::*;
+use macroquad::rand::RandGenerator;
 use rooms::Rooms;
 use sim::{DUSTY_X, Event, Input, Sim, TOPSY, TURN};
 use std::f32::consts::PI;
@@ -58,10 +60,14 @@ const FRAME: Color = Color::from_hex(0xE9DDF3);
 /// How long Ruby stays, and how long she takes to pop up or down.
 const RUBY_STAYS: f32 = 3.0;
 const RUBY_POPS: f32 = 0.25;
+/// How often paws on a piano press a key.
+const KEY_CHANCE: f32 = 0.05;
 
 struct WoolChase {
     sim: Sim,
     rooms: Rooms,
+    /// Chance in what is heard, apart from the level so it cannot change it.
+    rng: RandGenerator,
     input: Input,
     dusty: Actor<Dusty>,
     pictures: Pictures,
@@ -75,9 +81,12 @@ struct WoolChase {
 
 impl WoolChase {
     fn new(start: Start) -> WoolChase {
+        let rng = RandGenerator::new();
+        rng.srand(start.seed);
         WoolChase {
             sim: Sim::new(start),
             rooms: Rooms::new(start.seed),
+            rng,
             input: Input::default(),
             dusty: Actor::load(),
             pictures: Pictures::load(),
@@ -162,7 +171,7 @@ impl Game for WoolChase {
         self.input.soft = self
             .sim
             .desk()
-            .is_some_and(|desk| self.rooms.soft_at(before, desk.start, desk.end));
+            .is_some_and(|desk| self.rooms.ground_at(before, desk.start, desk.end) == Ground::Soft);
         self.sim.step(self.input);
         // One press is one jump, however many steps this frame has.
         self.input.jump = false;
@@ -172,6 +181,13 @@ impl Game for WoolChase {
         self.spring.step(STEP);
         self.ruby_left = (self.ruby_left - STEP).max(0.0);
         kit.bursts.step(STEP, self.sim.travelled - before);
+
+        let ground = underfoot(&self.sim, &self.rooms);
+        if let Some(ground) = ground
+            && dusty::paws_land(before, self.sim.travelled)
+        {
+            kit.sounds.play(paw_sound(ground, &self.rng));
+        }
 
         let paws = vec2(DUSTY_X, self.sim.y);
         for event in std::mem::take(&mut self.sim.events) {
@@ -189,6 +205,9 @@ impl Game for WoolChase {
                 Event::Land => {
                     self.spring.land();
                     kit.sounds.play(Sound::Land);
+                    if let Some(ground) = ground {
+                        kit.sounds.play(paw_sound(ground, &self.rng));
+                    }
                     kit.bursts.throw(paws, 5, 130.0, FRAME);
                 }
                 Event::Rebound => {
@@ -287,11 +306,94 @@ impl Game for WoolChase {
     }
 }
 
+/// What Dusty is running along, unless she is in the air.
+fn underfoot(sim: &Sim, rooms: &Rooms) -> Option<Ground> {
+    let surface = sim
+        .level
+        .surface_at(sim.travelled, sim.y)
+        .filter(|_| sim.grounded)?;
+    Some(if surface.shelf {
+        Ground::Wood
+    } else {
+        rooms.ground_at(sim.travelled, surface.start, surface.end)
+    })
+}
+
+/// What paws coming down sound like. On a piano, they sometimes press a key.
+fn paw_sound(ground: Ground, rng: &RandGenerator) -> Sound {
+    if ground == Ground::Piano && rng.gen_range(0.0, 1.0) < KEY_CHANCE {
+        Sound::Key
+    } else {
+        Sound::Step(ground)
+    }
+}
+
 /// What it sounds like to run into something.
 fn knock(kind: Kind) -> Sound {
     match kind {
         Kind::Mug => Sound::Clink,
         Kind::Plant => Sound::Rustle,
         _ => Sound::Thump,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use level::Level;
+
+    #[test]
+    fn paws_sound_like_what_she_runs_on_and_are_silent_in_the_air() {
+        let desk = Surface {
+            start: 0.0,
+            end: 600.0,
+            top: 560.0,
+            shelf: false,
+        };
+        let shelf = Surface {
+            top: 335.0,
+            shelf: true,
+            ..desk
+        };
+        let mut heard = Vec::new();
+        for seed in 0..60 {
+            let rooms = Rooms::new(seed);
+            let mut sim = Sim::new(Start::default());
+            // Each start brings another piece of furniture.
+            let start = seed as f32;
+            let end = start + 600.0;
+            sim.level = Level::of(vec![
+                Surface { start, end, ..desk },
+                Surface {
+                    start,
+                    end,
+                    ..shelf
+                },
+            ]);
+            sim.travelled = 300.0;
+            let ground = underfoot(&sim, &rooms);
+            assert_eq!(ground, Some(rooms.ground_at(300.0, start, end)));
+            heard.extend(ground.filter(|ground| !heard.contains(ground)));
+
+            sim.y = shelf.top;
+            assert_eq!(underfoot(&sim, &rooms), Some(Ground::Wood));
+            sim.grounded = false;
+            assert_eq!(underfoot(&sim, &rooms), None);
+        }
+        assert_eq!(heard.len(), 6, "only {heard:?}");
+    }
+
+    #[test]
+    fn about_one_step_in_twenty_on_a_piano_plays_a_key_and_none_elsewhere() {
+        let rng = RandGenerator::new();
+        rng.srand(1);
+        let keys = |ground| {
+            (0..10_000)
+                .filter(|_| paw_sound(ground, &rng) == Sound::Key)
+                .count()
+        };
+        let on_piano = keys(Ground::Piano);
+        assert!((400..=600).contains(&on_piano), "{on_piano} of 10,000");
+        assert_eq!(keys(Ground::Wood), 0);
     }
 }

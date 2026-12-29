@@ -31,11 +31,28 @@ const USUAL_MUSIC: u32 = 3;
 const MUSIC: &str = "music";
 const EFFECTS: &str = "effects";
 
+/// What a cat runs along, for the sound of her paws.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Ground {
+    Wood,
+    /// Cushions and covers.
+    Soft,
+    Stone,
+    Metal,
+    Card,
+    /// The lid of a piano, with the strings humming inside.
+    Piano,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sound {
     Jump,
     AirJump,
     Land,
+    /// Paws coming down as she runs.
+    Step(Ground),
+    /// A piano key, any of `KEYS`.
+    Key,
     /// A bed or sofa, bouncing.
     Spring,
     /// Something collected. Higher numbers, up to `PICKS`, sound higher.
@@ -64,11 +81,23 @@ pub enum Sound {
 
 /// How many pitches `Sound::Pick` has.
 const PICKS: u8 = 6;
+/// How many things can play each of them.
+const PICK_VOICES: usize = 7;
 
-const SINGLE: [Sound; 16] = [
+/// How many piano keys `Sound::Key` can play: two octaves around middle C.
+const KEYS: usize = 24;
+
+const SINGLE: [Sound; 23] = [
     Sound::Jump,
     Sound::AirJump,
     Sound::Land,
+    Sound::Step(Ground::Wood),
+    Sound::Step(Ground::Soft),
+    Sound::Step(Ground::Stone),
+    Sound::Step(Ground::Metal),
+    Sound::Step(Ground::Card),
+    Sound::Step(Ground::Piano),
+    Sound::Key,
     Sound::Spring,
     Sound::Hurt,
     Sound::Fall,
@@ -129,7 +158,9 @@ const RECORDED: f32 = 0.7;
 /// How many versions of a sound to make up from notes alone.
 fn made_up(sound: Sound) -> usize {
     match sound {
-        Sound::Pick(_) | Sound::Select => 3,
+        Sound::Pick(_) => PICK_VOICES,
+        Sound::Select => 3,
+        Sound::Key => KEYS,
         _ if !recordings(sound).is_empty() => 3,
         _ => 5,
     }
@@ -203,6 +234,8 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
         Sound::Jump => jump(version, key, rng),
         Sound::AirJump => air_jump(key, rng),
         Sound::Land => land(version, key, rng),
+        Sound::Step(ground) => step(ground, key, rng),
+        Sound::Key => piano_key(version),
         Sound::Spring => spring(key, rng),
         Sound::Pick(step) => pick(step, version),
         Sound::Hurt => hurt(version, key, rng),
@@ -283,6 +316,64 @@ fn land(version: usize, key: f32, rng: &RandGenerator) -> Vec<Note> {
     }
 }
 
+/// Two paws, one just after the other. Quiet, as they are heard all the time.
+fn step(ground: Ground, key: f32, rng: &RandGenerator) -> Vec<Note> {
+    let thud = |hiss: f32, length: f32, from: f32, to: f32, loudness: f32| {
+        with(
+            Voice::Thud(hiss),
+            slide(0.0, length, from * key, to * key, loudness),
+        )
+    };
+    let paw = || match ground {
+        Ground::Wood => vec![thud(0.3, 0.05, 420.0, 210.0, 0.2)],
+        Ground::Soft => vec![thud(0.08, 0.08, 130.0, 60.0, 0.24)],
+        // Claws tick on anything hard.
+        Ground::Stone => vec![
+            thud(0.5, 0.025, 1700.0, 1200.0, 0.16),
+            thud(0.2, 0.04, 280.0, 170.0, 0.1),
+        ],
+        Ground::Metal => vec![
+            thud(0.5, 0.03, 900.0, 600.0, 0.1),
+            with(
+                Voice::Bell,
+                slide(0.0, 0.18, 640.0 * key, 640.0 * key, 0.09),
+            ),
+        ],
+        Ground::Card => vec![
+            thud(0.5, 0.07, 230.0, 120.0, 0.2),
+            with(Voice::Rustle, slide(0.0, 0.08, 40.0, 30.0, 0.2)),
+        ],
+        Ground::Piano => {
+            // Any of these sound well together.
+            let strings = [-12, -10, -8, -5, -3];
+            let note = pitch(strings[rng.gen_range(0, strings.len() as u32) as usize]);
+            vec![
+                thud(0.3, 0.05, 330.0, 170.0, 0.16),
+                slide(0.0, 0.35, note, note, 0.06),
+            ]
+        }
+    };
+    let mut notes = paw();
+    let gap = rng.gen_range(0.03, 0.05);
+    notes.extend(paw().into_iter().map(|note| Note {
+        start: gap,
+        loudness: note.loudness * 0.7,
+        ..note
+    }));
+    notes
+}
+
+/// A hammer on a string, whose higher tones die away first. Always in tune.
+fn piano_key(version: usize) -> Vec<Note> {
+    let note = pitch(version as i32 - 12);
+    vec![
+        with(Voice::Thud(0.3), slide(0.0, 0.04, 330.0, 170.0, 0.12)),
+        slide(0.0, 1.0, note, note, 0.24),
+        slide(0.0, 0.6, note * 2.0, note * 2.0, 0.08),
+        slide(0.0, 0.35, note * 3.0, note * 3.0, 0.05),
+    ]
+}
+
 /// Something soft gives, then a low boing on the way up.
 fn spring(key: f32, rng: &RandGenerator) -> Vec<Note> {
     let low = 130.0 * key;
@@ -299,19 +390,40 @@ fn spring(key: f32, rng: &RandGenerator) -> Vec<Note> {
     ]
 }
 
+/// Quiet, as wool comes in long rows.
 fn pick(step: u8, version: usize) -> Vec<Note> {
     let scale = [12, 14, 16, 19, 21, 24];
     let note = pitch(scale[usize::from(step) % scale.len()]);
     // The tune stays; what plays it changes.
-    match version % 3 {
+    match version % PICK_VOICES {
+        // Two quick notes.
         0 => vec![
-            slide(0.0, 0.08, note, note, 0.25),
-            slide(0.05, 0.16, note * 1.5, note * 1.5, 0.22),
+            slide(0.0, 0.08, note, note, 0.13),
+            slide(0.05, 0.16, note * 1.5, note * 1.5, 0.11),
         ],
-        1 => vec![with(Voice::Bell, slide(0.0, 0.32, note, note, 0.26))],
+        // A bell.
+        1 => vec![with(Voice::Bell, slide(0.0, 0.32, note, note, 0.11))],
+        // A swoop into a small bell.
+        2 => vec![
+            slide(0.0, 0.07, note * 0.6, note * 1.1, 0.14),
+            with(Voice::Bell, slide(0.04, 0.2, note * 2.0, note * 2.0, 0.06)),
+        ],
+        // A plucked string.
+        3 => vec![
+            slide(0.0, 0.24, note, note, 0.12),
+            slide(0.0, 0.06, note * 3.0, note * 3.0, 0.04),
+        ],
+        // A wooden bar.
+        4 => vec![
+            with(Voice::Thud(0.04), slide(0.0, 0.14, note, note, 0.15)),
+            slide(0.0, 0.03, note * 4.0, note * 4.0, 0.04),
+        ],
+        // A bubble.
+        5 => vec![slide(0.0, 0.09, note * 0.5, note * 1.5, 0.15)],
+        // A twinkle: the note, then the one an octave up.
         _ => vec![
-            slide(0.0, 0.07, note * 0.6, note * 1.1, 0.28),
-            with(Voice::Bell, slide(0.04, 0.2, note * 2.0, note * 2.0, 0.12)),
+            with(Voice::Bell, slide(0.0, 0.14, note, note, 0.09)),
+            with(Voice::Bell, slide(0.07, 0.2, note * 2.0, note * 2.0, 0.07)),
         ],
     }
 }
@@ -905,6 +1017,21 @@ mod tests {
                         "{sound:?} {number} peaks at {loudest}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn collecting_wool_is_varied_and_never_loud() {
+        let rng = RandGenerator::new();
+        for step in 0..PICKS {
+            let sound = Sound::Pick(step);
+            let all: Vec<_> = (0..versions(sound))
+                .map(|number| version(sound, number, &rng))
+                .collect();
+            for (number, samples) in all.iter().enumerate() {
+                assert!(peak(samples) < 0.2, "{sound:?} {number}");
+                assert!(!all[..number].contains(samples), "{sound:?} {number}");
             }
         }
     }

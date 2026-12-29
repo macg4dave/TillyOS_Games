@@ -31,7 +31,7 @@ pub use saves::Saves;
 pub use screen::{Align, HEIGHT, Screen, WIDTH};
 pub use settings::Settings;
 pub use shell::{Badge, End, Exit, Game, GameInfo, Kit, Start, play};
-pub use sounds::{Sound, Sounds};
+pub use sounds::{Ground, Sound, Sounds};
 
 /// Seconds of game time in one simulation step.
 pub const STEP: f32 = 1.0 / 120.0;

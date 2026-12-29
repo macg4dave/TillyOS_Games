@@ -4,7 +4,8 @@
 //! [`super::levels`].
 
 use super::board::{Ball, Board, COLUMNS, Flight, HOP, Kind, LINE, LINE_Y, Outcome, PAW, Place, R};
-use super::levels::{BOARDS, LEVELS, Level, lay_out};
+use super::layout::lay_out;
+use super::levels::{BOARDS, LEVELS, Level};
 use kit::{STEP, Start};
 use macroquad::math::Vec2;
 use macroquad::rand::RandGenerator;
