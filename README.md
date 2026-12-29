@@ -23,13 +23,13 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most, but both wear down while you wait to fire, the quick-shot bonus fastest. Bounces off the walls, tight gaps and big drops earn extra.
 
-Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock and a shorter aiming guide than the last.
+Watch the cat clock: each time it runs out, a row of black balls comes down and pushes the wool lower. Those rows score nothing, and stay until you have cleared all the other wool. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock, from 30 seconds down to 20, and a shorter aiming guide than the last.
 
 Some balls are special. A small lesson board brings in each kind, and three boards are puzzles with a short way through for those who look first:
 
 - **Bells**, from board 3, take every ball around them when they pop.
 - **Tangled wool**, from board 7, matches nothing until you pop wool beside it twice. A bell cuts straight through.
-- **Black balls**, from board 12, never pop, not even beside a bell. They can only drop, so pop the wool that holds them up.
+- **Black balls**, from board 12 and in every new row, never pop, not even beside a bell. They can only drop, so pop the wool that holds them up.
 - **Clocks**, from board 16, add eight seconds if they fall, but nothing if they pop.
 - **Dye**, from board 18, colours all the wool around it when it pops.
 - **Two-tone wool**, from board 23, swaps colour after every shot. The small label shows which is next.

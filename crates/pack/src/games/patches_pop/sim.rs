@@ -20,6 +20,9 @@ const LOW: f32 = LINE_Y - 4.0 * R;
 const REBOUND: f32 = 150.0;
 /// Seconds to enjoy an empty board before the next one.
 const REST: f32 = 1.4;
+/// Seconds on the cat clock until another row comes down, on the first board and
+/// on the last. It shrinks evenly between them.
+const ROW_SECONDS: [f32; 2] = [30.0, 20.0];
 /// Seconds left when the cat clock begins to tick aloud.
 const HURRY: f32 = 5.0;
 
@@ -107,7 +110,7 @@ pub enum Event {
     },
     /// One of the last seconds before a new row.
     Tick,
-    /// Another row pushed the rest down.
+    /// A row of black balls pushed the rest down.
     Row,
     Clear {
         points: u32,
@@ -253,12 +256,18 @@ impl Sim {
     /// How much of the time until the next row is left, from 1 to 0.
     pub fn time_left(&self) -> f32 {
         // Clocks can add more than it holds.
-        (self.clock / self.level().seconds).min(1.0)
+        (self.clock / self.row_seconds()).min(1.0)
     }
 
     /// Whether the next row is only moments away.
     pub fn hurry(&self) -> bool {
         self.clock <= HURRY
+    }
+
+    fn row_seconds(&self) -> f32 {
+        let [first, last] = ROW_SECONDS;
+        let along = self.number.min(BOARDS - 1) as f32 / (BOARDS - 1) as f32;
+        first + (last - first) * along
     }
 
     fn level(&self) -> &'static Level {
@@ -276,7 +285,7 @@ impl Sim {
         self.board = board;
         self.shots = 0;
         self.par = self.board.balls().count().div_ceil(PAR_BALLS);
-        self.clock = level.seconds;
+        self.clock = self.row_seconds();
         if !balls.is_empty() {
             // Boards are drawn around a first shot straight up.
             self.angle = 0.0;
@@ -381,7 +390,7 @@ impl Sim {
             self.events.push(Event::Tick);
         }
         if self.clock <= 0.0 && self.ready() {
-            self.clock = self.level().seconds;
+            self.clock = self.row_seconds();
             self.add_row();
         }
     }
@@ -458,7 +467,14 @@ impl Sim {
         }
         self.board.swap_tones();
 
-        if self.board.balls().next().is_none() {
+        if self.board.colours().is_empty() {
+            // Only black balls are left, and nothing could ever bring those
+            // down. They earn nothing, or it would pay to let rows pile up.
+            let black: Vec<Place> = self.board.places().collect();
+            for (place, ball) in self.board.take(&black) {
+                let at = self.board.middle(place);
+                self.events.push(Event::Drop { at, ball });
+            }
             let seconds = if self.relaxed { 0 } else { self.clock as u32 };
             let spared = self.par.saturating_sub(self.shots) as u32;
             let points = CLEAR_POINTS + seconds * SECOND_POINTS + spared * SHOT_POINTS;
@@ -527,19 +543,17 @@ impl Sim {
         self.events.push(Event::Scored { at, points, skill });
     }
 
+    /// Pushes the wool down with a row of black balls. They hang from the top,
+    /// so they stay until all the other wool has gone.
     fn add_row(&mut self) {
-        // Only colours still in play, so a nearly empty board stays easy.
-        let colours = self.board.colours();
         self.board.cells.rotate_right(1);
         self.board.cells[0] = [None; COLUMNS];
         self.board.shifted = !self.board.shifted;
         for column in 0..self.board.row_length(0) {
-            let beside = column.checked_sub(1).and_then(|c| self.board.get((0, c)));
-            let colour = match beside {
-                Some(ball) if self.chance(100) < 45 => ball.colour,
-                _ => colours[self.chance(colours.len())],
-            };
-            self.board.cells[0][column] = Some(Ball::plain(colour));
+            self.board.cells[0][column] = Some(Ball {
+                kind: Kind::Black,
+                ..Ball::plain(0)
+            });
         }
         self.events.push(Event::Row);
     }
@@ -1132,6 +1146,48 @@ mod tests {
     }
 
     #[test]
+    fn black_rows_come_every_thirty_seconds_at_first_and_twenty_at_the_end() {
+        let first_row = |board| {
+            let mut sim = Sim::new(Start {
+                board,
+                ..from_seed(1)
+            });
+            let mut steps = 0;
+            while !sim.events.contains(&Event::Row) {
+                sim.step(Input::default());
+                steps += 1;
+                assert!(!sim.over(), "no row on board {board}");
+            }
+            let top = &sim.board.cells[0][..sim.board.row_length(0)];
+            let black = |ball: &Option<Ball>| ball.is_some_and(|ball| ball.kind == Kind::Black);
+            assert!(top.iter().all(black), "board {board}");
+            steps as f32 * STEP
+        };
+        let waits: Vec<f32> = (0..BOARDS).map(first_row).collect();
+        assert!((waits[0] - 30.0).abs() < 0.1, "{waits:?}");
+        assert!((waits[BOARDS - 1] - 20.0).abs() < 0.1, "{waits:?}");
+        assert!(waits.windows(2).all(|pair| pair[1] < pair[0]), "{waits:?}");
+    }
+
+    #[test]
+    fn black_rows_fall_for_no_points_once_the_other_wool_has_gone() {
+        let clear = |rows| {
+            let mut sim = game(&["....11.11...."]);
+            (sim.loaded, sim.relaxed, sim.par) = (1, true, 0);
+            for _ in 0..rows {
+                sim.add_row();
+            }
+            shoot(&mut sim, Input::default());
+            assert_eq!(count(&sim), 0, "after {rows} rows");
+            assert!(!sim.over());
+            let falls = |event: &&Event| matches!(event, Event::Drop { .. });
+            (sim.events.iter().filter(falls).count(), sim.score)
+        };
+        let (none, plain) = clear(0);
+        assert_eq!((none, clear(2)), (0, (12 + 13, plain)));
+    }
+
+    #[test]
     fn a_row_waits_for_a_ball_in_the_air() {
         let mut sim = game(&["0...........0"]);
         sim.clock = 0.1;
@@ -1151,7 +1207,7 @@ mod tests {
         for pair in LEVELS.windows(2) {
             let (easy, hard) = (&pair[0], &pair[1]);
             assert!(hard.colours >= easy.colours);
-            assert!(hard.seconds < easy.seconds && hard.guide < easy.guide);
+            assert!(hard.guide < easy.guide);
         }
         let boards = LEVELS
             .iter()

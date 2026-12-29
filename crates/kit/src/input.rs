@@ -71,3 +71,23 @@ pub fn held(action: Action) -> bool {
         && (action.keys().iter().any(|key| is_key_down(*key))
             || action.button().is_some_and(is_mouse_button_down))
 }
+
+/// Whether a click or tap started this frame.
+pub(crate) fn clicked() -> bool {
+    listening() && is_mouse_button_pressed(MouseButton::Left)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_demo_hears_no_key_button_or_click() {
+        ignore_player();
+        // Asking the window would fail here, as a test has none.
+        for action in [Action::Main, Action::Swap, Action::Confirm, Action::Pause] {
+            assert!(!pressed(action) && !held(action));
+        }
+        assert!(!clicked());
+    }
+}

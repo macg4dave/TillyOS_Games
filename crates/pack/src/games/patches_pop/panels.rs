@@ -12,20 +12,17 @@ use macroquad::prelude::*;
 const LEFT_WALL: f32 = (LEFT - 20.0) / 2.0;
 pub const RIGHT_WALL: f32 = (RIGHT + 20.0 + WIDTH) / 2.0;
 
-/// Where the notes go. No board has more kinds than this, as a fourth note would
-/// cover Ruby.
+/// Where the notes go. No board begins with more kinds than this, as a fourth
+/// note would cover Ruby.
 const NOTES: [f32; 3] = [24.0, 130.0, 236.0];
 
 /// What each kind of special wool does, in two lines and a smaller one.
+/// Black is last: when a black row makes a fourth kind, its note is left out.
 const KEY: [(Kind, [&str; 3]); 6] = [
     (Kind::Bell, ["Pops all", "around it", "but not if it falls"]),
     (
         Kind::Knotted,
         ["Pop beside", "it twice", "or ring a bell by it"],
-    ),
-    (
-        Kind::Black,
-        ["Never pops", "so drop it", "bells cannot help"],
     ),
     (
         Kind::Clock,
@@ -38,6 +35,10 @@ const KEY: [(Kind, [&str; 3]); 6] = [
     (
         Kind::TwoTone,
         ["Swaps colour", "every shot", "small label is next"],
+    ),
+    (
+        Kind::Black,
+        ["Never pops", "so drop it", "bells cannot help"],
     ),
 ];
 

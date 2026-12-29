@@ -1,7 +1,7 @@
 //! Loudness and full screen, shown from the launcher and the pause menu.
 
 use crate::input::{Action, pressed};
-use crate::{Kit, Menu, sounds};
+use crate::{Kit, Menu, Sound, sounds};
 
 /// What the player did to the chosen row.
 #[derive(Clone, Copy)]
@@ -41,6 +41,17 @@ fn change(row: usize, touch: Touch, (music, effects): (u32, u32), muted: bool) -
     }
 }
 
+/// Whether to play something, so the player hears how loud sounds are now.
+fn needs_sample(touch: Touch, change: &Change) -> bool {
+    match change {
+        // The menu makes a sound for a click already.
+        Change::Effects(_) => !matches!(touch, Touch::Pick),
+        // But that one was muted.
+        Change::Unmute => true,
+        _ => false,
+    }
+}
+
 pub struct Settings {
     menu: Menu,
 }
@@ -77,16 +88,19 @@ impl Settings {
         } else {
             pressed(Action::Left).then_some(Touch::Left)
         };
-        let row = self.menu.selected();
-        let muted = kit.sounds.muted();
-        match touch.map_or(Change::Nothing, |it| {
-            change(row, it, (music, effects), muted)
-        }) {
-            Change::Nothing => {}
-            Change::Unmute => kit.toggle_mute(),
-            Change::Music(music) => kit.sounds.set_levels(music, effects, &mut kit.saves),
-            Change::Effects(effects) => kit.sounds.set_levels(music, effects, &mut kit.saves),
-            Change::FullScreen => kit.toggle_full_screen(),
+        if let Some(touch) = touch {
+            let (row, muted) = (self.menu.selected(), kit.sounds.muted());
+            let change = change(row, touch, (music, effects), muted);
+            match change {
+                Change::Nothing => {}
+                Change::Unmute => kit.toggle_mute(),
+                Change::Music(music) => kit.sounds.set_levels(music, effects, &mut kit.saves),
+                Change::Effects(effects) => kit.sounds.set_levels(music, effects, &mut kit.saves),
+                Change::FullScreen => kit.toggle_full_screen(),
+            }
+            if needs_sample(touch, &change) {
+                kit.sounds.play(Sound::Select);
+            }
         }
         picked == Some(3) || pressed(Action::Pause)
     }
@@ -112,6 +126,18 @@ mod tests {
                 assert_eq!(change(row, touch, (3, 5), true), Change::Unmute);
             }
         }
+    }
+
+    #[test]
+    fn a_key_that_changes_how_loud_sounds_are_lets_you_hear_it() {
+        for touch in [Touch::Left, Touch::Right] {
+            assert!(needs_sample(touch, &Change::Effects(2)));
+            assert!(needs_sample(touch, &Change::Unmute));
+            assert!(!needs_sample(touch, &Change::Music(2)));
+            assert!(!needs_sample(touch, &Change::Nothing));
+        }
+        assert!(!needs_sample(Touch::Pick, &Change::Effects(2)));
+        assert!(needs_sample(Touch::Pick, &Change::Unmute));
     }
 
     #[test]

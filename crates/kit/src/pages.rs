@@ -43,11 +43,7 @@ impl Stage {
             Stage::Paused(menu) => paused(kit, game, menu),
             Stage::Settings(settings) => {
                 dialog(kit, SHORT, "Settings", "Left and Right change them");
-                if settings.show(kit) {
-                    Next::Show(Page::Paused(0))
-                } else {
-                    Next::Stay
-                }
+                from_settings(settings.show(kit))
             }
             Stage::Over(menu, best) => over(kit, game, menu, *best),
         }
@@ -224,15 +220,25 @@ fn stopped(restart: bool, pause: bool) -> Next {
 const PAUSED: [&str; 4] = ["Carry on", "Start again", "Settings", "Leave game"];
 /// The row to start again.
 const PAUSED_AGAIN: usize = 1;
+const PAUSED_SETTINGS: usize = 2;
 
 fn from_pause(picked: Option<usize>, pause: bool) -> Next {
     match picked {
         Some(0) => Next::Show(Page::Playing),
         Some(PAUSED_AGAIN) => Next::Start(None),
-        Some(2) => Next::Show(Page::Settings),
+        Some(PAUSED_SETTINGS) => Next::Show(Page::Settings),
         Some(_) => Next::Leave,
         None if pause => Next::Show(Page::Playing),
         None => Next::Stay,
+    }
+}
+
+/// Goes back to where the player was.
+fn from_settings(done: bool) -> Next {
+    if done {
+        Next::Show(Page::Paused(PAUSED_SETTINGS))
+    } else {
+        Next::Stay
     }
 }
 
@@ -309,6 +315,17 @@ mod tests {
         // The key that paused the game also carries on.
         assert_eq!(from_pause(None, true), Next::Show(Page::Playing));
         assert_eq!(from_pause(None, false), Next::Stay);
+    }
+
+    #[test]
+    fn leaving_the_settings_goes_back_to_where_they_were_opened() {
+        let opened = from_pause(Some(PAUSED_SETTINGS), false);
+        assert_eq!(opened, Next::Show(Page::Settings));
+        let back = Next::Show(Page::Paused(PAUSED_SETTINGS));
+        assert_eq!(
+            (from_settings(true), from_settings(false)),
+            (back, Next::Stay)
+        );
     }
 
     #[test]

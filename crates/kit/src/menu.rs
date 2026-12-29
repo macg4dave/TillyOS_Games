@@ -1,6 +1,6 @@
 //! A list of choices for the keyboard and the touchpad.
 
-use crate::input::{Action, pressed};
+use crate::input::{Action, clicked, pressed};
 use crate::{Align, Kit, Sound, draw, palette};
 use macroquad::prelude::*;
 
@@ -81,7 +81,7 @@ impl Menu {
             up: pressed(Action::Up),
             down: pressed(Action::Down),
             confirm: pressed(Action::Confirm),
-            click: is_mouse_button_pressed(MouseButton::Left),
+            click: clicked(),
             pointer: kit.screen.mouse(),
         };
         let picked = self.step(choices.len(), press, get_time());
