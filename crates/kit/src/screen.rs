@@ -43,7 +43,6 @@ void main() {
 pub enum Align {
     Left,
     Centre,
-    Right,
 }
 
 pub struct Screen {
@@ -248,11 +247,9 @@ impl Screen {
     ) {
         let font_size = self.pixels(size);
         let font_scale = size / f32::from(font_size);
-        let width = measure_text(text, Some(&self.font), font_size, font_scale).width;
         let x = match align {
             Align::Left => x,
-            Align::Centre => x - width / 2.0,
-            Align::Right => x - width,
+            Align::Centre => x - self.text_width(text, size) / 2.0,
         };
         draw_text_ex(
             text,
