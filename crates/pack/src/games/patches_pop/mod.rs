@@ -455,9 +455,14 @@ impl Game for PatchesPop {
         let turn = f32::from(held(Action::Right)) - f32::from(held(Action::Left));
         self.input = Input {
             turn,
-            aim: (moved && turn == 0.0).then(|| sim::angle_to(pointer)),
-            fire: pressed(Action::Main),
-            swap: pressed(Action::Swap),
+            aim: if turn == 0.0 {
+                moved.then(|| sim::angle_to(pointer)).or(self.input.aim)
+            } else {
+                None
+            },
+            // Keeps a press from a frame without a step.
+            fire: self.input.fire || pressed(Action::Main),
+            swap: self.input.swap || pressed(Action::Swap),
         };
     }
 

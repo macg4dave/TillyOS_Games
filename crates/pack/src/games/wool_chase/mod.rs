@@ -272,7 +272,9 @@ impl Game for WoolChase {
             self.sim.autopilot()
         } else {
             Input {
-                jump: pressed(Action::Main),
+                // A fast screen can show a frame without a step, which must not
+                // lose the press.
+                jump: self.input.jump || pressed(Action::Main),
                 hold: held(Action::Main),
                 drop: held(Action::Down),
                 ..Input::default()

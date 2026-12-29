@@ -475,10 +475,11 @@ impl Game for CableTangle {
         // move, which leaves the space bar and the touchpad.
         let press = pressed(Action::Confirm) || pressed(Action::Main) && !pressed(Action::Up);
         self.input = Input {
-            point: under.filter(|_| moved),
-            go,
-            press,
-            lift: pressed(Action::Swap) && !pressed(Action::Down),
+            // Keeps what a frame without a step has not used yet.
+            point: under.filter(|_| moved).or(self.input.point),
+            go: go.or(self.input.go),
+            press: self.input.press || press,
+            lift: self.input.lift || pressed(Action::Swap) && !pressed(Action::Down),
         };
     }
 
