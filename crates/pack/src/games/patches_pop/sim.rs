@@ -632,7 +632,6 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::super::board::{LEFT, RIGHT};
-    use super::super::levels::Pattern;
     use super::*;
     use macroquad::math::vec2;
 
@@ -643,17 +642,10 @@ mod tests {
         }
     }
 
-    /// A game with only these balls, from the top left. A dot is a gap.
+    /// A game with only these balls, as [`Board::of`] reads them.
     fn game(rows: &[&str]) -> Sim {
         let mut sim = Sim::new(from_seed(1));
-        sim.board = Board::empty();
-        for (row, line) in rows.iter().enumerate() {
-            for (column, letter) in line.chars().enumerate() {
-                sim.board.cells[row][column] = letter
-                    .to_digit(10)
-                    .map(|colour| Ball::plain(colour as usize));
-            }
-        }
+        sim.board = Board::of(rows);
         sim
     }
 
@@ -673,43 +665,6 @@ mod tests {
     }
 
     #[test]
-    fn neighbours_touch_and_agree() {
-        for shifted in [false, true] {
-            let board = Board {
-                shifted,
-                ..Board::empty()
-            };
-            for place in board.places() {
-                let near: Vec<Place> = board.neighbours(place).collect();
-                let touching = board.places().filter(|other| {
-                    *other != place
-                        && board.middle(*other).distance(board.middle(place)) < 2.0 * R + 1.0
-                });
-                let mut touching: Vec<Place> = touching.collect();
-                touching.retain(|other| !near.contains(other));
-                assert!(touching.is_empty(), "{place:?} misses {touching:?}");
-                for other in near {
-                    let gap = board.middle(other).distance(board.middle(place));
-                    assert!(gap < 2.0 * R + 1.0, "{place:?} and {other:?} do not touch");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn three_pop_and_what_hung_from_them_drops() {
-        let mut board = game(&["0.11.........", "..2.........."]).board;
-        let outcome = board.put((0, 4), 1);
-        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 1));
-        assert_eq!(board.balls().count(), 1);
-
-        let mut board = game(&["0.1.........."]).board;
-        let outcome = board.put((0, 3), 1);
-        assert_eq!((outcome.popped.len(), outcome.matching), (0, 2));
-        assert_eq!(board.balls().count(), 3);
-    }
-
-    #[test]
     fn popping_in_a_row_is_worth_more() {
         let mut sim = game(&["....11.11...0"]);
         sim.loaded = 1;
@@ -718,12 +673,12 @@ mod tests {
             (sim.score, sim.streak, sim.pace, count(&sim)),
             (50, 1, 1, 1)
         );
-        sim.board = game(&["....11.11...0"]).board;
+        sim.board = Board::of(&["....11.11...0"]);
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
         assert_eq!((sim.score, sim.streak, sim.pace), (200, 2, 2));
         // Waiting wears the speed multiplier down, before the streak.
-        sim.board = game(&["....11.11...0"]).board;
+        sim.board = Board::of(&["....11.11...0"]);
         sim.loaded = 1;
         for _ in 0..((QUICK_SHOT + 0.5) / STEP) as u32 {
             sim.step(Input::default());
@@ -752,64 +707,18 @@ mod tests {
         assert_eq!(after(30.0, true), (4, 5));
     }
 
-    /// Three of a colour with a ball of this kind on the end, joined to others.
-    fn three_with(kind: Kind) -> Board {
-        let mut board = game(&["0.112........", ".............", "............."]).board;
-        for column in 3..5 {
-            board.cells[0][column].as_mut().unwrap().kind = kind;
-        }
-        board
-    }
-
-    #[test]
-    fn a_bell_takes_its_neighbours_and_rings_the_next() {
-        let mut board = three_with(Kind::Bell);
-        board.cells[0][5] = Some(Ball::plain(3));
-        board.cells[0][6] = Some(Ball::plain(3));
-        // The 1 rings the 2, which takes the nearest 3.
-        let outcome = board.put((0, 1), 1);
-        assert_eq!((outcome.matching, outcome.popped.len()), (3, 5));
-        assert_eq!(board.balls().count(), 2);
-    }
-
-    #[test]
-    fn a_bell_cuts_straight_through_string() {
-        for kind in [Kind::Knotted, Kind::Tangled] {
-            let mut board = game(&["1123........."]).board;
-            board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
-            board.cells[0][2].as_mut().unwrap().kind = kind;
-            let outcome = board.put((1, 0), 1);
-            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (4, 0));
-            assert_eq!(board.get((0, 2)), None);
-        }
-    }
-
-    #[test]
-    fn tangled_wool_matches_only_after_a_pop_beside_it() {
-        let mut board = three_with(Kind::Tangled);
-        let outcome = board.put((0, 1), 1);
-        assert_eq!((outcome.matching, outcome.popped.len()), (2, 0));
-        assert_eq!(board.get((0, 3)).unwrap().kind, Kind::Tangled);
-
-        let mut board = game(&["11.1........."]).board;
-        board.cells[0][3].as_mut().unwrap().kind = Kind::Tangled;
-        let outcome = board.put((0, 2), 1);
-        assert_eq!((outcome.popped.len(), outcome.loosened), (3, vec![(0, 3)]));
-        assert_eq!(board.get((0, 3)), Some(Ball::plain(1)));
-    }
-
     #[test]
     fn a_relaxed_game_has_no_reward_for_haste() {
         let mut sim = game(&["....11.11...0"]);
         sim.relaxed = true;
         sim.par = 0;
         for _ in 0..2 {
-            sim.board = game(&["....11.11...0"]).board;
+            sim.board = Board::of(&["....11.11...0"]);
             sim.loaded = 1;
             shoot(&mut sim, Input::default());
         }
         assert_eq!((sim.streak, sim.pace), (2, 1));
-        sim.board = game(&["....11.11...."]).board;
+        sim.board = Board::of(&["....11.11...."]);
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
         let plain =
@@ -846,52 +755,6 @@ mod tests {
     }
 
     #[test]
-    fn a_double_knot_takes_two_pops() {
-        let mut board = game(&["11.2.11......"]).board;
-        board.cells[0][3].as_mut().unwrap().kind = Kind::Knotted;
-        for (column, kind) in [(2, Kind::Tangled), (4, Kind::Plain)] {
-            let outcome = board.put((0, column), 1);
-            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (3, 1));
-            assert_eq!(board.get((0, 3)).unwrap().kind, kind);
-        }
-    }
-
-    #[test]
-    fn a_black_ball_only_falls() {
-        // The bell rings beside the black ball, which still hangs from the 2.
-        let mut board = game(&["11..........", "..........."]).board;
-        board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
-        board.cells[0][3] = Some(Ball::plain(2));
-        board.cells[1][1] = Some(Ball {
-            kind: Kind::Black,
-            ..Ball::plain(0)
-        });
-        board.cells[1][2] = Some(Ball::plain(2));
-        assert_eq!(board.colours(), [1, 2]);
-        let outcome = board.put((1, 0), 1);
-        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 0));
-        // Without the 2s, it falls.
-        let outcome = board.put((0, 2), 2);
-        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 1));
-    }
-
-    #[test]
-    fn dye_colours_what_is_left_around_it() {
-        let mut board = game(&["11.23........"]).board;
-        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
-        board.cells[1][1] = Some(Ball::plain(3));
-        let outcome = board.put((1, 0), 1);
-        assert_eq!((outcome.popped.len(), outcome.dyed.len()), (3, 0));
-
-        let mut board = game(&["1123........."]).board;
-        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
-        let outcome = board.put((1, 0), 1);
-        assert_eq!((outcome.popped.len(), outcome.dyed), (3, vec![(0, 2)]));
-        assert_eq!(board.get((0, 2)), Some(Ball::plain(1)));
-        assert_eq!(board.get((0, 3)), Some(Ball::plain(3)));
-    }
-
-    #[test]
     fn a_clock_adds_time_only_if_it_falls() {
         let clock = Ball {
             kind: Kind::Clock,
@@ -903,7 +766,7 @@ mod tests {
             sim.relaxed = relaxed;
             sim.board.cells[1][4] = Some(clock);
             if colour == 2 {
-                sim.board = game(&[".....2.2....0"]).board;
+                sim.board = Board::of(&[".....2.2....0"]);
                 sim.board.cells[0][5] = Some(clock);
             }
             sim.loaded = colour;
@@ -1229,20 +1092,6 @@ mod tests {
     }
 
     #[test]
-    fn every_board_is_harder_than_the_last() {
-        for pair in LEVELS.windows(2) {
-            let (easy, hard) = (&pair[0], &pair[1]);
-            assert!(hard.colours >= easy.colours);
-            assert!(hard.guide < easy.guide);
-        }
-        let boards = LEVELS
-            .iter()
-            .filter(|level| !matches!(level.pattern, Pattern::Drawn(_)));
-        let rows: Vec<usize> = boards.map(|level| level.rows).collect();
-        assert!(rows.is_sorted());
-    }
-
-    #[test]
     fn doing_nothing_ends_the_game() {
         let mut sim = Sim::new(from_seed(3));
         for _ in 0..(600.0 / STEP) as u32 {
@@ -1402,7 +1251,7 @@ mod tests {
         // Only the shot itself, without the points for clearing the board.
         assert!((4 * POP_POINTS..CLEAR_POINTS).contains(&best), "{best}");
         let before = sim.score;
-        let smaller = game(&["00"]).board.put((0, 2), 0);
+        let smaller = Board::of(&["00"]).put((0, 2), 0);
         (sim.streak, sim.bounces) = (0, 0);
         (sim.quick_shot, sim.brushed_y) = (false, None);
         sim.pop(PAW, &smaller);
@@ -1426,7 +1275,7 @@ mod tests {
     fn clearing_boards_earns_badges_and_few_shots_another() {
         let mut sim = game(&[]);
         let mut clear = |shots| {
-            sim.board = game(&["....11.11...."]).board;
+            sim.board = Board::of(&["....11.11...."]);
             (sim.loaded, sim.par, sim.shots, sim.rest) = (1, 10, shots, 0.0);
             shoot(&mut sim, Input::default());
             (sim.earned("first"), sim.earned("few"))
@@ -1443,7 +1292,7 @@ mod tests {
     fn clever_shots_earn_their_own_badges() {
         let shot = |bounces, brushed_y| {
             let mut sim = game(&["0"]);
-            let outcome = game(&["00"]).board.put((0, 2), 0);
+            let outcome = Board::of(&["00"]).put((0, 2), 0);
             (sim.bounces, sim.brushed_y) = (bounces, brushed_y);
             sim.pop(PAW, &outcome);
             (sim.earned("bank"), sim.earned("gap"))
@@ -1462,7 +1311,7 @@ mod tests {
         };
         let outcome = Outcome {
             dropped: vec![((0, 0), clock)],
-            ..game(&["00"]).board.put((0, 2), 0)
+            ..Board::of(&["00"]).put((0, 2), 0)
         };
         for quick in [2, 3, 4] {
             assert!(!sim.earned("clock") && !sim.earned("quick"));

@@ -88,3 +88,22 @@ pub const LEVELS: [Level; 32] = [
 ];
 
 pub const BOARDS: usize = LEVELS.len();
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_board_is_harder_than_the_last() {
+        for pair in LEVELS.windows(2) {
+            let (easy, hard) = (&pair[0], &pair[1]);
+            assert!(hard.colours >= easy.colours);
+            assert!(hard.guide < easy.guide);
+        }
+        let boards = LEVELS
+            .iter()
+            .filter(|level| !matches!(level.pattern, Pattern::Drawn(_)));
+        let rows: Vec<usize> = boards.map(|level| level.rows).collect();
+        assert!(rows.is_sorted());
+    }
+}

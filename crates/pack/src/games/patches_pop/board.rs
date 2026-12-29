@@ -415,6 +415,22 @@ impl Flight {
 }
 
 #[cfg(test)]
+impl Board {
+    /// A board with only these balls, from the top left. A dot is a gap.
+    pub fn of(rows: &[&str]) -> Board {
+        let mut board = Board::empty();
+        for (row, line) in rows.iter().enumerate() {
+            for (column, letter) in line.chars().enumerate() {
+                board.cells[row][column] = letter
+                    .to_digit(10)
+                    .map(|colour| Ball::plain(colour as usize));
+            }
+        }
+        board
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use macroquad::rand::RandGenerator;
@@ -443,5 +459,134 @@ mod tests {
             }
         }
         assert!(near > 1000);
+    }
+
+    #[test]
+    fn neighbours_touch_and_agree() {
+        for shifted in [false, true] {
+            let board = Board {
+                shifted,
+                ..Board::empty()
+            };
+            for place in board.places() {
+                let near: Vec<Place> = board.neighbours(place).collect();
+                let touching = board.places().filter(|other| {
+                    *other != place
+                        && board.middle(*other).distance(board.middle(place)) < 2.0 * R + 1.0
+                });
+                let mut touching: Vec<Place> = touching.collect();
+                touching.retain(|other| !near.contains(other));
+                assert!(touching.is_empty(), "{place:?} misses {touching:?}");
+                for other in near {
+                    let gap = board.middle(other).distance(board.middle(place));
+                    assert!(gap < 2.0 * R + 1.0, "{place:?} and {other:?} do not touch");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn three_pop_and_what_hung_from_them_drops() {
+        let mut board = Board::of(&["0.11.........", "..2.........."]);
+        let outcome = board.put((0, 4), 1);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 1));
+        assert_eq!(board.balls().count(), 1);
+
+        let mut board = Board::of(&["0.1.........."]);
+        let outcome = board.put((0, 3), 1);
+        assert_eq!((outcome.popped.len(), outcome.matching), (0, 2));
+        assert_eq!(board.balls().count(), 3);
+    }
+
+    /// Three of a colour with a ball of this kind on the end, joined to others.
+    fn three_with(kind: Kind) -> Board {
+        let mut board = Board::of(&["0.112........", ".............", "............."]);
+        for column in 3..5 {
+            board.cells[0][column].as_mut().unwrap().kind = kind;
+        }
+        board
+    }
+
+    #[test]
+    fn a_bell_takes_its_neighbours_and_rings_the_next() {
+        let mut board = three_with(Kind::Bell);
+        board.cells[0][5] = Some(Ball::plain(3));
+        board.cells[0][6] = Some(Ball::plain(3));
+        // The 1 rings the 2, which takes the nearest 3.
+        let outcome = board.put((0, 1), 1);
+        assert_eq!((outcome.matching, outcome.popped.len()), (3, 5));
+        assert_eq!(board.balls().count(), 2);
+    }
+
+    #[test]
+    fn a_bell_cuts_straight_through_string() {
+        for kind in [Kind::Knotted, Kind::Tangled] {
+            let mut board = Board::of(&["1123........."]);
+            board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
+            board.cells[0][2].as_mut().unwrap().kind = kind;
+            let outcome = board.put((1, 0), 1);
+            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (4, 0));
+            assert_eq!(board.get((0, 2)), None);
+        }
+    }
+
+    #[test]
+    fn tangled_wool_matches_only_after_a_pop_beside_it() {
+        let mut board = three_with(Kind::Tangled);
+        let outcome = board.put((0, 1), 1);
+        assert_eq!((outcome.matching, outcome.popped.len()), (2, 0));
+        assert_eq!(board.get((0, 3)).unwrap().kind, Kind::Tangled);
+
+        let mut board = Board::of(&["11.1........."]);
+        board.cells[0][3].as_mut().unwrap().kind = Kind::Tangled;
+        let outcome = board.put((0, 2), 1);
+        assert_eq!((outcome.popped.len(), outcome.loosened), (3, vec![(0, 3)]));
+        assert_eq!(board.get((0, 3)), Some(Ball::plain(1)));
+    }
+
+    #[test]
+    fn a_double_knot_takes_two_pops() {
+        let mut board = Board::of(&["11.2.11......"]);
+        board.cells[0][3].as_mut().unwrap().kind = Kind::Knotted;
+        for (column, kind) in [(2, Kind::Tangled), (4, Kind::Plain)] {
+            let outcome = board.put((0, column), 1);
+            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (3, 1));
+            assert_eq!(board.get((0, 3)).unwrap().kind, kind);
+        }
+    }
+
+    #[test]
+    fn a_black_ball_only_falls() {
+        // The bell rings beside the black ball, which still hangs from the 2.
+        let mut board = Board::of(&["11..........", "..........."]);
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
+        board.cells[0][3] = Some(Ball::plain(2));
+        board.cells[1][1] = Some(Ball {
+            kind: Kind::Black,
+            ..Ball::plain(0)
+        });
+        board.cells[1][2] = Some(Ball::plain(2));
+        assert_eq!(board.colours(), [1, 2]);
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 0));
+        // Without the 2s, it falls.
+        let outcome = board.put((0, 2), 2);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 1));
+    }
+
+    #[test]
+    fn dye_colours_what_is_left_around_it() {
+        let mut board = Board::of(&["11.23........"]);
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
+        board.cells[1][1] = Some(Ball::plain(3));
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dyed.len()), (3, 0));
+
+        let mut board = Board::of(&["1123........."]);
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dyed), (3, vec![(0, 2)]));
+        assert_eq!(board.get((0, 2)), Some(Ball::plain(1)));
+        assert_eq!(board.get((0, 3)), Some(Ball::plain(3)));
     }
 }
