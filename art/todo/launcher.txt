@@ -1,8 +1,8 @@
 THE FIRST SCREEN: RUBY, DUSTY AND PATCHES TOGETHER
 
 Why
-  The launcher shows Ruby and Dusty. Patches has a game too, so she belongs
-  there.
+  The launcher shows Ruby and Dusty in one picture, with Patches from another
+  put beside them as a placeholder. They should belong together.
 
 References (My_Mascots)
   Read the CHARACTER.md of all three. Attach only together/standing.png, for
@@ -35,7 +35,7 @@ Files
               on the bottom edge with a few clear pixels below
 
 In the game
-  crates/pack/src/launcher.rs draws ruby-and-dusty-sitting.png 600 wide, with
+  crates/pack/src/launcher.rs draws mascots-sitting.png 600 wide, with
   its bottom middle at (930, 690). The menu ends at x = 550 and the title at
-  about x = 630, so nothing may reach further left than that. Load the new
-  picture and delete the old one.
+  about x = 630, so nothing may reach further left than that. Replace
+  the file and delete the "Placeholder:" comment.

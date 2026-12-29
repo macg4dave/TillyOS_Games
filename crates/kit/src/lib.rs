@@ -2,6 +2,7 @@
 //! with the same pause menu, scores, mute and full-screen keys as the others.
 
 mod bursts;
+pub mod cast;
 pub mod draw;
 pub mod input;
 mod menu;

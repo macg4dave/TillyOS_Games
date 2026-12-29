@@ -2,8 +2,8 @@
 //!
 //! Distances are virtual pixels. `y` grows downwards, as on screen.
 
+use super::level::{Kind, Level, PAW, Surface, Thing, pace_at};
 use kit::{STEP, Start, WIDTH};
-use macroquad::rand::RandGenerator;
 
 /// Where Dusty runs on the screen.
 pub const DUSTY_X: f32 = 270.0;
@@ -25,10 +25,6 @@ const TREAT_IF_BEHIND: u32 = 3_000;
 const TREAT_IN_NEED: u32 = 2_000;
 /// A game should be won by about this score.
 const FINISH: u32 = 100_000;
-/// How far ahead the level is built: far enough beyond the right of the screen
-/// to clear a run-up to the next gap before it shows.
-const AHEAD: f32 = 2100.0;
-const BEHIND: f32 = 500.0;
 
 const GRAVITY: f32 = 2600.0;
 const JUMP: f32 = 980.0;
@@ -46,27 +42,6 @@ const MOST_SPRING: f32 = 600.0;
 /// Landing slower than this, she just stops.
 const SETTLE: f32 = 400.0;
 
-/// What the level is made of, at the start and at its hardest. It moves from one
-/// to the other with `hardness`. Spaces are in seconds of running.
-type Ramp = (f32, f32);
-/// How many gaps out of a hundred take a double jump, and a very good one.
-const WIDE_GAPS: Ramp = (14.0, 28.0);
-const HUGE_GAPS: Ramp = (4.0, 14.0);
-/// The widest gap of each sort. A double jump lasts about 1.4 when the far side
-/// is level, so even the hardest leaves some give.
-const NARROW: Ramp = (0.42, 0.58);
-const WIDE: Ramp = (1.0, 1.14);
-const HUGE: Ramp = (1.2, 1.3);
-/// Room to land before the first obstacle, then the least and most between them.
-const LANDING: Ramp = (1.8, 1.2);
-const CLOSEST: Ramp = (1.6, 1.0);
-const FURTHEST: Ramp = (2.6, 1.5);
-/// Pixels to the next lemon, at least. It can be this and a half.
-const LEMONS: Ramp = (14_000.0, 8_000.0);
-/// Where the first of each may be.
-const FIRST_WIDE_GAP: f32 = 4000.0;
-const FIRST_HUGE_GAP: f32 = 9000.0;
-
 /// Grace periods, in seconds, so near misses go the player's way.
 const LATE_JUMP: f32 = 0.12;
 const EARLY_JUMP: f32 = 0.12;
@@ -75,58 +50,8 @@ const SAFE_AFTER_HURT: f32 = 2.0;
 /// Dusty's body for collisions: a little smaller than she looks.
 const HALF_WIDTH: f32 = 38.0;
 const TALL: f32 = 62.0;
-/// How far a paw can hang over an edge, and how low she can still climb on.
-const PAW: f32 = 26.0;
+/// How low she can still climb on over an edge.
 const CLIMB: f32 = 40.0;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind {
-    Wool,
-    Catnip,
-    /// Cats cannot stand the smell: it turns the world upside down.
-    Lemon,
-    /// A cat treat from Ruby.
-    Fish,
-    Plant,
-    Mug,
-    Books,
-}
-
-impl Kind {
-    pub fn size(self) -> (f32, f32) {
-        match self {
-            Kind::Wool => (34.0, 34.0),
-            Kind::Catnip | Kind::Lemon => (46.0, 46.0),
-            Kind::Fish => (432.0, 240.0),
-            Kind::Plant => (46.0, 84.0),
-            Kind::Mug => (44.0, 48.0),
-            Kind::Books => (84.0, 54.0),
-        }
-    }
-
-    fn obstacle(self) -> bool {
-        matches!(self, Kind::Plant | Kind::Mug | Kind::Books)
-    }
-}
-
-/// Something on the way. `x` is its middle and `y` its bottom.
-#[derive(Clone, Copy)]
-pub struct Thing {
-    pub kind: Kind,
-    pub x: f32,
-    pub y: f32,
-    /// A random number for choosing its colour.
-    pub look: u32,
-}
-
-/// Something to run on. Shelves hang above desks.
-#[derive(Clone, Copy)]
-pub struct Surface {
-    pub start: f32,
-    pub end: f32,
-    pub top: f32,
-    pub shelf: bool,
-}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
@@ -171,16 +96,7 @@ pub struct Input {
 }
 
 pub struct Sim {
-    rng: RandGenerator,
-    pub surfaces: Vec<Surface>,
-    pub things: Vec<Thing>,
-    /// Where the level is built up to, and the height of its last desk.
-    built: f32,
-    last_top: f32,
-    /// Whether the last gap built was a wide one.
-    after_wide: bool,
-    next_catnip: f32,
-    next_lemon: f32,
+    pub level: Level,
     /// The score that brings the next big fish.
     next_treat: u32,
 
@@ -210,36 +126,10 @@ pub struct Sim {
     pub events: Vec<Event>,
 }
 
-/// Running speed after a distance: quick to pick up, then levelling off.
-fn pace_at(travelled: f32) -> f32 {
-    420.0 + 400.0 * (1.0 - (-travelled / 32_000.0).exp())
-}
-
-/// How hard the level is after a distance, from 0 to 1. Most of it comes in the
-/// first minute or so, and the rest creeps up until about when a good player
-/// wins. Then it stays: she never meets anything she cannot do.
-fn hardness(travelled: f32) -> f32 {
-    0.75 * (1.0 - (-travelled / 20_000.0).exp()) + 0.25 * (travelled / 240_000.0).min(1.0)
-}
-
 impl Sim {
     pub fn new(start: Start) -> Sim {
-        let rng = RandGenerator::new();
-        rng.srand(start.seed);
-        let mut sim = Sim {
-            rng,
-            surfaces: vec![Surface {
-                start: -600.0,
-                end: 1100.0,
-                top: 560.0,
-                shelf: false,
-            }],
-            things: Vec::new(),
-            built: 1100.0,
-            last_top: 560.0,
-            after_wide: false,
-            next_catnip: 9000.0,
-            next_lemon: 6000.0,
+        Sim {
+            level: Level::new(start.seed),
             next_treat: TREAT_EVERY,
             travelled: 0.0,
             y: 560.0,
@@ -259,10 +149,7 @@ impl Sim {
             points: 0,
             relaxed: start.relaxed,
             events: Vec::new(),
-        };
-        sim.row_of_wool(600.0, 5, 520.0);
-        sim.build();
-        sim
+        }
     }
 
     pub fn pace(&self) -> f32 {
@@ -311,11 +198,10 @@ impl Sim {
         self.fall(input);
         self.touch();
 
-        let behind = self.travelled - BEHIND;
-        self.surfaces.retain(|surface| surface.end > behind);
-        self.things.retain(|thing| thing.x > behind);
-        self.build();
-        if self.score() >= self.next_treat && self.bring_fish() {
+        self.level.follow(self.travelled);
+        let edge = self.travelled + WIDTH - DUSTY_X;
+        if self.score() >= self.next_treat && self.level.bring_fish(edge) {
+            self.events.push(Event::Treats);
             self.next_treat = self.treat_due();
         }
     }
@@ -350,22 +236,27 @@ impl Sim {
 
     fn fall(&mut self, input: Input) {
         if self.grounded {
-            if self.surface_at(self.travelled, self.y).is_some() {
+            if self.level.surface_at(self.travelled, self.y).is_some() {
                 return;
             }
             self.grounded = false;
             self.late = LATE_JUMP;
         }
         let before = self.y;
-        let pull = if input.drop { GRAVITY * 2.4 } else { GRAVITY };
+        // Not while a rescue lifts her, or she would only fall in again.
+        let rescued = self.rise > 0.0 && !self.cuttable && !self.springing;
+        let pull = if input.drop && !rescued {
+            GRAVITY * 2.4
+        } else {
+            GRAVITY
+        };
         self.rise -= pull * STEP;
         self.y -= self.rise * STEP;
 
         if self.rise <= 0.0 {
-            let landing = self.surfaces.iter().find(|surface| {
+            let landing = self.level.surfaces.iter().find(|surface| {
                 let climb = if surface.shelf { 0.5 } else { CLIMB };
-                surface.start - PAW <= self.travelled
-                    && self.travelled <= surface.end + PAW
+                surface.holds(self.travelled)
                     && before <= surface.top + climb
                     && self.y >= surface.top
             });
@@ -397,17 +288,7 @@ impl Sim {
 
     /// The desk she is on or above, if she is not over a gap.
     pub fn desk(&self) -> Option<&Surface> {
-        self.surfaces.iter().find(|surface| {
-            !surface.shelf
-                && surface.start - PAW <= self.travelled
-                && self.travelled <= surface.end + PAW
-        })
-    }
-
-    fn surface_at(&self, x: f32, top: f32) -> Option<&Surface> {
-        self.surfaces.iter().find(|surface| {
-            surface.start - PAW <= x && x <= surface.end + PAW && surface.top == top
-        })
+        self.level.desk_at(self.travelled)
     }
 
     /// The score for the next big fish. Skips any it has passed, so only one
@@ -443,7 +324,7 @@ impl Sim {
         let (x, y) = (self.travelled, self.y);
         if self.zoomies > 0.0 {
             // Wool flies towards a cat with the zoomies.
-            for thing in &mut self.things {
+            for thing in &mut self.level.things {
                 let (dx, dy) = (x - thing.x, y - 20.0 - thing.y);
                 if thing.kind == Kind::Wool && dx.hypot(dy) < 280.0 {
                     thing.x += dx * STEP * 12.0;
@@ -454,7 +335,7 @@ impl Sim {
 
         let mut touched = Vec::new();
         let zoomies = self.zoomies > 0.0;
-        self.things.retain(|thing| {
+        self.level.things.retain(|thing| {
             let (width, height) = thing.kind.size();
             // Generous for treats, forgiving for obstacles.
             let treat = matches!(thing.kind, Kind::Wool | Kind::Catnip | Kind::Fish);
@@ -506,137 +387,6 @@ impl Sim {
         }
     }
 
-    /// Adds desks until the level reaches past the right of the screen.
-    ///
-    /// Spaces are measured in seconds of running, so every jump stays possible
-    /// as the pace rises. A test plays many levels to prove it.
-    fn build(&mut self) {
-        while self.built < self.travelled + AHEAD {
-            let pace = pace_at(self.built);
-            let hardness = hardness(self.built);
-            let now = |(easy, hard): Ramp| easy + (hard - easy) * hardness;
-            // The narrowest and widest gap, then how far the next desk can be up
-            // or down. After a wide one comes an easy one, to catch her breath.
-            let chance = self.rng.gen_range(0.0, 100.0);
-            let huge = now(HUGE_GAPS);
-            let wide = huge + now(WIDE_GAPS);
-            let huge = !self.after_wide && self.built > FIRST_HUGE_GAP && chance < huge;
-            let wide = !self.after_wide && self.built > FIRST_WIDE_GAP && chance < wide;
-            self.after_wide = wide;
-            let (narrowest, widest, climb, drop) = if huge {
-                (1.15, now(HUGE), -20.0, 60.0)
-            } else if wide {
-                (0.8, now(WIDE), -60.0, 40.0)
-            } else {
-                (0.25, now(NARROW), -100.0, 110.0)
-            };
-            let gap = self.rng.gen_range(narrowest, widest) * pace;
-            if wide {
-                // Room to land and take off again.
-                let run_up = self.built - pace;
-                self.things
-                    .retain(|thing| !thing.kind.obstacle() || thing.x < run_up);
-            }
-            let start = self.built + gap;
-            let end = start + self.rng.gen_range(2.2, 4.4) * pace;
-            let top = (self.last_top + self.rng.gen_range(climb, drop)).clamp(440.0, 600.0);
-            self.surfaces.push(Surface {
-                start,
-                end,
-                top,
-                shelf: false,
-            });
-            // Wool over the gap shows the way across.
-            let highest = self.last_top.min(top);
-            if wide {
-                self.arc_of_wool(self.built + 0.3 * pace, highest, pace);
-                self.arc_of_wool(self.built + gap * 0.72, highest - 110.0, pace);
-            } else {
-                self.arc_of_wool(self.built + gap / 2.0, highest, pace);
-            }
-
-            let mut at = start + now(LANDING) * pace;
-            let mut last = start;
-            while at < end - 0.6 * pace {
-                let kinds = [Kind::Plant, Kind::Mug, Kind::Books];
-                let kind = kinds[self.rng.gen_range(0, kinds.len() as u32) as usize];
-                self.place(kind, at, top);
-                last = at;
-                if self.rng.gen_range(0.0, 1.0) < 0.6 {
-                    self.arc_of_wool(at, top, pace);
-                }
-                at += self.rng.gen_range(now(CLOSEST), now(FURTHEST)) * pace;
-            }
-
-            if !wide && self.rng.gen_range(0.0, 1.0) < 0.4 {
-                // Only a double jump reaches a shelf. After a wide gap she has
-                // just used hers, and would hit the shelf by chance.
-                let shelf = Surface {
-                    start: start + 0.5 * pace,
-                    end: start + 1.6 * pace,
-                    top: top - 225.0,
-                    shelf: true,
-                };
-                self.surfaces.push(shelf);
-                self.row_of_wool(shelf.start + 40.0, 8, shelf.top - 24.0);
-            } else {
-                self.row_of_wool(start + 0.35 * pace, 4, top - 30.0);
-            }
-            if end > self.next_catnip {
-                self.place(Kind::Catnip, end - 0.3 * pace, top - 130.0);
-                self.next_catnip = end + self.rng.gen_range(14_000.0, 22_000.0);
-            } else if end > self.next_lemon && end - last > 1.1 * pace {
-                // Clear of the last jump, so running underneath always dodges it.
-                self.place(Kind::Lemon, end - 0.3 * pace, top - 130.0);
-                self.next_lemon = end + self.rng.gen_range(1.0, 1.5) * now(LEMONS);
-            }
-            self.built = end;
-            self.last_top = top;
-        }
-    }
-
-    /// Puts a big fish just off the right of the screen, too big and low to miss.
-    /// Returns whether there was a desk for it to come on over.
-    fn bring_fish(&mut self) -> bool {
-        let edge = self.travelled + WIDTH - DUSTY_X;
-        let half = Kind::Fish.size().0 / 2.0;
-        let x = edge + half + 80.0;
-        // Running along the desk is enough to catch it.
-        let under = self
-            .surfaces
-            .iter()
-            .find(|desk| !desk.shelf && desk.start < x - half && desk.end > x + half);
-        let Some(top) = under.map(|desk| desk.top) else {
-            return false;
-        };
-        // It would hide anything there, so that goes. What already shows stays.
-        let hidden = edge + 45.0..x + half + 60.0;
-        self.things.retain(|thing| !hidden.contains(&thing.x));
-        self.place(Kind::Fish, x, top - 60.0);
-        self.events.push(Event::Treats);
-        true
-    }
-
-    fn place(&mut self, kind: Kind, x: f32, y: f32) {
-        let look = self.rng.rand();
-        self.things.push(Thing { kind, x, y, look });
-    }
-
-    fn row_of_wool(&mut self, start: f32, count: u32, y: f32) {
-        for i in 0..count {
-            self.place(Kind::Wool, start + i as f32 * 52.0, y);
-        }
-    }
-
-    /// Five balls along the path of a jump.
-    fn arc_of_wool(&mut self, middle: f32, top: f32, pace: f32) {
-        for i in -2..=2_i32 {
-            let across = i as f32;
-            let y = top - 150.0 + across * across * 14.0;
-            self.place(Kind::Wool, middle + across * 0.1 * pace, y);
-        }
-    }
-
     /// What a careful player would press now. Plays demos and the fairness test.
     pub fn autopilot(&self) -> Input {
         let pace = self.pace();
@@ -645,11 +395,12 @@ impl Sim {
             _ => self.y,
         };
         let ahead = |distance: f32| distance > 0.0 && distance < 0.16 * pace;
-        let obstacle = self.things.iter().any(|thing| {
+        let obstacle = self.level.things.iter().any(|thing| {
             let front = thing.x - thing.kind.size().0 / 2.0 - self.travelled - HALF_WIDTH;
             thing.kind.obstacle() && (thing.y - top).abs() < 1.0 && ahead(front)
         });
         let edge = self
+            .level
             .surface_at(self.travelled, top)
             .is_some_and(|surface| surface.end - self.travelled < 0.05 * pace);
         Input {
@@ -674,6 +425,7 @@ impl Sim {
             self.travelled + (self.rise + speed) / GRAVITY * self.pace()
         };
         let next = self
+            .level
             .surfaces
             .iter()
             .filter(ahead)
@@ -681,7 +433,7 @@ impl Sim {
         next.is_some_and(|desk| {
             let spot = lands_by(desk.top);
             let close = 0.16 * self.pace();
-            let blocked = self.things.iter().any(|thing| {
+            let blocked = self.level.things.iter().any(|thing| {
                 thing.kind.obstacle() && thing.y == desk.top && (thing.x - spot).abs() < close
             });
             spot < desk.start || blocked
@@ -692,6 +444,7 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macroquad::rand::RandGenerator;
 
     fn from_seed(seed: u64) -> Start {
         Start {
@@ -721,6 +474,7 @@ mod tests {
                     rebounds += u32::from(event == Event::Rebound);
                 }
                 lemons += sim
+                    .level
                     .things
                     .iter()
                     .filter(|thing| thing.kind == Kind::Lemon)
@@ -754,21 +508,25 @@ mod tests {
     }
 
     #[test]
-    fn pressing_jump_does_not_spoil_a_rescue() {
-        let mut sim = Sim::new(from_seed(1));
-        sim.things.clear();
-        while !sim.events.contains(&Event::Fall) {
-            sim.step(Input::default());
+    fn no_button_spoils_a_rescue() {
+        // Tapping jump, then holding down.
+        for drop in [false, true] {
+            let mut sim = Sim::new(from_seed(1));
+            sim.level.things.clear();
+            while !sim.events.contains(&Event::Fall) {
+                sim.step(Input::default());
+            }
+            let mut highest = sim.y;
+            for i in 0..72 {
+                sim.step(Input {
+                    jump: !drop && i % 12 == 0,
+                    drop,
+                    ..Input::default()
+                });
+                highest = highest.min(sim.y);
+            }
+            assert!(highest < 440.0, "only rose to {highest}, drop: {drop}");
         }
-        let mut highest = sim.y;
-        for i in 0..72 {
-            sim.step(Input {
-                jump: i % 12 == 0,
-                ..Input::default()
-            });
-            highest = highest.min(sim.y);
-        }
-        assert!(highest < 440.0, "only rose to {highest}");
     }
 
     /// Plays like a person: a share of the jumps come up to a third of a second
@@ -812,43 +570,11 @@ mod tests {
     }
 
     #[test]
-    fn it_gets_harder_steadily_then_stays_the_same() {
-        // Wide gaps and obstacles for each minute or so of the level.
-        let mut counts = [0; 7];
-        for seed in 0..100 {
-            let mut level = Sim::new(from_seed(seed));
-            level.travelled = 350_000.0;
-            level.build();
-            let desks: Vec<_> = level.surfaces.iter().filter(|s| !s.shelf).collect();
-            let gaps = desks.windows(2).filter_map(|pair| {
-                let gap = pair[1].start - pair[0].end;
-                (gap > 0.7 * pace_at(pair[0].end)).then_some(pair[0].end)
-            });
-            let obstacles = level.things.iter().filter(|thing| thing.kind.obstacle());
-            for x in gaps.chain(obstacles.map(|thing| thing.x)) {
-                if let Some(count) = counts.get_mut((x / 50_000.0) as usize) {
-                    *count += 1;
-                }
-            }
-        }
-        // By time, as she covers the ground faster later on.
-        let rates: Vec<f32> = (0_u8..)
-            .zip(counts)
-            .map(|(part, count)| count as f32 * pace_at(f32::from(part) * 50_000.0 + 25_000.0))
-            .collect();
-        assert!(rates[0] < rates[1] && rates[1] < rates[2], "{rates:?}");
-        assert!(rates[2] > rates[0] * 1.2, "{rates:?}");
-        let (last, before) = (rates[6], rates[4]);
-        assert!((last / before - 1.0).abs() < 0.05, "{rates:?}");
-    }
-
-    #[test]
     fn every_wide_gap_forgives_loose_timing() {
         let (mut gaps, mut huge) = (0, 0);
         for seed in 0..20 {
-            let mut level = Sim::new(from_seed(seed));
-            level.travelled = 200_000.0;
-            level.build();
+            let mut level = Level::new(seed);
+            level.build(200_000.0);
             let desks: Vec<Surface> = level.surfaces.into_iter().filter(|s| !s.shelf).collect();
             for pair in desks.windows(2) {
                 let [from, to] = [pair[0], pair[1]];
@@ -863,9 +589,7 @@ mod tests {
                 for early in [0.0, 0.06] {
                     for second in [0.55, 0.65, 0.75] {
                         let mut sim = Sim::new(from_seed(seed));
-                        sim.surfaces = vec![from, to];
-                        sim.things.clear();
-                        sim.built = 1e6;
+                        sim.level = Level::of(vec![from, to]);
                         sim.y = from.top;
                         sim.travelled = from.end - early * pace;
                         let again = (second / STEP) as u32;
@@ -894,8 +618,8 @@ mod tests {
     fn soft_things_bounce_her_less_each_time_and_let_her_jump() {
         let land = |soft| {
             let mut sim = Sim::new(from_seed(1));
-            sim.surfaces[0].end = 1e6;
-            sim.things.clear();
+            sim.level.surfaces[0].end = 1e6;
+            sim.level.things.clear();
             sim.y = 400.0;
             sim.grounded = false;
             while !sim.grounded && !sim.springing {
@@ -970,7 +694,7 @@ mod tests {
     #[test]
     fn zoomies_smash_through_obstacles() {
         let mut sim = Sim::new(from_seed(1));
-        sim.things = vec![Thing {
+        sim.level.things = vec![Thing {
             kind: Kind::Plant,
             x: 200.0,
             y: 560.0,
@@ -995,19 +719,19 @@ mod tests {
             look: 0,
         };
         let mut sim = Sim::new(from_seed(1));
-        sim.things = vec![eat(Kind::Lemon)];
+        sim.level.things = vec![eat(Kind::Lemon)];
         run(&mut sim, 0.5, Input::default());
         assert!(sim.topsy > 5.0);
         assert_eq!(sim.lives, LIVES);
 
         let mut cured = Sim::new(from_seed(1));
         cured.topsy = 5.0;
-        cured.things = vec![eat(Kind::Catnip)];
+        cured.level.things = vec![eat(Kind::Catnip)];
         run(&mut cured, 1.0, Input::default());
         assert_eq!(cured.topsy, 0.0);
 
-        sim.surfaces[0].end = 1e6;
-        sim.things.clear();
+        sim.level.surfaces[0].end = 1e6;
+        sim.level.things.clear();
         run(&mut sim, TOPSY, Input::default());
         assert_eq!(sim.topsy, 0.0);
     }
@@ -1024,10 +748,14 @@ mod tests {
             }
             let edge = sim.travelled + WIDTH - DUSTY_X;
             let half = Kind::Fish.size().0 / 2.0;
-            let fish = sim.things.iter().find(|thing| thing.kind == Kind::Fish);
+            let fish = sim
+                .level
+                .things
+                .iter()
+                .find(|thing| thing.kind == Kind::Fish);
             let fish = fish.map_or(0.0, |thing| thing.x);
             assert!((edge..edge + 100.0).contains(&(fish - half)));
-            assert!(sim.things.iter().all(|thing| {
+            assert!(sim.level.things.iter().all(|thing| {
                 thing.kind == Kind::Fish || !(edge + 45.0..fish + half).contains(&thing.x)
             }));
 
@@ -1064,11 +792,11 @@ mod tests {
     #[test]
     fn a_big_fish_fills_a_heart_then_adds_more_until_nine_win() {
         let mut sim = Sim::new(from_seed(1));
-        sim.surfaces[0].end = 1e6;
+        sim.level.surfaces[0].end = 1e6;
         sim.lives = 2;
         for (lives, hearts) in [(3, 3), (4, 4), (5, 5), (6, 6), (7, 7), (8, 8), (9, 9)] {
             assert!(!sim.over());
-            sim.things = vec![Thing {
+            sim.level.things = vec![Thing {
                 kind: Kind::Fish,
                 x: sim.travelled,
                 y: sim.y,
@@ -1084,8 +812,8 @@ mod tests {
     fn a_double_jump_reaches_a_shelf_but_a_single_jump_does_not() {
         for (double, expected) in [(false, 560.0), (true, 335.0)] {
             let mut sim = Sim::new(from_seed(1));
-            sim.things.clear();
-            sim.surfaces.push(Surface {
+            sim.level.things.clear();
+            sim.level.surfaces.push(Surface {
                 start: 0.0,
                 end: 900.0,
                 top: 335.0,

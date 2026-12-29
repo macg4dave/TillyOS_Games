@@ -1,5 +1,6 @@
 //! Ruby, who watches from the foot of the screen and cheers.
 
+use crate::cast::{self, Actor};
 use crate::{Align, HEIGHT, Screen, draw, palette};
 use macroquad::prelude::*;
 
@@ -7,23 +8,18 @@ use macroquad::prelude::*;
 const CHEER: f32 = 1.6;
 
 pub struct Ruby {
-    picture: Texture2D,
+    actor: Actor<cast::Ruby>,
+    pose: cast::Ruby,
     width: f32,
     cheer: &'static str,
     left: f32,
 }
 
 impl Ruby {
-    pub fn load() -> Ruby {
-        Self::with_picture(
-            draw::picture(include_bytes!("../../../assets/pictures/ruby-treats.png")),
-            230.0,
-        )
-    }
-
-    pub fn with_picture(picture: Texture2D, width: f32) -> Ruby {
+    pub fn new(pose: cast::Ruby, width: f32) -> Ruby {
         Ruby {
-            picture,
+            actor: Actor::load(),
+            pose,
             width,
             cheer: "",
             left: 0.0,
@@ -59,26 +55,12 @@ impl Ruby {
             0.0
         };
         let feet = vec2(x, HEIGHT + 14.0 - hop);
-        draw::standing(&self.picture, feet, self.width, draw::Pose::default());
+        let still = draw::Bend::default();
+        self.actor.draw(self.pose, feet, self.width, still);
         if self.left <= 0.0 {
             return;
         }
-        for (grow, colour) in [(5.0, palette::INK), (0.0, palette::PAPER)] {
-            let bubble = Rect::new(
-                x - 112.0 - grow,
-                352.0 - grow,
-                224.0 + grow * 2.0,
-                76.0 + grow * 2.0,
-            );
-            draw::panel(bubble, 24.0 + grow, colour);
-            let low = 426.0;
-            draw_triangle(
-                vec2(x - 14.0 - grow, low),
-                vec2(x + 14.0 + grow, low),
-                vec2(x, low + 22.0 + grow * 1.6),
-                colour,
-            );
-        }
+        draw::bubble(Rect::new(x - 112.0, 352.0, 224.0, 76.0), Vec2::Y);
         let width = screen.text_width(self.cheer, 42.0);
         let size = if width > 196.0 {
             (42.0 * 196.0 / width).max(20.0)

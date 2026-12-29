@@ -1,25 +1,24 @@
-PATCHES IN PATCHES POP: FOUR EXTRA ANIMATION FRAMES
+PATCHES: FOUR POSES THAT ARE STILL PLACEHOLDERS
 
 Why
-  assets/pictures/patches.png is an 8-frame strip (2048 x 256) in the order:
-  0 sit, 1 blink, 2 windup, 3 bat, 4 follow, 5 chase, 6 pounce, 7 worried.
-  Frames 0, 3, 5 and 7 are finished. Frames 1, 2, 4 and 6 currently hold
-  placeholders (copies of sit, bat and chase) because the image generator
-  hit server capacity (HTTP 503).
+  Patches has eight poses. Sit, bat, chase and worried are finished. The four
+  below are placeholders: finished poses, leaned and stretched by
+  crates/artist/src/cast.rs. art/cast.png shows them in dashed frames beside
+  the finished ones. The picture server was busy (error 503, 2026-12-29).
 
 References (My_Mascots)
   Read patches/CHARACTER.md. Attach patches/patches-sitting.jpg and
   patches/patches-360.jpg. Attach no pictures of Dusty.
 
 Poses to generate, all facing the viewer's right
-  1 blink   Sitting upright like frame 0, eyes closed in happy curved "^ ^"
-            blink arches, content smile.
-  2 windup  Leaning slightly back on her haunches, one front paw cocked back
-            near her chest ready to swat forward to the right.
-  4 follow  Leaning forward after batting, front paw lowering back down, head
-            tilted up happily watching the shot fly, tail flicked high.
-  6 pounce  Playful pounce landing, front paws outstretched downward-right,
-            hind legs tucked in a bouncy arc, tail arched up high.
+  blink   Sitting upright like games/sprites/patches-sit.png, eyes closed in
+          happy curved "^ ^" arches, content smile.
+  windup  Leaning slightly back on her haunches, one front paw cocked back
+          near her chest ready to swat forward to the right.
+  follow  Leaning forward after batting, front paw lowering back down, head
+          tilted up happily watching the shot fly, tail flicked high.
+  pounce  Playful pounce landing, front paws outstretched downward-right,
+          hind legs tucked in a bouncy arc, tail arched up high.
 
 Prompt (once for each pose)
   Patches, the cat in the reference pictures, in a brand-new pose: [POSE].
@@ -33,9 +32,18 @@ Prompt (once for each pose)
   background (#00FF00). One cat, one view, not a turnaround sheet. No shadow,
   ball, text, props or scenery.
 
-When ready
-  Cut each generated PNG to 248 px wide with `cargo run -p artist -- cut` and
-  re-pack all 8 frames into assets/pictures/patches.png with:
-    cargo run -p artist -- strip assets/pictures/patches.png 256 \
-      sit.png blink.png windup.png bat.png follow.png chase.png pounce.png worried.png
-  No game code changes are needed; patches_pop already plays all 8 frames.
+Check
+  - Beside the finished poses in art/cast.png, she is the same cat.
+  - Four legs, one tail, collar and bell. The patch is over her left eye.
+
+Files
+  Original    My_Mascots games/sprites/patches-blink.png, patches-windup.png,
+              patches-follow.png and patches-pounce.png (1024 x 1024)
+  Game copy   assets/pictures/patches/, made by the artist
+
+In the game
+  For each picture, change its StandIn in crates/artist/src/cast.rs to an
+  Original, measuring the head from cheek to cheek and the middle of the body.
+  Then run `cargo run -p artist -- cast ../My_Mascots`. Patches Pop already
+  uses all four. Take the finished ones out of the "Placeholder:" comment in
+  crates/kit/src/cast.rs.

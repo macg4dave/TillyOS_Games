@@ -9,7 +9,7 @@ The owner says what they want in the game, in their own words. Noticing that it 
 
 ## Until there is a picture
 
-1. **Finish the job with a placeholder.** Use a picture from `assets/pictures` or `../My_Mascots` of the right character, never another one. `draw::Pose` can lean and squash a still picture, and code can move it. The `make-art` skill says how to cut one out. Where the game loads it, add a comment starting `Placeholder:` that names the brief.
+1. **Finish the job with a placeholder.** Use a picture from `assets/pictures` or `../My_Mascots` of the right character, never another one. `draw::Bend` can lean and squash a still picture, and code can move it. The `make-art` skill says how to add a pose or cut a picture out. Put it where the finished one will go, under the same name, so nothing else changes later. Where it is loaded or listed, add a comment starting `Placeholder:` that names the brief.
 2. **Queue the finished picture** in [art/todo](../../../art/todo/README.md), if new art would be plainly better: a brief like the others, and a row. Ask for as few pictures as will do, and three at most.
 3. **Match the brief to the My_Mascots rules**, which may have changed: `AGENTS.md`, `STYLE.md`, `USAGE.md` and the `CHARACTER.md` of everyone in it.
 4. **Ask once, when the job is done.** Say what is in the game now, what new art would improve, and how many pictures it takes:

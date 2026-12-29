@@ -6,7 +6,8 @@ mod levels;
 mod sim;
 
 use board::{Ball, Kind, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, TOP};
-use kit::draw::Wool;
+use kit::cast::{self, Actor, Clip, Patches, Trophy};
+use kit::draw::{Bend, Spinner};
 use kit::input::{Action, held, pressed};
 use kit::{
     Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
@@ -82,12 +83,9 @@ struct PatchesPop {
     input: Input,
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
-    wool: Wool,
-    /// Eight-frame sheet: sit, blink, windup, bat, follow, chase, pounce, worried.
-    /// Placeholder: frames 1, 2, 4, 6 reuse sit/bat/chase until art/todo/patches-pop-extra.txt is done.
-    patches: Texture2D,
+    wool: Spinner,
+    patches: Actor<Patches>,
     ruby: Ruby,
-    trophy: Texture2D,
     loose: Vec<Loose>,
     points: Points,
     /// The most points won with one shot.
@@ -105,8 +103,8 @@ struct PatchesPop {
     chase_target: f32,
     /// Whether Patches is currently facing left (mirrored via `flip_x`).
     facing_left: bool,
-    /// Active frame clip for multi-step animations.
-    clip: Option<draw::Clip>,
+    /// The move she is in the middle of.
+    clip: Option<Clip<Patches>>,
     /// Where it settled, which nudges its neighbours.
     nudge: Vec2,
     /// How far above its place the board is still drawn.
@@ -121,15 +119,9 @@ impl PatchesPop {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
-            wool: Wool::ball(),
-            patches: draw::picture(include_bytes!("../../../../../assets/pictures/patches.png")),
-            ruby: Ruby::with_picture(
-                draw::picture(include_bytes!(
-                    "../../../../../assets/pictures/ruby-cheer.png"
-                )),
-                150.0,
-            ),
-            trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
+            wool: Spinner::ball(),
+            patches: Actor::load(),
+            ruby: Ruby::new(cast::Ruby::Cheer, 150.0),
             loose: Vec::new(),
             points: Points::default(),
             best_shot: 0,
@@ -152,8 +144,7 @@ impl PatchesPop {
         match event {
             Event::Fire => {
                 self.fired = 0.0;
-                // windup (2) -> bat (3) -> follow (4)
-                self.clip = Some(draw::Clip::once(&[(2, 0.05), (3, 0.17), (4, 0.14)]));
+                self.clip = Some(Clip::once(Patches::SWAT));
                 kit.sounds.play(Sound::Jump);
             }
             Event::Bounce => kit.sounds.play(Sound::Land),
@@ -340,14 +331,14 @@ impl PatchesPop {
         let max_x = RIGHT - 76.0;
         self.chase_target = ball_x.clamp(min_x, max_x) - PATCHES_FEET.x;
         self.chasing = 0.9;
-        // chase (5) <-> pounce (6)
-        self.clip = Some(draw::Clip::looping(&[(5, 0.22), (6, 0.18)]));
+        self.clip = Some(Clip::looping(Patches::SCAMPER));
     }
 
     fn draw_patches(&self) {
-        let breath = (self.clock * 2.5).sin() * 0.012;
-        let (frame, squash, tilt, hop, shiver, flip_x) = if self.fired < 0.36 {
-            let frame = self.clip.map_or(3, |c| c.frame());
+        let breath = draw::breath(self.clock);
+        let moving = self.clip.and_then(|clip| clip.pose());
+        let (pose, squash, tilt, hop, shiver, flip_x) = if self.fired < 0.36 {
+            let pose = moving.unwrap_or(Patches::Bat);
             // Anticipation squash, energetic stretch on bat, then smooth follow-through.
             let (squash, tilt, hop) = if self.fired < 0.05 {
                 (1.10, -0.06, 0.0)
@@ -357,40 +348,36 @@ impl PatchesPop {
                 let t = (self.fired - 0.22) / 0.14;
                 (1.0 + (1.0 - t) * 0.05, (1.0 - t) * 0.03, 0.0)
             };
-            (frame, squash, tilt, hop, 0.0, false)
+            (pose, squash, tilt, hop, 0.0, false)
         } else if self.chasing > 0.0 || self.chase_x.abs() > 3.0 {
-            let frame = if self.chasing > 0.0 {
-                self.clip.map_or(5, |c| c.frame())
-            } else {
-                5
-            };
+            let pose = moving.unwrap_or(Patches::Chase);
             let arc = (self.clock * 14.0).sin().abs();
             let squash = 1.08 - arc * 0.18;
             let tilt = if self.facing_left { -0.06 } else { 0.06 };
-            (frame, squash, tilt, arc * 16.0, 0.0, self.facing_left)
+            (pose, squash, tilt, arc * 16.0, 0.0, self.facing_left)
         } else if self.sim.danger() {
             (
-                7,
-                1.04 + breath,
+                Patches::Worried,
+                0.04 + breath,
                 0.0,
                 0.0,
                 (self.clock * 45.0).sin() * 1.5,
                 false,
             )
         } else {
-            // Subtle aim-tracking lean and periodic happy blink (frame 1).
+            // Subtle aim-tracking lean.
             let aim_tilt = (self.sim.angle + std::f32::consts::FRAC_PI_2) * 0.08;
-            let frame = usize::from(self.clock.rem_euclid(4.2) > 4.04);
-            (frame, 1.0 + breath, aim_tilt, 0.0, 0.0, false)
+            let pose = Patches::resting(self.clock);
+            (pose, breath, aim_tilt, 0.0, 0.0, false)
         };
-        let pose = draw::Pose {
+        let bend = Bend {
             squash,
             tilt,
             flip_x,
             ..Default::default()
         };
         let feet = PATCHES_FEET + vec2(self.chase_x + shiver, -hop);
-        draw::standing_frame(&self.patches, frame, 8, feet, 152.0, pose);
+        self.patches.draw(pose, feet, 170.0, bend);
     }
 
     /// Says what the special wool on this board does.
@@ -622,9 +609,9 @@ impl Game for PatchesPop {
         }
     }
 
-    fn end(&self) -> Option<End<'_>> {
+    fn end(&self) -> Option<End> {
         if self.sim.won() {
-            Some(End::Won(&self.trophy))
+            Some(End::Won(Trophy::Patches))
         } else {
             self.sim.over().then_some(End::Lost)
         }

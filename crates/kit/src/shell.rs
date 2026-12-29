@@ -1,5 +1,6 @@
 //! Runs a game: timing, pausing, scores and the end screen.
 
+use crate::cast::{Actor, Trophy};
 use crate::input::{Action, pressed};
 use crate::{
     Align, Bursts, HEIGHT, Menu, STEP, Saves, Screen, Settings, Sound, Sounds, WIDTH, draw, palette,
@@ -22,6 +23,7 @@ pub struct Kit {
     pub bursts: Bursts,
     /// For a lost game.
     nap: Texture2D,
+    trophies: Actor<Trophy>,
     /// What the score of this game is saved under.
     playing: String,
     /// Badges just won, shown one after another, and seconds left to show each.
@@ -43,14 +45,13 @@ pub trait Game {
     /// Whether the player has now earned the badge with this [`Badge::id`].
     fn earned(&self, badge: &str) -> bool;
     /// How the game ended, once it has.
-    fn end(&self) -> Option<End<'_>>;
+    fn end(&self) -> Option<End>;
 }
 
 #[derive(Clone, Copy)]
-pub enum End<'a> {
+pub enum End {
     Lost,
-    /// With a picture to celebrate.
-    Won(&'a Texture2D),
+    Won(Trophy),
 }
 
 pub struct GameInfo {
@@ -108,8 +109,9 @@ impl Kit {
             full_screen: saves.flag("full-screen", true),
             saves,
             bursts: Bursts::default(),
-            // Placeholder: only Patches, until art/todo/nap-time.txt is done.
+            // Placeholder: the cats from two pose sheets, until art/todo/nap-time.txt is done.
             nap: draw::picture(include_bytes!("../../../assets/pictures/nap-time.png")),
+            trophies: Actor::load(),
             playing: String::new(),
             news: VecDeque::new(),
             demo,
@@ -547,12 +549,14 @@ fn over(kit: &mut Kit, game: &dyn Game, menu: &mut Menu, best: bool) -> Next {
     } else {
         format!("Score {}   Best {}", game.score(), kit.best(0))
     };
-    let (title, picture) = match game.end() {
-        Some(End::Won(picture)) => ("You win", picture),
-        _ => ("Nap time", &kit.nap),
-    };
-    dialog(kit, SHORT, title, &line);
-    draw::standing(picture, vec2(1085.0, 590.0), 320.0, draw::Pose::default());
+    let (feet, wide, still) = (vec2(1085.0, 590.0), 320.0, draw::Bend::default());
+    if let Some(End::Won(trophy)) = game.end() {
+        dialog(kit, SHORT, "You win", &line);
+        kit.trophies.draw(trophy, feet, wide, still);
+    } else {
+        dialog(kit, SHORT, "Nap time", &line);
+        draw::standing(&kit.nap, feet, wide, still);
+    }
     let reached = kit.saves.progress(&kit.playing);
     let from = reached.map(|(board, _)| carry_on(board));
     let choices: Vec<&str> = from

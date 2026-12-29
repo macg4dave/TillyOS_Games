@@ -1,9 +1,9 @@
 NAP TIME: THE CATS ASLEEP
 
 Why
-  Winning shows a trophy. Losing shows only Patches asleep, a little soft as she
-  is cut from a small sheet, and Dusty is missing. A finished
-  picture would make losing kinder and explain the joke.
+  Winning shows a trophy. Losing shows a placeholder: the two cats, cut from
+  small pose sheets and put side by side. A finished picture of them curled up
+  together would be sharper and cosier.
 
 References (My_Mascots)
   Read both CHARACTER.md files. Attach dusty/dusty-360.jpg and
@@ -31,5 +31,5 @@ Files
 
 In the game
   crates/kit/src/shell.rs shows this in `over` when a game is lost, 320 wide at
-  (1085, 590). For now it is Patches alone, cut from patches/patches-poses.jpg.
+  (1085, 590). For now it is cut from dusty/dusty-poses.jpg and patches/patches-poses.jpg.
   Replace the file and delete the "Placeholder:" comment.

@@ -1,5 +1,6 @@
 //! Drawing helpers on top of macroquad's shapes.
 
+use crate::palette;
 use macroquad::prelude::*;
 
 /// Loads an embedded PNG for smooth scaling.
@@ -9,9 +10,9 @@ pub fn picture(png: &[u8]) -> Texture2D {
     texture
 }
 
-/// How to bend a picture, to give a single pose some life.
+/// How to bend a picture, to give a still pose some life.
 #[derive(Clone, Copy)]
-pub struct Pose {
+pub struct Bend {
     /// Above 1 is wide and flat; below 1 is tall and thin.
     pub squash: f32,
     /// Radians, clockwise.
@@ -21,9 +22,9 @@ pub struct Pose {
     pub tint: Color,
 }
 
-impl Default for Pose {
-    fn default() -> Pose {
-        Pose {
+impl Default for Bend {
+    fn default() -> Bend {
+        Bend {
             squash: 1.0,
             tilt: 0.0,
             flip_x: false,
@@ -32,118 +33,53 @@ impl Default for Pose {
     }
 }
 
-/// Steps through a short sequence of frames in software, with optional looping,
-/// so a handful of drawn poses can be combined into smooth animations.
-#[derive(Clone, Copy)]
-pub struct Clip {
-    frames: &'static [(usize, f32)],
-    elapsed: f32,
-    looping: bool,
-}
-
-impl Clip {
-    pub fn once(frames: &'static [(usize, f32)]) -> Clip {
-        Clip {
-            frames,
-            elapsed: 0.0,
-            looping: false,
-        }
-    }
-
-    pub fn looping(frames: &'static [(usize, f32)]) -> Clip {
-        Clip {
-            frames,
-            elapsed: 0.0,
-            looping: true,
-        }
-    }
-
-    pub fn step(&mut self, dt: f32) {
-        self.elapsed += dt;
-        if self.looping {
-            let total: f32 = self.frames.iter().map(|(_, d)| *d).sum();
-            if total > 0.0 {
-                self.elapsed = self.elapsed.rem_euclid(total);
-            }
-        }
-    }
-
-    pub fn done(&self) -> bool {
-        if self.looping {
-            return false;
-        }
-        let total: f32 = self.frames.iter().map(|(_, d)| *d).sum();
-        self.elapsed >= total
-    }
-
-    pub fn frame(&self) -> usize {
-        let mut left = self.elapsed;
-        for &(frame, duration) in self.frames {
-            if left < duration {
-                return frame;
-            }
-            left -= duration;
-        }
-        self.frames.last().map_or(0, |&(frame, _)| frame)
-    }
+/// The squash of someone sitting still, who only breathes.
+pub fn breath(clock: f32) -> f32 {
+    1.0 + (clock * 2.5).sin() * 0.012
 }
 
 /// Draws a picture standing on `feet`.
-pub fn standing(texture: &Texture2D, feet: Vec2, width: f32, pose: Pose) {
-    standing_frame(texture, 0, 1, feet, width, pose);
-}
-
-/// Draws one frame from a horizontal strip standing on `feet`.
-pub fn standing_frame(
-    texture: &Texture2D,
-    frame: usize,
-    frames: usize,
-    feet: Vec2,
-    width: f32,
-    pose: Pose,
-) {
-    let frame_w = texture.width() / frames as f32;
-    let frame_h = texture.height();
-    let height = width * frame_h / frame_w / pose.squash;
-    let width = width * pose.squash;
+pub fn standing(texture: &Texture2D, feet: Vec2, width: f32, bend: Bend) {
+    let height = width * texture.height() / texture.width() / bend.squash;
+    let width = width * bend.squash;
     draw_texture_ex(
         texture,
         feet.x - width / 2.0,
         feet.y - height,
-        pose.tint,
+        bend.tint,
         DrawTextureParams {
             dest_size: Some(vec2(width, height)),
-            source: Some(Rect::new(frame as f32 * frame_w, 0.0, frame_w, frame_h)),
-            rotation: pose.tilt,
-            flip_x: pose.flip_x,
+            rotation: bend.tilt,
+            flip_x: bend.flip_x,
             ..Default::default()
         },
     );
 }
 
-/// The ball of wool: a sheet of grey frames of one turn, coloured as drawn.
-pub struct Wool {
+/// Something that spins: a sheet of grey frames of one turn, coloured as drawn.
+/// The artist draws them all with the same number of frames.
+pub struct Spinner {
     sheet: Texture2D,
 }
 
-impl Wool {
+impl Spinner {
     const FRAMES: usize = 24;
     const COLUMNS: usize = 8;
 
-    pub fn load() -> Wool {
-        Wool {
+    pub fn wool() -> Spinner {
+        Spinner {
             sheet: picture(include_bytes!("../../../assets/pictures/wool.png")),
         }
     }
 
-    /// Glossy bouncy ball for games that do not use wool.
-    pub fn ball() -> Wool {
-        Wool {
+    /// A glossy, bouncy ball.
+    pub fn ball() -> Spinner {
+        Spinner {
             sheet: picture(include_bytes!("../../../assets/pictures/ball.png")),
         }
     }
 
-    /// Draws a ball around `middle`, `turn` whole turns into its spin.
+    /// Draws it around `middle`, `turn` whole turns into its spin.
     pub fn draw(&self, turn: f32, middle: Vec2, width: f32, colour: Color) {
         let frame = (turn.rem_euclid(1.0) * Self::FRAMES as f32) as usize % Self::FRAMES;
         let rows = Self::FRAMES / Self::COLUMNS;
@@ -180,6 +116,23 @@ pub fn heart(x: f32, y: f32, size: f32, colour: Color) {
         vec2(x, y + low * 1.25),
         colour,
     );
+}
+
+/// A speech bubble. Its tail points `way`: right, or down.
+pub fn bubble(area: Rect, way: Vec2) {
+    let root = area.center() + way * (area.size() / 2.0 - 2.0);
+    for (grow, colour) in [(5.0, palette::INK), (0.0, palette::PAPER)] {
+        let outline = Rect::new(
+            area.x - grow,
+            area.y - grow,
+            area.w + grow * 2.0,
+            area.h + grow * 2.0,
+        );
+        panel(outline, 24.0 + grow, colour);
+        let side = way.perp() * (14.0 + grow);
+        let tip = root + way * (24.0 + grow * 1.6);
+        draw_triangle(root - side, root + side, tip, colour);
+    }
 }
 
 /// A solid rectangle with rounded corners.

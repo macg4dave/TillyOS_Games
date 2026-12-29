@@ -12,14 +12,21 @@ const GAP: usize = 4;
 
 /// Removes the background, trims the edges and shrinks to a width.
 pub fn cut(picture: &Pixmap, width: u32) -> Result<Pixmap, Failure> {
-    let clear = clear(picture)?;
-    let trimmed = clear
-        .clone_rect(bounds(&clear).ok_or("nothing but background")?)
-        .ok_or("nothing but background")?;
-    if width >= trimmed.width() {
-        return Err(format!("the original is only {} wide", trimmed.width()).into());
-    }
-    shrink(trimmed, width)
+    shrink(trim(picture)?.0, width)
+}
+
+/// Removes the background, unless it is gone already, and trims the edges. Also
+/// gives how much went from the left.
+pub fn trim(picture: &Pixmap) -> Result<(Pixmap, i32), Failure> {
+    let corner = picture.pixel(0, 0).ok_or("an empty picture")?;
+    let clear = if corner.alpha() == 0 {
+        picture.clone()
+    } else {
+        clear(picture)?
+    };
+    let seen = bounds(&clear).ok_or("nothing but background")?;
+    let trimmed = clear.clone_rect(seen).ok_or("nothing but background")?;
+    Ok((trimmed, seen.left()))
 }
 
 /// How bright a pixel is compared with the background, and how far its colour
@@ -139,7 +146,10 @@ fn bounds(picture: &Pixmap) -> Option<IntRect> {
 
 /// Halves the picture until one last, smaller step is left, so no detail is
 /// skipped. Leaves a clear pixel all round.
-fn shrink(mut picture: Pixmap, width: u32) -> Result<Pixmap, Failure> {
+pub fn shrink(mut picture: Pixmap, width: u32) -> Result<Pixmap, Failure> {
+    if width >= picture.width() {
+        return Err(format!("the original is only {} wide", picture.width()).into());
+    }
     loop {
         let inside = (width - 2) as f32;
         let scale = (inside / picture.width() as f32).max(0.5);

@@ -1,17 +1,20 @@
 //! Dusty's Wool Chase: an endless run over desks and shelves.
 
 mod furniture;
+mod level;
 mod rooms;
 mod sim;
 
-use kit::draw::Wool;
+use kit::cast::{Actor, Dusty, Ruby, Trophy};
+use kit::draw::{Bend, Spinner};
 use kit::input::{Action, held, pressed};
 use kit::{
     Align, Badge, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw, palette, props,
 };
+use level::{Kind, Surface, Thing};
 use macroquad::prelude::*;
 use rooms::Rooms;
-use sim::{DUSTY_X, Event, Input, Kind, Sim, Surface, TOPSY, TURN, Thing, ZOOMIES};
+use sim::{DUSTY_X, Event, Input, Sim, TOPSY, TURN, ZOOMIES};
 use std::f32::consts::PI;
 
 pub const INFO: GameInfo = GameInfo {
@@ -52,6 +55,10 @@ const LEMON: Color = Color::from_hex(0xFFE96B);
 /// How long Ruby stays, and how long she takes to pop up or down.
 const RUBY_STAYS: f32 = 3.0;
 const RUBY_POPS: f32 = 0.25;
+/// How wide Dusty's poses are drawn, and how far her paws reach below where the
+/// rules have her, so that she stands on things.
+const DUSTY: f32 = 196.0;
+const PAWS: f32 = 11.5;
 /// Seconds for a ball of wool to turn once.
 const WOOL_TURN: f32 = 1.4;
 
@@ -59,11 +66,10 @@ struct WoolChase {
     sim: Sim,
     rooms: Rooms,
     input: Input,
-    dusty: Texture2D,
-    wool: Wool,
+    dusty: Actor<Dusty>,
+    wool: Spinner,
     fish: Texture2D,
-    ruby: Texture2D,
-    trophy: Texture2D,
+    ruby: Actor<Ruby>,
     /// Seconds played, which keeps the wool turning.
     clock: f32,
     /// Seconds since the last landing or jump, for squash and stretch.
@@ -79,15 +85,12 @@ impl WoolChase {
             sim: Sim::new(start),
             rooms: Rooms::new(start.seed),
             input: Input::default(),
-            dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
-            wool: Wool::load(),
+            dusty: Actor::load(),
+            wool: Spinner::wool(),
             fish: draw::picture(include_bytes!(
                 "../../../../../assets/pictures/big-fish.png"
             )),
-            ruby: draw::picture(include_bytes!(
-                "../../../../../assets/pictures/ruby-treats.png"
-            )),
-            trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
+            ruby: Actor::load(),
             clock: 0.0,
             landed: 1.0,
             jumped: 1.0,
@@ -126,14 +129,14 @@ impl WoolChase {
         if sim.zoomies <= 0.0 && sim.safe > 0.0 && (sim.safe * 12.0) as u32 % 2 == 1 {
             return;
         }
-        let frame = if sim.grounded {
-            ((sim.travelled / 48.0) as usize) % 6
+        let pose = if sim.grounded {
+            Dusty::running(sim.travelled / 48.0)
         } else if sim.rise < -220.0 {
-            7
+            Dusty::Leap
         } else if sim.rise <= 220.0 {
-            8
+            Dusty::Glide
         } else {
-            3
+            Dusty::Run4
         };
         let tilt = if sim.grounded {
             0.0
@@ -142,33 +145,27 @@ impl WoolChase {
         };
         let settle = |since: f32, amount: f32| amount * (1.0 - since / 0.18).max(0.0);
         let squash = 1.0 + settle(self.landed, 0.14) - settle(self.jumped, 0.12);
-        let feet = vec2(DUSTY_X, sim.y + 36.0);
+        let feet = vec2(DUSTY_X, sim.y + PAWS);
         if sim.zoomies > 0.0 {
             for (i, colour) in [palette::GOLD, palette::MULBERRY].into_iter().enumerate() {
                 let back = vec2(46.0 * (i + 1) as f32, 0.0);
                 let tint = colour.with_alpha(0.5);
-                draw::standing_frame(
-                    &self.dusty,
-                    frame,
-                    9,
-                    feet - back,
-                    196.0,
-                    draw::Pose {
-                        squash,
-                        tilt,
-                        tint,
-                        ..Default::default()
-                    },
-                );
+                let bend = Bend {
+                    squash,
+                    tilt,
+                    tint,
+                    ..Default::default()
+                };
+                self.dusty.draw(pose, feet - back, DUSTY, bend);
             }
         }
-        let pose = draw::Pose {
+        let bend = Bend {
             squash,
             tilt,
             tint: WHITE,
             ..Default::default()
         };
-        draw::standing_frame(&self.dusty, frame, 9, feet, 196.0, pose);
+        self.dusty.draw(pose, feet, DUSTY, bend);
     }
 
     /// Which way up the world is, for `Screen::tumble`.
@@ -188,34 +185,13 @@ impl WoolChase {
             .min((RUBY_STAYS - left) / RUBY_POPS)
             .clamp(0.0, 1.0);
         let feet = vec2(WIDTH - 104.0, HEIGHT + 210.0 * (1.0 - up));
-        draw::standing(&self.ruby, feet, 180.0, draw::Pose::default());
+        self.ruby.draw(Ruby::Treats, feet, 180.0, Bend::default());
 
         let bubble = Rect::new(feet.x - 306.0, feet.y - 138.0, 186.0, 76.0);
-        let (edge, middle) = (bubble.right(), bubble.center().y);
-        for (grow, colour) in [(5.0, palette::INK), (0.0, palette::PAPER)] {
-            let area = Rect::new(
-                bubble.x - grow,
-                bubble.y - grow,
-                bubble.w + grow * 2.0,
-                bubble.h + grow * 2.0,
-            );
-            draw::panel(area, 24.0 + grow, colour);
-            draw_triangle(
-                vec2(edge - 2.0, middle - 12.0 - grow),
-                vec2(edge - 2.0, middle + 12.0 + grow),
-                vec2(edge + 22.0 + grow * 1.6, middle),
-                colour,
-            );
-        }
-        let x = bubble.center().x;
-        kit.screen.text(
-            "Treats",
-            x,
-            middle + 15.0,
-            46.0,
-            palette::INK,
-            Align::Centre,
-        );
+        draw::bubble(bubble, Vec2::X);
+        let Vec2 { x, y } = bubble.center();
+        kit.screen
+            .text("Treats", x, y + 15.0, 46.0, palette::INK, Align::Centre);
     }
 
     fn draw_status(&self, kit: &Kit) {
@@ -378,14 +354,14 @@ impl Game for WoolChase {
         kit.screen.tumble(self.tall(), || {
             kit.screen.opaque(|| {
                 self.rooms.draw(kit, start, self.clock);
-                for surface in &self.sim.surfaces {
+                for surface in &self.sim.level.surfaces {
                     let left = self.on_screen(surface.start);
                     if left < WIDTH + 40.0 {
                         self.draw_surface(surface, start);
                     }
                 }
             });
-            for thing in &self.sim.things {
+            for thing in &self.sim.level.things {
                 let x = self.on_screen(thing.x);
                 let reach = thing.kind.size().0 / 2.0 + 60.0;
                 if (-reach..WIDTH + reach).contains(&x) {
@@ -416,9 +392,9 @@ impl Game for WoolChase {
         }
     }
 
-    fn end(&self) -> Option<End<'_>> {
+    fn end(&self) -> Option<End> {
         if self.sim.won() {
-            Some(End::Won(&self.trophy))
+            Some(End::Won(Trophy::Dusty))
         } else {
             self.sim.over().then_some(End::Lost)
         }
@@ -435,7 +411,7 @@ fn knock(kind: Kind) -> Sound {
 }
 
 /// Draws an obstacle or treat standing at `x`, outlined like the mascots.
-fn draw_thing(thing: &Thing, x: f32, wool: &Wool, fish: &Texture2D, clock: f32) {
+fn draw_thing(thing: &Thing, x: f32, wool: &Spinner, fish: &Texture2D, clock: f32) {
     let y = thing.y;
     match thing.kind {
         Kind::Wool => {
@@ -459,7 +435,7 @@ fn draw_thing(thing: &Thing, x: f32, wool: &Wool, fish: &Texture2D, clock: f32) 
         }
         Kind::Fish => {
             let bob = (get_time() as f32 * 4.0).sin() * 5.0;
-            draw::standing(fish, vec2(x, y + bob), 480.0, draw::Pose::default());
+            draw::standing(fish, vec2(x, y + bob), 480.0, Bend::default());
         }
         Kind::Plant => props::plant(x, y),
         Kind::Mug => props::mug(x, y),

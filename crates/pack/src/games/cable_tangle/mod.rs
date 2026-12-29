@@ -5,6 +5,7 @@ mod pieces;
 mod sim;
 
 use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, UP};
+use kit::cast::{self, Actor, Dusty, Trophy};
 use kit::input::{Action, held, pressed};
 use kit::{
     Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
@@ -74,9 +75,8 @@ struct CableTangle {
     input: Input,
     /// The cursor follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
-    dusty: Texture2D,
+    dusty: Actor<Dusty>,
     ruby: Ruby,
-    trophy: Texture2D,
     points: Points,
     /// The longest cable powered, and whether one has crossed itself.
     longest: usize,
@@ -108,9 +108,8 @@ impl CableTangle {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
-            dusty: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
-            ruby: Ruby::load(),
-            trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
+            dusty: Actor::load(),
+            ruby: Ruby::new(cast::Ruby::Treats, 230.0),
             points: Points::default(),
             longest: 0,
             crossed: false,
@@ -358,11 +357,12 @@ impl CableTangle {
         let mut cells = self.sim.board.cells();
         if let Some((place, _)) = cells.find(|(_, cell)| *cell == Cell::Block(0)) {
             let feet = middle(place) + vec2(0.0, SIZE / 2.0 + 6.0);
-            let pose = draw::Pose {
-                squash: 1.0 + (self.clock * 2.5).sin() * 0.012,
+            let bend = draw::Bend {
+                squash: draw::breath(self.clock),
                 ..Default::default()
             };
-            draw::standing_frame(&self.dusty, 4, 9, feet, 100.0, pose);
+            let pose = Dusty::resting(self.clock);
+            self.dusty.draw(pose, feet, 120.0, bend);
         }
     }
 
@@ -529,9 +529,9 @@ impl Game for CableTangle {
         }
     }
 
-    fn end(&self) -> Option<End<'_>> {
+    fn end(&self) -> Option<End> {
         if self.sim.won() {
-            Some(End::Won(&self.trophy))
+            Some(End::Won(Trophy::Dusty))
         } else {
             self.sim.over().then_some(End::Lost)
         }

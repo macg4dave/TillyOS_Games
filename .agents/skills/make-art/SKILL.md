@@ -10,7 +10,7 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 | Need | Way |
 | --- | --- |
 | A character | An image generator, with the prompt and references in its brief |
-| The wool, trophy, big fish or app icon | Change the code in `crates/artist`, then run `cargo run -p artist -- target/art`. It writes to `assets`, and larger check pictures to `target/art` |
+| The wool, ball, trophies, big fish or app icon | Change the code in `crates/artist`, then run `cargo run -p artist -- target/art`. It writes to `assets`, and larger check pictures to `target/art` |
 | Another prop, or a simple background | Shapes drawn by the game, or by `crates/artist` if it spins or moves. Use greys if the game chooses the colour |
 
 ## Style and characters
@@ -31,6 +31,20 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 - Every frame has the same size, scale and ground line. Movement across the screen belongs to the game, not the sheet.
 - Face right. The game mirrors when it needs to.
 - For more running or jumping frames of Dusty, use `games/sprites/run-3.png` from My_Mascots as a reference.
+
+## Poses of the cats
+
+Games ask for poses by name, from `kit::cast`. `art/cast.png` shows them all, with placeholders in dashed frames. Look there before asking for a new one.
+
+To add or replace a pose:
+
+1. Save the original in My_Mascots, as `games/sprites/<cat>-<pose>.png`.
+2. List it in `crates/artist/src/cast.rs` as an `Original`, with the width of the head from cheek to cheek and the middle of the body, in its own pixels. This gives every pose the same size of head. With no original yet, use a `StandIn`: a finished pose, leaned, stretched or painted over.
+3. Make the pictures, then look at `art/cast.png`:
+   ```sh
+   cargo run -p artist -- cast ../My_Mascots
+   ```
+4. For a new pose, add its name to `crates/kit/src/cast.rs`. Moves made of several poses, such as `Patches::SWAT`, live there too.
 
 ## The game's copy
 

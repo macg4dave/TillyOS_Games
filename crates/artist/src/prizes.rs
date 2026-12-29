@@ -1,4 +1,4 @@
-//! The trophy for winning, with Dusty's face, and the big fish Ruby hands out.
+//! The trophies for winning, with a cat's face, and the big fish Ruby hands out.
 //!
 //! Light comes from the upper left, so highlights are never mirrored.
 
@@ -6,7 +6,45 @@
 pub const TROPHY: (f32, f32) = (480.0, 570.0);
 pub const FISH: (f32, f32) = (720.0, 400.0);
 
-pub fn trophy() -> String {
+/// What makes a trophy look like one cat and not the other.
+pub struct Face {
+    /// The dark and bright ends of the colour of her eyes.
+    iris: [&'static str; 2],
+    /// Drawn over the gold of her head, inside its outline.
+    fur: &'static str,
+    /// Colour of the ear on the right of the picture.
+    ear: &'static str,
+    /// Drawn on top of her head.
+    top: &'static str,
+    /// Drawn around the stem.
+    neck: &'static str,
+}
+
+pub const DUSTY: Face = Face {
+    iris: ["#5A1078", "#E95BE2"],
+    fur: "",
+    ear: "#F2B845",
+    top: r##"<path d="M176 112C190 72 226 44 282 46C266 56 260 66 262 78C286 72 308 80 322 100C300 98 288 108 282 130C272 118 262 118 254 144C244 124 232 122 222 142C214 124 200 114 176 112Z" fill="#F2B845" stroke="#0E0810" stroke-width="8" stroke-linejoin="round"/><path d="M198 100C210 76 230 60 256 55" fill="none" stroke="#FFF3C9" stroke-width="6" stroke-linecap="round"/>"##,
+    neck: r##"<rect x="194" y="374" width="92" height="24" rx="12" fill="#FFD166" stroke="#0E0810" stroke-width="8"/><path d="M208 383H238" stroke="#FFF3C9" stroke-width="5" stroke-linecap="round"/>"##,
+};
+
+/// Placeholder: drawn from code until art/todo/patches-trophy.txt is done.
+pub const PATCHES: Face = Face {
+    iris: ["#B5651D", "#FFD659"],
+    fur: r##"<path d="M250 90C262 130 250 170 262 214C280 262 330 262 372 236L380 90Z" fill="#8A5A2B"/>"##,
+    ear: "#8A5A2B",
+    top: "",
+    neck: r##"<rect x="190" y="366" width="100" height="26" rx="13" fill="#D92B2B" stroke="#0E0810" stroke-width="8"/><circle cx="240" cy="396" r="18" fill="#F7C43A" stroke="#0E0810" stroke-width="7"/><path d="M225 394H255M240 402V408" stroke="#0E0810" stroke-width="5" stroke-linecap="round"/>"##,
+};
+
+pub fn trophy(face: &Face) -> String {
+    let Face {
+        iris: [dark, bright],
+        fur,
+        ear,
+        top,
+        neck,
+    } = face;
     const HEAD: &str = "M240 98C302 96 346 122 358 176C363 198 365 214 362 230Q376 244 396 248Q380 259 364 260Q370 276 384 286Q364 292 344 286C328 328 290 354 240 354C190 354 152 328 136 286Q116 292 96 286Q110 276 116 260Q100 259 84 248Q104 244 118 230C115 214 117 198 122 176C134 122 178 96 240 98Z";
     const EAR: &str = "M126 196C106 136 106 78 124 44Q133 28 150 37C186 56 214 86 226 116Z";
     const EAR_INSIDE: &str = "M140 166C128 124 130 88 141 64C166 78 188 100 200 122Z";
@@ -14,7 +52,6 @@ pub fn trophy() -> String {
         "M158 150Q160 124 152 108Q170 114 176 126Q178 116 174 104Q194 114 206 130L176 160Z";
     const HANDLES: &str = "M160 332C84 356 32 312 34 250C36 196 82 176 116 204M320 332C396 356 448 312 446 250C444 196 398 176 364 204";
     const STEM: &str = "M204 340H276C266 384 270 408 298 436H182C210 408 214 384 204 340Z";
-    const FORELOCK: &str = "M176 112C190 72 226 44 282 46C266 56 260 66 262 78C286 72 308 80 322 100C300 98 288 108 282 130C272 118 262 118 254 144C244 124 232 122 222 142C214 124 200 114 176 112Z";
 
     let eyes: String = [(186.0, -1.0), (294.0, 1.0)]
         .map(|(x, out)| {
@@ -50,15 +87,15 @@ pub fn trophy() -> String {
 
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="570">
-<linearGradient id="iris" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="#5A1078"/><stop offset="1" stop-color="#E95BE2"/></linearGradient>
+<linearGradient id="iris" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="{dark}"/><stop offset="1" stop-color="{bright}"/></linearGradient>
 <clipPath id="head"><path d="{HEAD}"/></clipPath><clipPath id="stem"><path d="{STEM}"/></clipPath><clipPath id="base"><rect x="112" y="462" width="256" height="94" rx="18"/></clipPath>
 <g fill="none" stroke-linecap="round"><path d="{HANDLES}" stroke="#0E0810" stroke-width="40"/><path d="{HANDLES}" stroke="#DE9A2E" stroke-width="21"/><path d="M130 332C80 340 40 304 42 250C44 214 70 198 96 206M330 326C390 344 438 306 438 250C436 214 410 192 380 202" stroke="#FFD166" stroke-width="9"/><path d="M41 238C46 212 64 201 82 201M386 200C394 196 404 197 412 201" stroke="#FFF3C9" stroke-width="5"/></g>
 <path d="{STEM}" fill="#DE9A2E"/><path d="M200 336H244C236 390 238 410 246 440H180Z" fill="#FFD166" clip-path="url(#stem)"/><path d="{STEM}" fill="none" stroke="#0E0810" stroke-width="10" stroke-linejoin="round"/>
-<rect x="194" y="374" width="92" height="24" rx="12" fill="#FFD166" stroke="#0E0810" stroke-width="8"/><path d="M208 383H238" stroke="#FFF3C9" stroke-width="5" stroke-linecap="round"/>
-<g stroke="#0E0810" stroke-linejoin="round"><g><path d="{EAR}" fill="#F2B845" stroke-width="10"/><path d="{EAR_INSIDE}" fill="#FB8694" stroke-width="6"/><path d="{EAR_TUFT}" fill="#DE9A2E" stroke="none"/></g><g transform="translate(480 0) scale(-1 1)"><path d="{EAR}" fill="#F2B845" stroke-width="10"/><path d="{EAR_INSIDE}" fill="#FB8694" stroke-width="6"/><path d="{EAR_TUFT}" fill="#DE9A2E" stroke="none"/></g></g>
+{neck}
+<g stroke="#0E0810" stroke-linejoin="round"><g><path d="{EAR}" fill="#F2B845" stroke-width="10"/><path d="{EAR_INSIDE}" fill="#FB8694" stroke-width="6"/><path d="{EAR_TUFT}" fill="#DE9A2E" stroke="none"/></g><g transform="translate(480 0) scale(-1 1)"><path d="{EAR}" fill="{ear}" stroke-width="10"/><path d="{EAR_INSIDE}" fill="#FB8694" stroke-width="6"/><path d="{EAR_TUFT}" fill="#DE9A2E" stroke="none"/></g></g>
 <path d="M121 138C114 100 118 68 131 48" fill="none" stroke="#FFF3C9" stroke-width="6" stroke-linecap="round"/>
-<path d="{HEAD}" fill="#DE9A2E"/><g clip-path="url(#head)"><ellipse cx="222" cy="196" rx="146" ry="136" fill="#FFD166"/><path d="M129 214C124 158 160 114 226 108" fill="none" stroke="#FFF3C9" stroke-width="9" stroke-linecap="round"/></g><path d="{HEAD}" fill="none" stroke="#0E0810" stroke-width="10" stroke-linejoin="round"/>
-<path d="{FORELOCK}" fill="#F2B845" stroke="#0E0810" stroke-width="8" stroke-linejoin="round"/><path d="M198 100C210 76 230 60 256 55" fill="none" stroke="#FFF3C9" stroke-width="6" stroke-linecap="round"/>
+<path d="{HEAD}" fill="#DE9A2E"/><g clip-path="url(#head)"><ellipse cx="222" cy="196" rx="146" ry="136" fill="#FFD166"/><path d="M129 214C124 158 160 114 226 108" fill="none" stroke="#FFF3C9" stroke-width="9" stroke-linecap="round"/>{fur}</g><path d="{HEAD}" fill="none" stroke="#0E0810" stroke-width="10" stroke-linejoin="round"/>
+{top}
 {whiskers}{eyes}
 <path d="M210 282Q240 294 270 282C270 316 258 332 240 332C222 332 210 316 210 282Z" fill="#972A33" stroke="#0E0810" stroke-width="6" stroke-linejoin="round"/><path d="M222 319Q240 296 258 319Q250 329 240 329Q230 329 222 319Z" fill="#FB7F8B"/><path d="M217 286L223 301L230 288Z" fill="#FFF"/>
 <path d="M200 274Q222 294 240 272Q258 294 280 274" fill="none" stroke="#0E0810" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M228 257Q240 251 252 257Q250 268 240 273Q230 268 228 257Z" fill="#FC7C92" stroke="#0E0810" stroke-width="5" stroke-linejoin="round"/>

@@ -5,9 +5,7 @@
 use std::f32::consts::TAU;
 use std::fmt::Write;
 
-/// The size a frame is designed at.
-pub const FRAME: f32 = 100.0;
-pub const FRAMES: usize = 24;
+use crate::wool::{FRAME, FRAMES};
 
 const LINE: &str = "#0E0810";
 const MIDDLE: f32 = 50.0;

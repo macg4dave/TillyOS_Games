@@ -16,8 +16,9 @@ enum Page {
 pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static GameInfo> {
     let music = include_bytes!("../../../assets/music/title.ogg");
     kit.sounds.play_music(music).await;
+    // Placeholder: Patches only sits beside them, until art/todo/launcher.txt is done.
     let mascots = draw::picture(include_bytes!(
-        "../../../assets/pictures/ruby-and-dusty-sitting.png"
+        "../../../assets/pictures/mascots-sitting.png"
     ));
     let games = |on: usize| Page::Games(Menu::new(70.0, 250.0, 480.0).on(on));
     let last = GAMES
@@ -33,11 +34,11 @@ pub async fn choose(kit: &mut Kit, last: Option<&GameInfo>) -> Option<&'static G
         });
         if !matches!(page, Page::Badges(_)) {
             let breath = 1.0 + (get_time() as f32 * 2.0).sin() * 0.006;
-            let pose = draw::Pose {
+            let bend = draw::Bend {
                 squash: breath,
                 ..Default::default()
             };
-            draw::standing(&mascots, vec2(930.0, 690.0), 600.0, pose);
+            draw::standing(&mascots, vec2(930.0, 690.0), 600.0, bend);
         }
 
         let write = |kit: &Kit, text: &str, y: f32, size: f32, colour: Color| {

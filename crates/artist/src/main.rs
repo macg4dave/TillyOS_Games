@@ -1,12 +1,17 @@
-//! Draws props for the games.
+//! Draws props for the games, and makes the mascots' poses.
 //!
-//! `cargo run -p artist -- target/art` writes the wool, the trophy, the big fish and
-//! the app icon to `assets`, and larger check pictures to the folder given.
+//! `cargo run -p artist -- target/art` writes the wool, the ball, the trophies, the
+//! big fish and the app icon to `assets`, and larger check pictures to the folder
+//! given.
+//!
+//! `cargo run -p artist -- cast ../My_Mascots` makes every pose of the cats, listed
+//! in `cast.rs`, from the originals, and `art/cast.png`, which shows them all.
 //!
 //! `cargo run -p artist -- cut IN.png OUT.png WIDTH` cuts a character out of a
 //! generated picture. The background must be plain white or bright green.
 
 mod ball;
+mod cast;
 mod cut;
 mod icon;
 mod prizes;
@@ -17,12 +22,16 @@ use resvg::usvg::{Options, Resolvers, Tree};
 use std::error::Error;
 use std::path::Path;
 
-/// Frame width in the game's sheet: 1.5 times how wide it is drawn.
-const WOOL_FRAME: u32 = 75;
+/// Frame width in the sheet of a spinner: 1.5 times how wide it is drawn.
+const SPINNER_FRAME: u32 = 75;
 const CHECK_FRAME: u32 = 400;
 const COLUMNS: usize = 8;
+/// Things that spin, drawn in grey for the games to colour.
+const SPINNERS: [(&str, DrawFrame); 2] = [("wool", wool::draw), ("ball", ball::draw)];
 
 type Failure = Box<dyn Error>;
+/// Writes the SVG for one frame of a turn.
+type DrawFrame = fn(usize) -> String;
 
 /// Draws an SVG whose design is `size` wide and high at a width in pixels.
 fn paint(svg: &str, size: (f32, f32), width: u32) -> Result<Pixmap, Failure> {
@@ -56,50 +65,13 @@ fn sheet(rows: &[Vec<Pixmap>], back: Color) -> Result<Pixmap, Failure> {
     Ok(sheet)
 }
 
-fn wool_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
+/// One turn of something that spins. Every spinner has as many frames.
+fn frames(draw: DrawFrame, width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
     let size = (wool::FRAME, wool::FRAME);
     let frames = (0..wool::FRAMES)
-        .map(|frame| paint(&wool::draw(frame), size, width))
+        .map(|frame| paint(&draw(frame), size, width))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(frames.chunks(COLUMNS).map(<[Pixmap]>::to_vec).collect())
-}
-
-fn ball_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
-    let size = (ball::FRAME, ball::FRAME);
-    let frames = (0..ball::FRAMES)
-        .map(|frame| paint(&ball::draw(frame), size, width))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(frames.chunks(COLUMNS).map(<[Pixmap]>::to_vec).collect())
-}
-
-/// Packs cut-out PNGs into a horizontal strip of square `frame x frame` cells,
-/// aligned on the same baseline with a clear margin on every edge.
-fn strip(inputs: &[&str], out: &str, frame: u32) -> Result<(), Failure> {
-    let mut sheet = Pixmap::new(frame * inputs.len() as u32, frame).ok_or("empty strip")?;
-    let margin = 4_i32;
-    let max_dim = (frame as i32 - margin * 2) as f32;
-    for (i, path) in inputs.iter().enumerate() {
-        let pic = Pixmap::load_png(path)?;
-        let scale = (max_dim / pic.width().max(pic.height()) as f32).min(1.0);
-        let draw_w = pic.width() as f32 * scale;
-        let draw_h = pic.height() as f32 * scale;
-        let x = i as f32 * frame as f32 + (frame as f32 - draw_w) / 2.0;
-        let y = frame as f32 - margin as f32 - draw_h;
-        sheet.draw_pixmap(
-            0,
-            0,
-            pic.as_ref(),
-            &PixmapPaint {
-                quality: resvg::tiny_skia::FilterQuality::Bilinear,
-                ..Default::default()
-            },
-            Transform::from_row(scale, 0.0, 0.0, scale, x, y),
-            None,
-        );
-    }
-    sheet.save_png(out)?;
-    println!("{out}: {} x {}", sheet.width(), sheet.height());
-    Ok(())
 }
 
 fn main() -> Result<(), Failure> {
@@ -111,31 +83,41 @@ fn main() -> Result<(), Failure> {
             println!("{to}: {} x {}", picture.width(), picture.height());
             return Ok(picture.save_png(to)?);
         }
-        ["strip", out, frame, rest @ ..] if !rest.is_empty() => {
-            return strip(rest, out, frame.parse()?);
+        ["cast", mascots] => {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let pictures = root.join("assets/pictures");
+            return cast::make(Path::new(mascots), &pictures, &root.join("art/cast.png"));
         }
         [folder] => Path::new(folder),
         _ => {
             return Err(
-                "usage: artist CHECK-FOLDER, artist cut IN OUT WIDTH, or artist strip OUT FRAME IN..."
+                "usage: artist CHECK-FOLDER, artist cast MY_MASCOTS or artist cut IN OUT WIDTH"
                     .into(),
             );
         }
     };
     std::fs::create_dir_all(folder)?;
     let light = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
-    let check = |rows: &[Vec<Pixmap>], back, name: &str| -> Result<(), Failure> {
-        Ok(sheet(rows, back)?.save_png(folder.join(name))?)
-    };
-    check(&wool_frames(CHECK_FRAME / 2)?, light, "wool-light.png")?;
-    check(&ball_frames(CHECK_FRAME / 2)?, light, "ball-light.png")?;
-
     let pictures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pictures");
-    sheet(&wool_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("wool.png"))?;
-    sheet(&ball_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("ball.png"))?;
+    for (name, draw) in SPINNERS {
+        let large = frames(draw, CHECK_FRAME / 2)?;
+        sheet(&large, light)?.save_png(folder.join(format!("{name}-light.png")))?;
+        let small = sheet(&frames(draw, SPINNER_FRAME)?, Color::TRANSPARENT)?;
+        small.save_png(pictures.join(name).with_extension("png"))?;
+    }
+    std::fs::create_dir_all(pictures.join("trophy"))?;
     std::fs::write(pictures.join("../icon/tillyos-games.svg"), icon::draw())?;
     for (name, svg, size) in [
-        ("you-win.png", prizes::trophy(), prizes::TROPHY),
+        (
+            "trophy/dusty.png",
+            prizes::trophy(&prizes::DUSTY),
+            prizes::TROPHY,
+        ),
+        (
+            "trophy/patches.png",
+            prizes::trophy(&prizes::PATCHES),
+            prizes::TROPHY,
+        ),
         ("big-fish.png", prizes::fish(), prizes::FISH),
     ] {
         paint(&svg, size, size.0 as u32)?.save_png(pictures.join(name))?;
@@ -153,9 +135,16 @@ mod tests {
         let prize =
             |svg: String, size: (f32, f32)| vec![vec![paint(&svg, size, size.0 as u32).unwrap()]];
         for (name, rows) in [
-            ("wool", wool_frames(100).unwrap()),
-            ("ball", ball_frames(100).unwrap()),
-            ("trophy", prize(prizes::trophy(), prizes::TROPHY)),
+            ("wool", frames(wool::draw, 100).unwrap()),
+            ("ball", frames(ball::draw, 100).unwrap()),
+            (
+                "trophy",
+                prize(prizes::trophy(&prizes::DUSTY), prizes::TROPHY),
+            ),
+            (
+                "patches trophy",
+                prize(prizes::trophy(&prizes::PATCHES), prizes::TROPHY),
+            ),
             ("fish", prize(prizes::fish(), prizes::FISH)),
         ] {
             for (row, frames) in rows.iter().enumerate() {
