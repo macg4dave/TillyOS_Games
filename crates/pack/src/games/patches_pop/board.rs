@@ -32,10 +32,34 @@ const TOUCH: f32 = 0.82;
 
 pub type Place = (usize, usize);
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    Plain,
+    /// Rings when it pops, which pops every ball around it too.
+    Bell,
+    /// Matches nothing until a pop beside it makes it plain.
+    Tangled,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Ball {
+    pub colour: usize,
+    pub kind: Kind,
+}
+
+impl Ball {
+    pub fn plain(colour: usize) -> Ball {
+        Ball {
+            colour,
+            kind: Kind::Plain,
+        }
+    }
+}
+
 /// Rows of balls, every other one half a ball to the right and one shorter.
 #[derive(Clone)]
 pub struct Board {
-    pub cells: [[Option<usize>; COLUMNS]; ROWS],
+    pub cells: [[Option<Ball>; COLUMNS]; ROWS],
     /// Whether the top row is a shifted one. Flips as each new row pushes the
     /// others down, so that every row keeps its place from side to side.
     pub shifted: bool,
@@ -43,10 +67,13 @@ pub struct Board {
 
 /// What a ball does where it settles.
 pub struct Outcome {
-    /// The balls that match, or none when there are fewer than three.
-    pub popped: Vec<Place>,
+    /// The balls that match, then any that bells took with them. None when
+    /// fewer than three match.
+    pub popped: Vec<(Place, Ball)>,
+    /// Tangled balls that came loose and stay on the board.
+    pub loosened: Vec<Place>,
     /// Balls that nothing holds up any more.
-    pub dropped: Vec<(Place, usize)>,
+    pub dropped: Vec<(Place, Ball)>,
     /// How many match, itself included.
     pub matching: usize,
 }
@@ -79,12 +106,12 @@ impl Board {
         (0..ROWS).flat_map(|row| (0..self.row_length(row)).map(move |column| (row, column)))
     }
 
-    pub fn get(&self, (row, column): Place) -> Option<usize> {
+    pub fn get(&self, (row, column): Place) -> Option<Ball> {
         self.cells[row][column]
     }
 
-    /// Every ball: its middle and its colour.
-    pub fn balls(&self) -> impl Iterator<Item = (Vec2, usize)> + '_ {
+    /// Every ball, with its middle.
+    pub fn balls(&self) -> impl Iterator<Item = (Vec2, Ball)> + '_ {
         self.places()
             .filter_map(|place| Some((self.middle(place), self.get(place)?)))
     }
@@ -121,32 +148,68 @@ impl Board {
         found
     }
 
-    /// Puts a ball in an empty place and takes out all that pops or drops.
+    /// Puts a plain ball in an empty place and takes out all that pops or drops.
     pub fn put(&mut self, place: Place, colour: usize) -> Outcome {
-        self.cells[place.0][place.1] = Some(colour);
-        let mut popped = self.joined(vec![place], |near| self.get(near) == Some(colour));
+        self.cells[place.0][place.1] = Some(Ball::plain(colour));
+        let mut popped = self.joined(vec![place], |near| {
+            self.get(near)
+                .is_some_and(|ball| ball.colour == colour && ball.kind != Kind::Tangled)
+        });
         let matching = popped.len();
         if matching < 3 {
             popped.clear();
         }
-        self.remove(&popped);
-        let loose = self.loose();
-        let dropped = loose
-            .iter()
-            .filter_map(|place| Some((*place, self.get(*place)?)))
-            .collect();
-        self.remove(&loose);
+        self.ring(&mut popped);
+        let mut loosened = self.loosen(&popped);
+        let popped = self.take(&popped);
+        let dropped = self.take(&self.loose());
+        loosened.retain(|place| self.get(*place).is_some());
         Outcome {
             popped,
+            loosened,
             dropped,
             matching,
         }
     }
 
-    pub fn remove(&mut self, places: &[Place]) {
-        for &(row, column) in places {
-            self.cells[row][column] = None;
+    /// Adds the neighbours of every bell that pops. One bell can ring another.
+    fn ring(&self, popped: &mut Vec<Place>) {
+        let mut next = 0;
+        while let Some(place) = popped.get(next).copied() {
+            next += 1;
+            if self.get(place).is_some_and(|ball| ball.kind == Kind::Bell) {
+                for near in self.neighbours(place) {
+                    if self.get(near).is_some() && !popped.contains(&near) {
+                        popped.push(near);
+                    }
+                }
+            }
         }
+    }
+
+    /// Untangles the balls beside those that pop.
+    fn loosen(&mut self, popped: &[Place]) -> Vec<Place> {
+        let mut loosened = Vec::new();
+        for place in self.places().filter(|place| !popped.contains(place)) {
+            let tangled = self
+                .get(place)
+                .is_some_and(|ball| ball.kind == Kind::Tangled);
+            if tangled && self.neighbours(place).any(|near| popped.contains(&near)) {
+                loosened.push(place);
+            }
+        }
+        for (row, column) in &loosened {
+            if let Some(ball) = &mut self.cells[*row][*column] {
+                ball.kind = Kind::Plain;
+            }
+        }
+        loosened
+    }
+
+    /// Takes these balls off the board.
+    pub fn take(&mut self, places: &[Place]) -> Vec<(Place, Ball)> {
+        let take = |&(row, column): &Place| Some(((row, column), self.cells[row][column].take()?));
+        places.iter().filter_map(take).collect()
     }
 
     /// Balls with nothing between them and the top to hold on to.
@@ -159,7 +222,7 @@ impl Board {
     }
 
     pub fn colours(&self) -> Vec<usize> {
-        let mut colours: Vec<usize> = self.balls().map(|(_, colour)| colour).collect();
+        let mut colours: Vec<usize> = self.balls().map(|(_, ball)| ball.colour).collect();
         colours.sort_unstable();
         colours.dedup();
         colours

@@ -3,7 +3,7 @@
 //! Grid geometry lives in [`super::board`] and the twenty puzzle layouts in
 //! [`super::levels`].
 
-use super::board::{Board, COLUMNS, Flight, HOP, LINE, LINE_Y, Outcome, PAW, Place, R};
+use super::board::{Ball, Board, COLUMNS, Flight, HOP, LINE, LINE_Y, Outcome, PAW, Place, R};
 use super::levels::{BOARDS, LEVELS, Level, lay_out};
 use kit::{STEP, Start};
 use macroquad::math::Vec2;
@@ -24,6 +24,8 @@ const HURRY: f32 = 5.0;
 const POP_POINTS: u32 = 10;
 const DROP_POINTS: u32 = 20;
 const CLEAR_POINTS: u32 = 500;
+/// For each second left on the cat clock when a board is cleared.
+const SECOND_POINTS: u32 = 50;
 const MOST_STREAK: u32 = 5;
 /// Firing within this many seconds of being ready builds the quick-shot multiplier.
 const QUICK_SHOT: f32 = 2.6;
@@ -41,6 +43,18 @@ pub enum Skill {
     Avalanche,
 }
 
+impl Skill {
+    /// Added after the multiplier, so it is worth the same at any streak.
+    fn points(self) -> u32 {
+        match self {
+            Skill::Bank => 100,
+            Skill::TightGap => 150,
+            Skill::Avalanche => 200,
+            Skill::TrickBank => 300,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
     Fire,
@@ -50,28 +64,33 @@ pub enum Event {
     Stick {
         at: Vec2,
     },
-    /// One of a matching group, `nth` in order from where the ball settled.
+    /// One of a group, `nth` in order from where the ball settled.
     Pop {
         at: Vec2,
-        colour: usize,
+        ball: Ball,
         nth: usize,
     },
     Drop {
         at: Vec2,
-        colour: usize,
+        ball: Ball,
+    },
+    /// A tangled ball came loose.
+    Loosen {
+        at: Vec2,
     },
     /// Points for a shot, after its pops and drops.
     Scored {
         at: Vec2,
         points: u32,
+        skill: Option<Skill>,
     },
-    /// A noteworthy skill shot, emitted right after `Scored`.
-    Skill(Skill),
     /// One of the last seconds before a new row.
     Tick,
     /// Another row pushed the rest down.
     Row,
-    Clear,
+    Clear {
+        points: u32,
+    },
     NextBoard,
 }
 
@@ -164,6 +183,16 @@ impl Sim {
         self.won() || self.board.lowest() >= LINE
     }
 
+    /// Whether the wool is within two rows of the line.
+    pub fn danger(&self) -> bool {
+        self.board.lowest() + 2 >= LINE
+    }
+
+    /// What the next points are multiplied by.
+    fn multiplier(&self) -> u32 {
+        self.streak + self.pace - 1
+    }
+
     /// Whether a ball can be fired now.
     pub fn ready(&self) -> bool {
         self.flying.is_none() && self.rest <= 0.0 && !self.over()
@@ -229,7 +258,7 @@ impl Sim {
             self.since_shot += STEP;
         }
         if input.fire && self.ready() {
-            self.quick_shot = self.since_shot <= QUICK_SHOT;
+            self.quick_shot = !self.relaxed && self.since_shot <= QUICK_SHOT;
             self.since_shot = 0.0;
             self.bounces = 0;
             self.brushed_y = None;
@@ -326,13 +355,15 @@ impl Sim {
             self.pace = 1;
             self.events.push(Event::Stick { at });
         } else {
-            self.pop(at, colour, &outcome);
+            self.pop(at, &outcome);
         }
 
         if self.board.balls().next().is_none() {
-            self.score += CLEAR_POINTS;
+            let seconds = if self.relaxed { 0 } else { self.clock as u32 };
+            let points = CLEAR_POINTS + seconds * SECOND_POINTS;
+            self.score += points;
             self.rest = REST;
-            self.events.push(Event::Clear);
+            self.events.push(Event::Clear { points });
             return;
         }
         // Change any waiting ball whose colour has gone from the board.
@@ -345,27 +376,25 @@ impl Sim {
         }
     }
 
-    fn pop(&mut self, at: Vec2, colour: usize, outcome: &Outcome) {
+    fn pop(&mut self, at: Vec2, outcome: &Outcome) {
         self.streak = (self.streak + 1).min(MOST_STREAK);
         self.pace = if self.quick_shot {
             (self.pace + 1).min(MOST_PACE)
         } else {
             1
         };
-        for (nth, place) in outcome.popped.iter().enumerate() {
-            let at = self.board.middle(*place);
-            self.events.push(Event::Pop { at, colour, nth });
-        }
-        for &(place, colour) in &outcome.dropped {
+        for (nth, &(place, ball)) in outcome.popped.iter().enumerate() {
             let at = self.board.middle(place);
-            self.events.push(Event::Drop { at, colour });
+            self.events.push(Event::Pop { at, ball, nth });
         }
-        let points = (outcome.popped.len() as u32 * POP_POINTS
-            + outcome.dropped.len() as u32 * DROP_POINTS)
-            * self.streak
-            * self.pace;
-        self.score += points;
-        self.events.push(Event::Scored { at, points });
+        for &(place, ball) in &outcome.dropped {
+            let at = self.board.middle(place);
+            self.events.push(Event::Drop { at, ball });
+        }
+        for place in &outcome.loosened {
+            let at = self.board.middle(*place);
+            self.events.push(Event::Loosen { at });
+        }
         let tight_gap = self.brushed_y.is_some_and(|y| y - at.y >= 2.0 * R);
         let skill = if self.bounces >= 3 {
             Some(Skill::TrickBank)
@@ -378,9 +407,12 @@ impl Sim {
         } else {
             None
         };
-        if let Some(skill) = skill {
-            self.events.push(Event::Skill(skill));
-        }
+        let (popped, dropped) = (outcome.popped.len(), outcome.dropped.len());
+        let points = (popped as u32 * POP_POINTS + dropped as u32 * DROP_POINTS)
+            * self.multiplier()
+            + skill.map_or(0, Skill::points);
+        self.score += points;
+        self.events.push(Event::Scored { at, points, skill });
     }
 
     fn add_row(&mut self) {
@@ -392,10 +424,10 @@ impl Sim {
         for column in 0..self.board.row_length(0) {
             let beside = column.checked_sub(1).and_then(|c| self.board.get((0, c)));
             let colour = match beside {
-                Some(colour) if self.chance(100) < 45 => colour,
+                Some(ball) if self.chance(100) < 45 => ball.colour,
                 _ => colours[self.chance(colours.len())],
             };
-            self.board.cells[0][column] = Some(colour);
+            self.board.cells[0][column] = Some(Ball::plain(colour));
         }
         self.events.push(Event::Row);
     }
@@ -419,6 +451,7 @@ impl Sim {
                 let outcome = board.put(place, colour);
                 let worth = outcome.popped.len() * 10
                     + outcome.dropped.len() * 20
+                    + outcome.loosened.len() * 8
                     + outcome.matching.min(3) * 8;
                 let worth = worth as f32 - board.lowest() as f32 * 6.0;
                 if worth > best.0 {
@@ -438,7 +471,7 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
-    use super::super::board::{LEFT, RIGHT};
+    use super::super::board::{Kind, LEFT, RIGHT};
     use super::*;
     use macroquad::math::vec2;
 
@@ -455,7 +488,9 @@ mod tests {
         sim.board = Board::empty();
         for (row, line) in rows.iter().enumerate() {
             for (column, letter) in line.chars().enumerate() {
-                sim.board.cells[row][column] = letter.to_digit(10).map(|colour| colour as usize);
+                sim.board.cells[row][column] = letter
+                    .to_digit(10)
+                    .map(|colour| Ball::plain(colour as usize));
             }
         }
         sim
@@ -525,7 +560,7 @@ mod tests {
         sim.board = game(&["....11.11...0"]).board;
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
-        assert_eq!((sim.score, sim.streak, sim.pace), (250, 2, 2));
+        assert_eq!((sim.score, sim.streak, sim.pace), (200, 2, 2));
         // Waiting longer than QUICK_SHOT resets the speed multiplier but keeps the streak.
         sim.board = game(&["....11.11...0"]).board;
         sim.loaded = 1;
@@ -533,7 +568,106 @@ mod tests {
             sim.step(Input::default());
         }
         shoot(&mut sim, Input::default());
-        assert_eq!((sim.score, sim.streak, sim.pace), (400, 3, 1));
+        assert_eq!((sim.score, sim.streak, sim.pace), (350, 3, 1));
+    }
+
+    /// Three of a colour with a ball of this kind on the end, joined to others.
+    fn three_with(kind: Kind) -> Board {
+        let mut board = game(&["0.112........", ".............", "............."]).board;
+        for column in 3..5 {
+            board.cells[0][column].as_mut().unwrap().kind = kind;
+        }
+        board
+    }
+
+    #[test]
+    fn a_bell_takes_its_neighbours_and_rings_the_next() {
+        let mut board = three_with(Kind::Bell);
+        board.cells[0][5] = Some(Ball::plain(3));
+        board.cells[0][6] = Some(Ball::plain(3));
+        // The 1 rings the 2, which takes the nearest 3.
+        let outcome = board.put((0, 1), 1);
+        assert_eq!((outcome.matching, outcome.popped.len()), (3, 5));
+        assert_eq!(board.balls().count(), 2);
+    }
+
+    #[test]
+    fn tangled_wool_matches_only_after_a_pop_beside_it() {
+        let mut board = three_with(Kind::Tangled);
+        let outcome = board.put((0, 1), 1);
+        assert_eq!((outcome.matching, outcome.popped.len()), (2, 0));
+        assert_eq!(board.get((0, 3)).unwrap().kind, Kind::Tangled);
+
+        let mut board = game(&["11.1........."]).board;
+        board.cells[0][3].as_mut().unwrap().kind = Kind::Tangled;
+        let outcome = board.put((0, 2), 1);
+        assert_eq!((outcome.popped.len(), outcome.loosened), (3, vec![(0, 3)]));
+        assert_eq!(board.get((0, 3)), Some(Ball::plain(1)));
+    }
+
+    #[test]
+    fn a_relaxed_game_has_no_reward_for_haste() {
+        let mut sim = game(&["....11.11...0"]);
+        sim.relaxed = true;
+        for _ in 0..2 {
+            sim.board = game(&["....11.11...0"]).board;
+            sim.loaded = 1;
+            shoot(&mut sim, Input::default());
+        }
+        assert_eq!((sim.streak, sim.pace), (2, 1));
+        sim.board = game(&["....11.11...."]).board;
+        sim.loaded = 1;
+        shoot(&mut sim, Input::default());
+        let points = CLEAR_POINTS;
+        assert!(sim.events.contains(&Event::Clear { points }));
+    }
+
+    #[test]
+    fn a_skill_shot_adds_its_bonus_once() {
+        let mut sim = game(&["....11.11...0"]);
+        sim.loaded = 1;
+        sim.streak = MOST_STREAK;
+        sim.pace = MOST_PACE;
+        sim.since_shot = 0.0;
+        sim.step(Input {
+            fire: true,
+            ..Input::default()
+        });
+        sim.bounces = 2;
+        while sim.flying.is_some() {
+            sim.step(Input::default());
+        }
+        let banked = |event: &Event| {
+            matches!(
+                event,
+                Event::Scored {
+                    skill: Some(Skill::Bank),
+                    ..
+                }
+            )
+        };
+        assert!(sim.events.iter().any(banked));
+        assert_eq!(sim.score, 5 * POP_POINTS * 8 + Skill::Bank.points());
+    }
+
+    #[test]
+    fn new_kinds_arrive_in_turn_and_the_top_row_stays_plain() {
+        for (number, level) in LEVELS.iter().enumerate() {
+            let sim = Sim::new(Start {
+                board: number,
+                ..from_seed(1)
+            });
+            let count_of = |kind| {
+                let balls = sim.board.balls();
+                balls.filter(|(_, ball)| ball.kind == kind).count()
+            };
+            let (bells, tangles) = (count_of(Kind::Bell), count_of(Kind::Tangled));
+            assert_eq!((bells, tangles), (level.bells * 2, level.tangles * 2));
+            assert_eq!(bells > 0, (5..10).contains(&number) || number >= 15);
+            assert_eq!(tangles > 0, number >= 10);
+            let top = sim.board.cells[0].iter().flatten();
+            assert!(top.clone().all(|ball| ball.kind == Kind::Plain));
+        }
     }
 
     #[test]

@@ -45,6 +45,8 @@ pub enum Sound {
     /// A fuse blowing.
     Zap,
     Power,
+    /// A clever shot: a quick run of bells.
+    Skill,
     /// A sleepy purr.
     Over,
     Select,
@@ -53,7 +55,7 @@ pub enum Sound {
 /// How many pitches `Sound::Pick` has.
 const PICKS: u8 = 6;
 
-const SINGLE: [Sound; 15] = [
+const SINGLE: [Sound; 16] = [
     Sound::Jump,
     Sound::AirJump,
     Sound::Land,
@@ -67,6 +69,7 @@ const SINGLE: [Sound; 15] = [
     Sound::Tick,
     Sound::Zap,
     Sound::Power,
+    Sound::Skill,
     Sound::Over,
     Sound::Select,
 ];
@@ -391,6 +394,16 @@ fn notes(sound: Sound, version: usize, rng: &RandGenerator) -> Vec<Note> {
                 ));
             }
             notes
+        }
+        Sound::Skill => {
+            let runs = [[12, 19, 24], [16, 19, 28], [12, 16, 24]];
+            let run = runs[version % runs.len()].into_iter().enumerate();
+            run.map(|(i, step)| {
+                let note = pitch(step);
+                let start = i as f32 * any(0.05, 0.07);
+                with(Voice::Bell, slide(start, 0.35, note, note, 0.2))
+            })
+            .collect()
         }
         // A yawn, a purr and a falling lullaby.
         Sound::Over => {

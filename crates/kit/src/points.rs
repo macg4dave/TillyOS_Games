@@ -82,10 +82,10 @@ impl Points {
     /// `points`, at a fresh readable tilt each time.
     pub fn add_score(&mut self, at: Vec2, points: u32) {
         let (size, choices, energy) = match points {
-            0..60 => (30.0, MUTED, 0.15),
-            60..150 => (40.0, GENTLE, 0.35),
-            150..300 => (52.0, BRIGHT, 0.55),
-            300..600 => (64.0, VIVID, 0.80),
+            0..200 => (30.0, MUTED, 0.15),
+            200..400 => (40.0, GENTLE, 0.35),
+            400..800 => (52.0, BRIGHT, 0.55),
+            800..1600 => (64.0, VIVID, 0.80),
             _ => (76.0, ELECTRIC, 1.0),
         };
         let colour = choices[rand::gen_range(0, choices.len())];

@@ -1,10 +1,11 @@
 //! Patches Pop: Patches bats wool at the wool above, and three alike pop.
 
 mod board;
+mod cheers;
 mod levels;
 mod sim;
 
-use board::{LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, TOP};
+use board::{Ball, Kind, LEFT, LINE_Y, PAW, R, RIGHT, ROW_HEIGHT, TOP};
 use kit::draw::Wool;
 use kit::input::{Action, held, pressed};
 use kit::{
@@ -13,7 +14,7 @@ use kit::{
 };
 use levels::BOARDS;
 use macroquad::prelude::*;
-use sim::{Event, Input, Sim, Skill};
+use sim::{Event, Input, Sim};
 
 pub const INFO: GameInfo = GameInfo {
     id: "patches-pop",
@@ -23,7 +24,7 @@ pub const INFO: GameInfo = GameInfo {
         "Pointer, or Left and Right: aim",
         "Click, Space or Up: fire",
         "Two-finger tap or Down: swap",
-        "Clear 20 boards. Mind the clock!",
+        "Quick shots and banks score more",
     ],
     relaxed: "No clock, no rush",
     music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
@@ -36,7 +37,7 @@ pub const INFO: GameInfo = GameInfo {
         Badge {
             id: "shot",
             name: "Sharp eyes",
-            how: "Score 400 with one shot",
+            how: "Score 2000 with one shot",
         },
         Badge {
             id: "win",
@@ -51,6 +52,7 @@ const WALL: Color = Color::from_hex(0xA58CC4);
 const STRIPE: Color = Color::from_hex(0x9A80BB);
 const BOX: Color = Color::from_hex(0x4B3D70);
 const FAINT: Color = Color::from_hex(0x7A6AA3);
+const TWINE: Color = Color::from_hex(0xE9DDF3);
 
 /// As wide as a ball is drawn: the picture has a little space around it.
 const BALL: f32 = R * 2.0 + 2.0;
@@ -65,209 +67,11 @@ const GRAVITY: f32 = 1900.0;
 /// Seconds spent aiming when the game plays itself.
 const DEMO_WAIT: f32 = 0.5;
 
-const SMALL_CHEERS: &[&str] = &[
-    "Not bad!",
-    "Boop!",
-    "Soft paws!",
-    "Steady on!",
-    "Tidy shot!",
-    "Easy peasy!",
-    "Little pop.",
-    "Cute shot.",
-    "Gentle tap.",
-    "Warming up.",
-    "Good start.",
-    "One by one.",
-    "Ooh, neat.",
-    "Pat pat.",
-    "Calm and steady.",
-    "Keep going!",
-    "Tiny pop!",
-    "Nice and easy.",
-    "That's a start.",
-    "Little nibble.",
-];
-
-const NICE_CHEERS: &[&str] = &[
-    "Nice, Patches!",
-    "Good paw!",
-    "Smooth!",
-    "Clean pop!",
-    "Bell-issimo!",
-    "Ooh, cheeky!",
-    "Right on!",
-    "Snappy!",
-    "Sweet aim!",
-    "Pop goes wool!",
-    "Cracking!",
-    "Spot on!",
-    "Nailed it!",
-    "Too smooth!",
-    "Lovely stuff!",
-    "First try!",
-    "Ding ding!",
-    "Top-notch!",
-    "Bosh!",
-    "Proper job!",
-    "Slick!",
-    "Paw-some!",
-    "Sharp eyes!",
-    "Boom!",
-    "Feline fine!",
-    "Style points!",
-];
-
-const GREAT_CHEERS: &[&str] = &[
-    "Purrfect, Patches!",
-    "Super effective!",
-    "Critical hit!",
-    "Combo time!",
-    "Cat-tastic!",
-    "Hat trick!",
-    "Big brain!",
-    "No scope!",
-    "Meow-velous!",
-    "Look at that!",
-    "Claw-some!",
-    "High score!",
-    "Wombo combo!",
-    "S-rank shot!",
-    "On fire!",
-    "Pure skill!",
-    "Mega pop!",
-    "Whisker-sharp!",
-    "Top bin!",
-    "Brilliant!",
-    "Pro gamer!",
-    "1-UP!",
-    "Level up!",
-    "Chef's kiss!",
-    "Gold bell luck!",
-    "Clutch shot!",
-    "Strike!",
-    "Bullseye!",
-];
-
-const HUGE_CHEERS: &[&str] = &[
-    "Go Patches!",
-    "KO!",
-    "MVP!",
-    "Ultra combo!",
-    "Wool-d class!",
-    "Monster pop!",
-    "New PB!",
-    "Grand slam!",
-    "Show-off!",
-    "Paws of fury!",
-    "Maximum purr!",
-    "Boss move!",
-    "Touchdown!",
-    "Certified pro!",
-    "What a chain!",
-    "Huge drop!",
-    "Massive pop!",
-    "Sensational!",
-];
-
-const EPIC_CHEERS: &[&str] = &[
-    "Unstoppable!",
-    "Legend!",
-    "Mind blown!",
-    "Godlike!",
-    "Jaw dropped!",
-    "Absolute unit!",
-    "Built different!",
-    "Giga-cat!",
-    "Hall of fame!",
-    "No way!",
-    "Unreal!",
-    "Are you seeing this?!",
-    "Total wipeout!",
-    "Purr-fect storm!",
-    "Legendary chain!",
-    "Patches the GOAT!",
-    "Off the charts!",
-    "World record?!",
-];
-
-const TRICK_BANK_CHEERS: &[&str] = &[
-    "Triple bank!",
-    "Pinball wizard!",
-    "Ricochet!",
-    "Trick shot!",
-    "Angle master!",
-    "Geometry!",
-    "Off the walls!",
-    "Billiard pro!",
-    "What a bounce!",
-    "3-wall bank!",
-];
-
-const BANK_CHEERS: &[&str] = &[
-    "Double bank!",
-    "Off the wall!",
-    "Sneaky angle!",
-    "Banked it!",
-    "Clean ricochet!",
-    "Calculated!",
-    "Sharp angle!",
-    "Snooker shot!",
-];
-
-const TIGHT_GAP_CHEERS: &[&str] = &[
-    "Thread the needle!",
-    "Tight squeeze!",
-    "Right through!",
-    "How'd that fit?!",
-    "Needle eye!",
-    "Squeezed in!",
-    "Laser aim!",
-    "Pixel perfect!",
-    "Through the gap!",
-    "Precision!",
-];
-
-const AVALANCHE_CHEERS: &[&str] = &[
-    "Avalanche!",
-    "Timber!",
-    "Dropped the lot!",
-    "Rain of wool!",
-    "Anchor snapped!",
-    "Gravity wins!",
-    "Down they go!",
-    "Chain reaction!",
-    "Clean cut!",
-    "Wool waterfall!",
-];
-
-const CLEAR_CHEERS: &[&str] = &[
-    "Clever Patches!",
-    "GG!",
-    "Flawless!",
-    "Clean sweep!",
-    "Checkmate!",
-    "Stage clear!",
-    "Victory!",
-    "Mission passed!",
-    "Speedrun!",
-    "Board wiped!",
-    "Catnap earned!",
-    "GG EZ!",
-    "You win that!",
-    "All clear!",
-    "Trophy time!",
-    "Purrfect clear!",
-    "Next board!",
-    "Champion!",
-    "Sweet victory!",
-    "100% cleared!",
-];
-
 /// A ball that has left the board: waiting to pop, or falling.
 struct Loose {
     at: Vec2,
     speed: Vec2,
-    colour: usize,
+    ball: Ball,
     /// For a ball that pops: seconds until then, and its place in the group.
     pops: Option<(f32, usize)>,
 }
@@ -336,13 +140,13 @@ impl PatchesPop {
                 self.nudge = at;
                 kit.sounds.play(Sound::Thump);
             }
-            Event::Pop { at, colour, nth } => self.loose.push(Loose {
+            Event::Pop { at, ball, nth } => self.loose.push(Loose {
                 at,
                 speed: Vec2::ZERO,
-                colour,
+                ball,
                 pops: Some((nth as f32 * POP_GAP, nth)),
             }),
-            Event::Drop { at, colour } => {
+            Event::Drop { at, ball } => {
                 let speed = vec2(
                     rand::gen_range(-90.0, 90.0),
                     rand::gen_range(-260.0, -120.0),
@@ -350,36 +154,31 @@ impl PatchesPop {
                 self.loose.push(Loose {
                     at,
                     speed,
-                    colour,
+                    ball,
                     pops: None,
                 });
             }
-            Event::Scored { at, points } => {
+            Event::Loosen { at } => {
+                kit.bursts.throw(at, 6, 160.0, TWINE);
+                kit.sounds.play(Sound::Rustle);
+            }
+            Event::Scored { at, points, skill } => {
                 self.points.add_score(at, points);
                 self.best_shot = self.best_shot.max(points);
-                match points {
-                    0 => {}
-                    1..60 => self.ruby.cheer_from(SMALL_CHEERS),
-                    60..150 => self.ruby.cheer_from(NICE_CHEERS),
-                    150..300 => self.ruby.cheer_from(GREAT_CHEERS),
-                    300..600 => self.ruby.cheer_from(HUGE_CHEERS),
-                    _ => self.ruby.cheer_from(EPIC_CHEERS),
+                self.ruby.cheer_from(cheers::for_shot(points, skill));
+                if skill.is_some() {
+                    kit.sounds.play(Sound::Skill);
                 }
             }
-            Event::Skill(skill) => self.ruby.cheer_from(match skill {
-                Skill::TrickBank => TRICK_BANK_CHEERS,
-                Skill::Bank => BANK_CHEERS,
-                Skill::TightGap => TIGHT_GAP_CHEERS,
-                Skill::Avalanche => AVALANCHE_CHEERS,
-            }),
             Event::Tick => kit.sounds.play(Sound::Tick),
             Event::Row => {
                 kit.screen.shake(6.0);
                 self.slide = ROW_HEIGHT;
                 kit.sounds.play(Sound::Rustle);
             }
-            Event::Clear => {
-                self.ruby.cheer_from(CLEAR_CHEERS);
+            Event::Clear { points } => {
+                self.points.add_score(vec2(WIDTH / 2.0, 300.0), points);
+                self.ruby.cheer_from(cheers::CLEAR);
                 kit.sounds.play(Sound::Power);
             }
             Event::NextBoard => self.slide = LINE_Y,
@@ -395,7 +194,11 @@ impl PatchesPop {
                     return true;
                 }
                 kit.sounds.play(Sound::Pick(*nth as u8 % 6));
-                kit.bursts.throw(ball.at, 9, 260.0, yarn(ball.colour));
+                kit.bursts.throw(ball.at, 9, 260.0, yarn(ball.ball.colour));
+                if ball.ball.kind == Kind::Bell {
+                    kit.bursts.throw(ball.at, 12, 420.0, palette::GOLD);
+                    kit.sounds.play(Sound::Clink);
+                }
                 return false;
             }
             ball.speed.y += GRAVITY * STEP;
@@ -404,30 +207,31 @@ impl PatchesPop {
         });
     }
 
-    /// Every ball in sight: its middle, its spin and its colour.
-    fn balls(&self) -> Vec<(Vec2, f32, usize)> {
+    /// Every ball in sight: its middle, its spin and what it is.
+    fn balls(&self) -> Vec<(Vec2, f32, Ball)> {
         let still = |colour: usize| colour as f32 * 0.17;
         let strength = (1.0 - self.settled / 0.18).max(0.0) * 7.0;
         let up = vec2(0.0, self.slide);
-        let board = self.sim.board.balls().map(|(at, colour)| {
+        let board = self.sim.board.balls().map(|(at, ball)| {
             let away = at - self.nudge;
             let near = (1.0 - away.length() / 110.0).max(0.0);
             let nudged = at + away.normalize_or_zero() * near * strength;
-            (nudged - up, still(colour), colour)
+            (nudged - up, still(ball.colour), ball)
         });
-        let loose = self.loose.iter().map(|ball| {
-            let spin = ball.pops.map_or(self.clock * 1.5, |_| 0.0);
-            (ball.at, still(ball.colour) + spin, ball.colour)
+        let loose = self.loose.iter().map(|loose| {
+            let spin = loose.pops.map_or(self.clock * 1.5, |_| 0.0);
+            (loose.at, still(loose.ball.colour) + spin, loose.ball)
         });
         let flying = self.sim.flying.iter().map(|(flight, colour)| {
             let spin = self.clock * 2.5;
-            (flight.at, spin, *colour)
+            (flight.at, spin, Ball::plain(*colour))
         });
         // The next ball rolls into place after a shot.
         let rolled = (self.fired / 0.18).min(1.0);
         let (loaded, next) = (self.sim.loaded, self.sim.next);
-        let loaded = (NEXT.lerp(PAW, rolled), still(loaded) - rolled, loaded);
-        let next = (rolled >= 1.0).then_some((NEXT, still(next), next));
+        let place = NEXT.lerp(PAW, rolled);
+        let loaded = (place, still(loaded) - rolled, Ball::plain(loaded));
+        let next = (rolled >= 1.0).then_some((NEXT, still(next), Ball::plain(next)));
         board
             .chain(loose)
             .chain(flying)
@@ -453,10 +257,17 @@ impl PatchesPop {
             draw_rectangle(edge + 4.0, -40.0, 12.0, tall, palette::WOOD);
         }
         draw_lid();
-        // The line the wool must not cross, as a row of stitches.
+        // The line the wool must not cross, as a row of stitches. It
+        // wobbles when the wool comes near.
         for i in 0..22_u8 {
             let x = LEFT + 8.0 + f32::from(i) * 29.5;
-            draw_rectangle(x, LINE_Y - 2.0, 16.0, 4.0, palette::CORAL);
+            let (lift, thick, colour) = if self.sim.danger() {
+                let wave = (self.clock * 9.0 + f32::from(i) * 0.9).sin();
+                (wave * 5.0, 7.0, palette::GOLD)
+            } else {
+                (0.0, 4.0, palette::CORAL)
+            };
+            draw_rectangle(x, LINE_Y + lift - thick / 2.0, 16.0, thick, colour);
         }
         draw::panel(
             Rect::new(NEXT.x - 42.0, NEXT.y - 34.0, 84.0, 100.0),
@@ -478,14 +289,54 @@ impl PatchesPop {
     }
 
     fn draw_patches(&self) {
-        // She reaches out to bat the ball, then sits back. Patches is smaller than Dusty.
-        let frame = if self.fired < 0.22 { 7 } else { 4 };
+        // She reaches out to bat the ball, then sits back, or crouches and
+        // shivers when the wool comes near. Patches is smaller than Dusty.
+        let worried = self.sim.danger();
+        let frame = match (self.fired < 0.22, worried) {
+            (true, _) => 7,
+            (false, true) => 6,
+            (false, false) => 4,
+        };
+        let shiver = if worried {
+            (self.clock * 45.0).sin() * 1.5
+        } else {
+            0.0
+        };
         let breath = 1.0 + (self.clock * 2.5).sin() * 0.008;
         let pose = draw::Pose {
             squash: breath,
             ..Default::default()
         };
-        draw::standing_frame(&self.patches, frame, 9, PATCHES_FEET, 176.0, pose);
+        let feet = PATCHES_FEET + vec2(shiver, 0.0);
+        draw::standing_frame(&self.patches, frame, 9, feet, 176.0, pose);
+    }
+
+    /// Says what the special wool on this board does.
+    fn draw_key(&self, kit: &Kit) {
+        let middle = (RIGHT + 20.0 + WIDTH) / 2.0;
+        let lines = [
+            (Kind::Bell, "Pops all", "around it"),
+            (Kind::Tangled, "Pop beside", "it to free it"),
+        ];
+        let here = |kind| self.sim.board.balls().any(|(_, ball)| ball.kind == kind);
+        let lines = lines.into_iter().filter(|(kind, ..)| here(*kind));
+        for ((kind, first, second), y) in lines.zip([24.0, 130.0]) {
+            let at = vec2(middle - 74.0, y + 46.0);
+            let ball = Ball { colour: 0, kind };
+            kit.screen.opaque(|| {
+                draw::panel(
+                    Rect::new(middle - 114.0, y, 228.0, 92.0),
+                    20.0,
+                    palette::INK,
+                );
+            });
+            self.wool.draw(0.0, at, BALL, yarn(ball.colour));
+            kit.screen.opaque(|| draw_marks(&[(at, 0.0, ball)]));
+            for (text, y) in [(first, y + 40.0), (second, y + 68.0)] {
+                kit.screen
+                    .text(text, middle + 36.0, y, 24.0, palette::PAPER, Align::Centre);
+            }
+        }
     }
 
     fn draw_status(&self, kit: &Kit) {
@@ -590,13 +441,11 @@ impl Game for PatchesPop {
         kit.screen.opaque(|| self.draw_guide());
         // All the wool, then all the badges, so each goes to the GPU in one go.
         let balls = self.balls();
-        for (at, spin, colour) in &balls {
-            self.wool.draw(*spin, *at, BALL, yarn(*colour));
+        for (at, spin, ball) in &balls {
+            self.wool.draw(*spin, *at, BALL, yarn(ball.colour));
         }
         kit.screen.opaque(|| {
-            for (at, _, colour) in &balls {
-                draw_badge(*at, *colour);
-            }
+            draw_marks(&balls);
             // The top of the box hides wool that is still sliding in.
             if self.slide > 0.0 {
                 draw_lid();
@@ -604,6 +453,7 @@ impl Game for PatchesPop {
             kit.bursts.draw();
         });
         self.ruby.draw(&kit.screen, (RIGHT + 20.0 + WIDTH) / 2.0);
+        self.draw_key(kit);
         self.draw_status(kit);
     }
 
@@ -618,7 +468,7 @@ impl Game for PatchesPop {
     fn earned(&self, badge: &str) -> bool {
         match badge {
             "streak" => self.sim.streak >= 5,
-            "shot" => self.best_shot >= 400,
+            "shot" => self.best_shot >= 2000,
             "win" => self.sim.won(),
             _ => false,
         }
@@ -636,6 +486,50 @@ impl Game for PatchesPop {
 /// The wool for each colour in the rules, the most different ones first.
 fn yarn(colour: usize) -> Color {
     palette::yarn([0, 2, 5, 3, 1, 6][colour % 6])
+}
+
+/// What tells one ball from another: string if it is tangled, the label for its
+/// colour, and a bell if it holds one.
+fn draw_marks(balls: &[(Vec2, f32, Ball)]) {
+    for (at, _, ball) in balls {
+        if ball.kind == Kind::Tangled {
+            draw_string(*at);
+        }
+        draw_badge(*at, ball.colour);
+    }
+    // Last, as they hang over the balls beside them.
+    for (at, _, ball) in balls {
+        if ball.kind == Kind::Bell {
+            draw_bell(*at + vec2(15.0, 12.0));
+        }
+    }
+}
+
+/// String tied around a ball like a parcel.
+fn draw_string(at: Vec2) {
+    for (thick, colour) in [(7.0, palette::INK), (4.0, TWINE)] {
+        for turn in 0..4_u8 {
+            let out = Vec2::from_angle(f32::from(turn) * std::f32::consts::FRAC_PI_2 + 0.35);
+            let (middle, along) = (at + out * 11.0, out.perp() * 22.0);
+            let (a, b) = (middle - along, middle + along);
+            draw_line(a.x, a.y, b.x, b.y, thick, colour);
+        }
+    }
+}
+
+/// A little gold bell with a dark outline.
+fn draw_bell(at: Vec2) {
+    let Vec2 { x, y } = at;
+    for (grow, colour) in [(2.5, palette::INK), (0.0, palette::GOLD)] {
+        draw_poly(x, y + 9.0, 10, 3.5 + grow, 0.0, colour);
+        draw_poly(x, y - 3.0, 16, 7.5 + grow, 0.0, colour);
+        let (top, low) = (7.5 + grow, 11.0 + grow);
+        let (a, b) = (vec2(x - top, y - 3.0), vec2(x + top, y - 3.0));
+        let (c, d) = (vec2(x + low, y + 7.0 + grow), vec2(x - low, y + 7.0 + grow));
+        draw_triangle(a, b, c, colour);
+        draw_triangle(a, c, d, colour);
+    }
+    draw_rectangle(x - 9.0, y + 3.0, 18.0, 1.5, palette::INK);
 }
 
 /// A label with a shape for each colour, to tell the wool apart without it.

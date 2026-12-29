@@ -1,6 +1,6 @@
 //! The twenty puzzle boards of Patches Pop and their layout patterns.
 
-use super::board::{Board, Place};
+use super::board::{Ball, Board, Kind, Place};
 use macroquad::rand::RandGenerator;
 
 #[derive(Clone, Copy)]
@@ -27,6 +27,9 @@ pub struct Level {
     /// How far ahead the aim guide shows, in pixels.
     pub guide: f32,
     pub pattern: Pattern,
+    /// How many balls on each side hold a bell, and how many are tangled.
+    pub bells: usize,
+    pub tangles: usize,
 }
 
 const fn level(rows: usize, colours: usize, seconds: f32, guide: f32, pattern: Pattern) -> Level {
@@ -36,31 +39,44 @@ const fn level(rows: usize, colours: usize, seconds: f32, guide: f32, pattern: P
         seconds,
         guide,
         pattern,
+        bells: 0,
+        tangles: 0,
+    }
+}
+
+impl Level {
+    const fn with(self, bells: usize, tangles: usize) -> Level {
+        Level {
+            bells,
+            tangles,
+            ..self
+        }
     }
 }
 
 /// Twenty puzzle boards, each a little harder, with shapes that reward chains.
+/// Bells come in at board 6, tangles at board 11, and both from board 16.
 pub const LEVELS: [Level; 20] = [
     level(4, 3, 36.0, 310.0, Pattern::Clumps),
     level(4, 3, 35.5, 300.0, Pattern::Pillars),
     level(5, 3, 35.0, 290.0, Pattern::Arches),
     level(5, 3, 34.5, 280.0, Pattern::Diamonds),
     level(5, 4, 34.0, 270.0, Pattern::Chevrons),
-    level(5, 4, 33.5, 260.0, Pattern::Chandelier),
-    level(6, 4, 33.0, 250.0, Pattern::Pillars),
-    level(6, 4, 32.5, 240.0, Pattern::Arches),
-    level(6, 4, 32.0, 230.0, Pattern::Diamonds),
-    level(6, 5, 31.5, 220.0, Pattern::Chevrons),
-    level(6, 5, 31.0, 210.0, Pattern::Chandelier),
-    level(7, 5, 30.5, 200.0, Pattern::Clumps),
-    level(7, 5, 30.0, 190.0, Pattern::Pillars),
-    level(7, 5, 29.5, 180.0, Pattern::Arches),
-    level(7, 5, 29.0, 170.0, Pattern::Diamonds),
-    level(7, 6, 28.5, 160.0, Pattern::Chevrons),
-    level(7, 6, 28.0, 150.0, Pattern::Chandelier),
-    level(8, 6, 27.5, 140.0, Pattern::Pillars),
-    level(8, 6, 27.0, 130.0, Pattern::Arches),
-    level(8, 6, 26.5, 120.0, Pattern::Chandelier),
+    level(5, 4, 33.5, 260.0, Pattern::Chandelier).with(1, 0),
+    level(6, 4, 33.0, 250.0, Pattern::Pillars).with(1, 0),
+    level(6, 4, 32.5, 240.0, Pattern::Arches).with(2, 0),
+    level(6, 4, 32.0, 230.0, Pattern::Diamonds).with(2, 0),
+    level(6, 5, 31.5, 220.0, Pattern::Chevrons).with(2, 0),
+    level(6, 5, 31.0, 210.0, Pattern::Chandelier).with(0, 1),
+    level(7, 5, 30.5, 200.0, Pattern::Diamonds).with(0, 2),
+    level(7, 5, 30.0, 190.0, Pattern::Pillars).with(0, 2),
+    level(7, 5, 29.5, 180.0, Pattern::Arches).with(0, 3),
+    level(7, 5, 29.0, 170.0, Pattern::Diamonds).with(0, 3),
+    level(7, 6, 28.5, 160.0, Pattern::Chevrons).with(1, 2),
+    level(7, 6, 28.0, 150.0, Pattern::Chandelier).with(1, 2),
+    level(8, 6, 27.5, 140.0, Pattern::Pillars).with(2, 3),
+    level(8, 6, 27.0, 130.0, Pattern::Arches).with(2, 3),
+    level(8, 6, 26.5, 120.0, Pattern::Chandelier).with(2, 4),
 ];
 
 pub const BOARDS: usize = LEVELS.len();
@@ -135,15 +151,42 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                 }
             };
             if let Some(colour) = colour {
-                board.cells[row][column] = Some(colour);
-                board.cells[row][length - 1 - column] = Some(colour);
+                board.cells[row][column] = Some(Ball::plain(colour));
+                board.cells[row][length - 1 - column] = Some(Ball::plain(colour));
             }
         }
     }
     // Drop anything not anchored to the top row.
-    let loose = board.loose();
-    board.remove(&loose);
+    board.take(&board.loose());
+    hide(&mut board, Kind::Bell, level.bells, rng);
+    hide(&mut board, Kind::Tangled, level.tangles, rng);
     board
+}
+
+/// Turns `count` plain balls on each side into another kind. The top row stays
+/// plain, so there is always an anchor to cut.
+fn hide(board: &mut Board, kind: Kind, count: usize, rng: &RandGenerator) {
+    for _ in 0..count {
+        let plain: Vec<Place> = board
+            .places()
+            .filter(|&(row, column)| row > 0 && column < board.row_length(row) / 2)
+            .filter(|place| {
+                board
+                    .get(*place)
+                    .is_some_and(|ball| ball.kind == Kind::Plain)
+            })
+            .collect();
+        if plain.is_empty() {
+            return;
+        }
+        let (row, column) = plain[chance(rng, plain.len())];
+        let mirrored = board.row_length(row) - 1 - column;
+        for column in [column, mirrored] {
+            if let Some(ball) = &mut board.cells[row][column] {
+                ball.kind = kind;
+            }
+        }
+    }
 }
 
 fn chance(rng: &RandGenerator, below: usize) -> usize {
@@ -164,7 +207,7 @@ fn shuffled_colours(colours: usize, rng: &RandGenerator) -> Vec<usize> {
 fn clump(board: &Board, place: Place, colours: usize, rng: &RandGenerator) -> usize {
     let near: Vec<usize> = board
         .neighbours(place)
-        .filter_map(|near| board.get(near))
+        .filter_map(|near| Some(board.get(near)?.colour))
         .collect();
     if !near.is_empty() && chance(rng, 100) < 45 {
         near[chance(rng, near.len())]

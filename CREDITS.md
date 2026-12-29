@@ -40,7 +40,7 @@ The files in `assets/sounds` are short pieces of these recordings, with less bac
 
 ### Bubble Shooter, by MoBeReal
 
-The board in [`patches_pop/board.rs`](crates/pack/src/games/patches_pop/board.rs) and [`patches_pop/sim.rs`](crates/pack/src/games/patches_pop/sim.rs) (nested rows, matching, loose balls, and how a ball flies and settles) is adapted from [`src/grid.rs` and `src/game.rs`](https://github.com/MoBeReal/mobe-bubble-shooter/tree/263d5578ebf604aa383878953e2c725cf2d6f89f/src), commit `263d557`.
+The board in [`patches_pop/board.rs`](crates/pack/src/games/patches_pop/board.rs) and [`patches_pop/sim.rs`](crates/pack/src/games/patches_pop/sim.rs) (nested rows, matching, loose balls, bells that ring each other, tangled wool, and how a ball flies and settles) is adapted from [`src/grid.rs` and `src/game.rs`](https://github.com/MoBeReal/mobe-bubble-shooter/tree/263d5578ebf604aa383878953e2c725cf2d6f89f/src), commit `263d557`.
 
 > MIT License
 >
