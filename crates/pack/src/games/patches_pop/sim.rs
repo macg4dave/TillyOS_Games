@@ -512,20 +512,28 @@ impl Sim {
         self.events.push(Event::Row);
     }
 
+    /// Every place a ball can reach, each with one aim that gets it there.
+    fn in_reach(&self) -> Vec<(f32, Place)> {
+        const ANGLES: i32 = 60;
+        let mut found: Vec<(f32, Place)> = Vec::new();
+        for i in -ANGLES..=ANGLES {
+            let angle = i as f32 / ANGLES as f32 * WIDEST;
+            if let Some(place) = self.trace(angle).1
+                && !found.iter().any(|(_, other)| *other == place)
+            {
+                found.push((angle, place));
+            }
+        }
+        found
+    }
+
     /// Plays a sensible shot, for demos and tests.
     pub fn autopilot(&self) -> Input {
         if !self.ready() {
             return Input::default();
         }
-        const ANGLES: i32 = 60;
-        let mut tried = Vec::new();
         let mut best = (f32::MIN, Input::default());
-        for i in -ANGLES..=ANGLES {
-            let angle = i as f32 / ANGLES as f32 * WIDEST;
-            let Some(place) = self.trace(angle).1.filter(|place| !tried.contains(place)) else {
-                continue;
-            };
-            tried.push(place);
+        for (angle, place) in self.in_reach() {
             for (swap, colour) in [(false, self.loaded), (true, self.next)] {
                 let mut board = self.board.clone();
                 let outcome = board.put(place, colour);
@@ -899,6 +907,96 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The fewest shots found that clear a board, if every ball is the one
+    /// wanted. Follows the most promising boards after each shot.
+    fn fewest_shots(number: usize, most: usize) -> Option<usize> {
+        const FOLLOWED: usize = 60;
+        let mut sim = Sim::new(Start {
+            board: number,
+            ..from_seed(1)
+        });
+        let mut boards = vec![sim.board.clone()];
+        for shots in 1..=most {
+            let mut after = Vec::new();
+            for board in boards {
+                sim.board = board;
+                for (_, place) in sim.in_reach() {
+                    for colour in sim.board.colours() {
+                        let mut board = sim.board.clone();
+                        if board.put(place, colour).popped.is_empty() {
+                            continue;
+                        }
+                        board.swap_tones();
+                        after.push((board.balls().count(), board));
+                    }
+                }
+            }
+            after.sort_by_key(|(left, _)| *left);
+            if after.first().is_some_and(|(left, _)| *left == 0) {
+                return Some(shots);
+            }
+            after.dedup_by(|(_, a), (_, b)| a.cells == b.cells);
+            after.truncate(FOLLOWED);
+            boards = after.into_iter().map(|(_, board)| board).collect();
+        }
+        None
+    }
+
+    /// The boards made of long hanging chains.
+    const CHAINS: [usize; 8] = [1, 4, 8, 12, 19, 23, 27, 29];
+
+    #[test]
+    fn every_chain_board_can_be_cleared_in_few_shots() {
+        let mut wrong = Vec::new();
+        for number in CHAINS {
+            let par = Sim::new(Start {
+                board: number,
+                ..from_seed(1)
+            })
+            .par;
+            let shots = fewest_shots(number, par / 2);
+            println!("board {number}: {shots:?} shots, par {par}");
+            if shots.is_none_or(|shots| shots < 2) {
+                wrong.push(number);
+            }
+        }
+        assert!(wrong.is_empty(), "boards {wrong:?}");
+    }
+
+    #[test]
+    fn a_careful_shot_brings_down_a_chain() {
+        let mut wrong = Vec::new();
+        // The most that goes with one of the first two balls it deals.
+        for number in CHAINS {
+            let mut sim = Sim::new(Start {
+                board: number,
+                ..from_seed(1)
+            });
+            let mut most = 0;
+            for shot in 0..2 {
+                let falls = sim.in_reach().into_iter().map(|(angle, place)| {
+                    let outcome = sim.board.clone().put(place, sim.loaded);
+                    (outcome.dropped.len(), outcome.popped.len(), angle)
+                });
+                let best = falls.max_by_key(|(dropped, popped, _)| dropped + popped);
+                let (dropped, popped, angle) = best.unwrap();
+                println!("board {number}, shot {shot}: {popped} pop, {dropped} drop at {angle}");
+                most = most.max(dropped + popped);
+                shoot(
+                    &mut sim,
+                    Input {
+                        aim: Some(angle),
+                        ..Input::default()
+                    },
+                );
+            }
+            if most < 8 {
+                wrong.push(number);
+            }
+        }
+        assert!(wrong.is_empty(), "boards {wrong:?}");
     }
 
     #[test]

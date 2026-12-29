@@ -7,12 +7,8 @@ use macroquad::rand::RandGenerator;
 pub enum Pattern {
     /// Classic symmetric clumps.
     Clumps,
-    /// Vertical hanging columns with colour anchors at the top.
-    Pillars,
     /// Open arches where bank shots reach the top anchors.
     Arches,
-    /// Hanging diamond clusters suspended from narrow necks.
-    Diamonds,
     /// Diagonal colour veins that open lanes as they pop.
     Chevrons,
     /// A central chandelier with side pendants on 2-ball anchors.
@@ -172,6 +168,122 @@ const GOOD_TIMING: Drawing = Drawing {
     lines: &["uu.vvvvvvv.uu", "#..cBbbBc..#", "#..c.....c..#"],
 };
 
+// Chains. Long strings of wool hang from a few balls. Popping the easy wool low
+// down takes a link or two; one careful shot at the top brings down the lot.
+
+/// The straight way up between the middle chains cuts both of them.
+const CHAINS: Drawing = Drawing {
+    balls: "ba",
+    lines: &[
+        ".aa.bb.bb.aa.", //
+        ".c..c..c..c.",
+        ".c..c...c..c.",
+        ".b..a..a..b.",
+        ".b..a...a..b.",
+    ],
+};
+
+/// One garland hangs from both ends, so it takes a cut on each side. The bells
+/// at the bottom are easy to ring, but leave the ends hanging.
+const GARLAND: Drawing = Drawing {
+    balls: "cc",
+    lines: &[
+        "..cc.bbb.cc..",
+        "..a......a..",
+        "...a.....a...",
+        "...aB..Ba...",
+        ".....BBB.....",
+    ],
+};
+
+/// String ties the middle to the top. The side chains are full of it too, but
+/// fall whole when cut above it.
+const TIED_CHAINS: Drawing = Drawing {
+    balls: "ba",
+    lines: &[
+        ".aa..bbb..aa.",
+        ".c...33...c.",
+        ".c....b....c.",
+        "3....bb....3",
+        "aa.........aa",
+        "d..........d",
+    ],
+};
+
+/// Nothing pops the tins, so each chain has to be cut at the top, through the lane
+/// beside it. The middle comes apart a link at a time.
+const HEAVY_CHAINS: Drawing = Drawing {
+    balls: "ec",
+    lines: &[
+        "bb.ccaaacc.bb",
+        "#..#.ee.#..#",
+        "#..d..B..d..#",
+        "a..#.ee.#..a",
+        "a..dd.a.dd..a",
+        "#..#....#..#",
+    ],
+};
+
+/// The tins hang from wool that matches nothing until the dye makes it match.
+/// The clocks have to fall with them, not pop.
+const DYED_CHAINS: Drawing = Drawing {
+    balls: "aa",
+    lines: &[
+        "dd..cbebc..dd",
+        "i...cnnc...i",
+        ".b..#...#..b.",
+        ".e..b..b..e.",
+        ".e..#...#..e.",
+        "#...e..e...#",
+        "b...i...i...b",
+    ],
+};
+
+/// The way to the middle is one ball wide. The side chains hang from two-tone
+/// wool, so the colour that cuts them depends on the shot.
+const TIMED_CHAINS: Drawing = Drawing {
+    balls: "da",
+    lines: &[
+        ".uu..vcv..uu.",
+        ".e...dd...e.",
+        ".e...2.2...e.",
+        "uu..h..h..uu",
+        "u...c...c...u",
+        "....c..c....",
+    ],
+};
+
+/// Each side is a fuse of bells: ring any one and they all go, and the tins
+/// with them.
+const FUSES: Drawing = Drawing {
+    balls: "af",
+    lines: &[
+        "ee..cdddc..ee",
+        "3...BffB...3",
+        "3...C.f.C...3",
+        "#..#A..A#..#",
+        "#..dA...Ad..#",
+        "d..aa..aa..d",
+        "d..#.....#..d",
+    ],
+};
+
+/// The longest chains, with clocks halfway down. The easy match at the bottom
+/// pops the clocks and wastes them, while a cut at the top drops them all.
+const LONG_CHAINS: Drawing = Drawing {
+    balls: "bb",
+    lines: &[
+        ".bb..ddd..bb.",
+        ".4...ee...4.",
+        ".4....E....4.",
+        ".ic..ff..ci.",
+        ".ah...e...ha.",
+        ".ah..aa..ha.",
+        ".c....A....c.",
+        ".c........c.",
+    ],
+};
+
 use Kind::{Bell, Clock, Dye, Knotted, Tin, TwoTone};
 
 /// The puzzle boards, with shapes that reward chains. Each is a little harder
@@ -179,36 +291,35 @@ use Kind::{Bell, Clock, Dye, Knotted, Tin, TwoTone};
 /// special ball, so there is room to explain them all beside it.
 pub const LEVELS: [Level; 32] = [
     level(4, 3, 45.0, 340.0, Pattern::Clumps),
-    level(4, 3, 44.5, 336.0, Pattern::Pillars),
+    drawn(3, 44.5, 336.0, CHAINS),
     drawn(3, 44.0, 332.0, MEET_BELLS),
     level(5, 3, 43.5, 328.0, Pattern::Arches).with(&[Bell]),
-    level(5, 3, 43.0, 324.0, Pattern::Diamonds).with(&[Bell]),
+    drawn(3, 43.0, 324.0, GARLAND),
     level(5, 4, 42.5, 320.0, Pattern::Chevrons).with(&[Bell, Bell]),
     drawn(4, 42.0, 316.0, MEET_TANGLES),
     level(5, 4, 41.5, 312.0, Pattern::Chandelier).with(&[Knotted, Knotted]),
-    level(6, 4, 41.0, 308.0, Pattern::Pillars).with(&[Knotted, Knotted, Knotted]),
+    drawn(4, 41.0, 308.0, TIED_CHAINS),
     drawn(5, 40.5, 304.0, BELLS_AND_TANGLES),
     level(6, 5, 40.0, 300.0, Pattern::Arches).with(&[Bell, Knotted, Knotted, Knotted]),
     drawn(5, 39.5, 296.0, MEET_TINS),
-    level(6, 5, 39.0, 292.0, Pattern::Diamonds).with(&[Tin, Tin]),
+    drawn(5, 39.0, 292.0, HEAVY_CHAINS),
     level(6, 5, 38.5, 288.0, Pattern::Chevrons).with(&[Tin, Tin, Tin, Bell]),
     drawn(5, 38.0, 284.0, PANTRY),
     drawn(5, 37.8, 283.0, MEET_CLOCKS),
     level(6, 5, 37.6, 281.0, Pattern::Arches).with(&[Clock, Clock, Tin]),
     drawn(5, 37.5, 280.0, MEET_DYE),
     level(6, 5, 37.0, 276.0, Pattern::Chandelier).with(&[Dye, Dye]),
-    level(7, 5, 36.5, 272.0, Pattern::Pillars).with(&[Dye, Dye, Tin, Tin, Clock]),
+    drawn(5, 36.5, 272.0, DYED_CHAINS),
     level(7, 5, 36.0, 268.0, Pattern::Arches).with(&[Dye, Dye, Knotted, Knotted, Knotted]),
     drawn(5, 35.5, 264.0, DYE_WORKS),
     drawn(5, 35.0, 260.0, MEET_TWO_TONE),
-    level(7, 5, 34.5, 256.0, Pattern::Diamonds).with(&[TwoTone, TwoTone, TwoTone]),
+    drawn(5, 34.5, 256.0, TIMED_CHAINS),
     level(7, 5, 34.0, 252.0, Pattern::Chevrons).with(&[TwoTone, TwoTone, TwoTone, Bell, Clock]),
     level(7, 5, 33.5, 248.0, Pattern::Chandelier).with(&[TwoTone, TwoTone, Dye, Dye]),
     drawn(5, 33.0, 244.0, GOOD_TIMING),
-    level(7, 6, 31.0, 240.0, Pattern::Pillars).with(&[Bell, Knotted, Knotted, Knotted, Tin, Tin]),
+    drawn(6, 31.0, 240.0, FUSES),
     level(7, 6, 29.5, 236.0, Pattern::Arches).with(&[Dye, TwoTone, TwoTone, TwoTone, Tin, Tin]),
-    level(8, 6, 28.0, 232.0, Pattern::Diamonds)
-        .with(&[Bell, Bell, Clock, Clock, Knotted, Knotted, Knotted]),
+    drawn(6, 28.0, 232.0, LONG_CHAINS),
     level(8, 6, 26.5, 228.0, Pattern::Chevrons)
         .with(&[Bell, TwoTone, TwoTone, TwoTone, Knotted, Knotted, Knotted]),
     level(8, 6, 25.0, 224.0, Pattern::Chandelier)
@@ -237,16 +348,6 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
                     .chars()
                     .nth(column)
                     .and_then(|letter| read(letter, &palette)),
-                Pattern::Pillars => {
-                    // Columns of two with a gap between; top row is the anchor colour.
-                    if column % 3 == 2 && row > 0 {
-                        None
-                    } else {
-                        let group = column / 3;
-                        let band = usize::from(row >= 2);
-                        Some(Ball::plain(palette[(group * 2 + band) % colours]))
-                    }
-                }
                 Pattern::Arches => {
                     // Arches with open pockets underneath for bank shots.
                     let pocket = (column == 2 || column == 3) && row >= 2;
@@ -255,18 +356,6 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
                     } else {
                         let band = (row / 2 + column / 2) % colours;
                         Some(Ball::plain(palette[band]))
-                    }
-                }
-                Pattern::Diamonds => {
-                    // Narrow necks at row 0 widen into hanging diamond clusters.
-                    let neck = row == 0 && (column == 0 || column == 3 || column == 4);
-                    let cut = row >= 3 && (column == 0 || column == 4);
-                    if neck || cut {
-                        None
-                    } else {
-                        let cluster = usize::from(column >= 3);
-                        let ring = usize::from(row >= 2);
-                        Some(Ball::plain(palette[(cluster * 2 + ring) % colours]))
                     }
                 }
                 Pattern::Chevrons => {
@@ -300,7 +389,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
     // Drop anything not anchored to the top row.
     board.take(&board.loose());
     for kind in level.extras {
-        hide(&mut board, *kind, colours, rng);
+        hide(&mut board, *kind, rng);
     }
     let balls = match pattern {
         Pattern::Drawn(Drawing { balls, .. }) => balls
@@ -344,33 +433,75 @@ fn read(letter: char, palette: &[usize]) -> Option<Ball> {
     Some(Ball { colour, next, kind })
 }
 
-/// Turns a plain ball on each side into another kind. The top row stays plain,
-/// so there is always an anchor to cut.
-fn hide(board: &mut Board, kind: Kind, colours: usize, rng: &RandGenerator) {
-    let is_plain = |place| {
-        board
-            .get(place)
-            .is_some_and(|ball| ball.kind == Kind::Plain)
-    };
-    let plain: Vec<Place> = board
-        .places()
-        .filter(|&(row, column)| row > 0 && column < board.row_length(row) / 2)
-        .filter(|place| is_plain(*place))
+/// Turns a plain ball on each side into another kind, where it makes the best
+/// puzzle. The top row stays plain, so there is always an anchor to cut.
+fn hide(board: &mut Board, kind: Kind, rng: &RandGenerator) {
+    let half = board.places().filter(|&(row, column)| {
+        let plain = |ball: Ball| ball.kind == Kind::Plain;
+        row > 0 && column < board.row_length(row) / 2 && board.get((row, column)).is_some_and(plain)
+    });
+    let places: Vec<(usize, Place)> = half
+        .map(|place| (interest(board, place, kind), place))
         .collect();
-    if plain.is_empty() {
+    let most = places.iter().map(|(interest, _)| *interest).max();
+    let best: Vec<Place> = places
+        .iter()
+        .filter(|(interest, _)| Some(*interest) == most)
+        .map(|(_, place)| *place)
+        .collect();
+    if best.is_empty() {
         return;
     }
-    let (row, column) = plain[chance(rng, plain.len())];
+    let (row, column) = best[chance(rng, best.len())];
+    let others = other_colours(board, (row, column));
     let mirrored = board.row_length(row) - 1 - column;
-    let other = 1 + chance(rng, colours - 1);
     for column in [column, mirrored] {
         if let Some(ball) = &mut board.cells[row][column] {
             ball.kind = kind;
-            if kind == TwoTone {
-                ball.next = (ball.colour + other) % colours;
+            if kind == TwoTone && !others.is_empty() {
+                // It joins the wool beside it, but only after every other shot.
+                ball.next = others[chance(rng, others.len())];
             }
         }
     }
+}
+
+/// How much thought a kind of ball asks for in this place. Each kind has a best
+/// way to go, and this is how much that way gains.
+fn interest(board: &Board, place: Place, kind: Kind) -> usize {
+    match kind {
+        // Best popped, among wool that its own colour would leave behind.
+        Bell | Dye | TwoTone => other_colours(board, place).len(),
+        // Best cut down, so there must be a match to make above it.
+        Tin | Clock => usize::from(can_be_cut_down(board, place)),
+        // In the way, where the most hangs from it.
+        Knotted | Kind::Tangled => falls_without(board, &[place]).len(),
+        Kind::Plain => 0,
+    }
+}
+
+/// The colours of the balls around this one that differ from its own, one for
+/// each ball.
+fn other_colours(board: &Board, place: Place) -> Vec<usize> {
+    let own = board.get(place).map(|ball| ball.colour);
+    let near = board.neighbours(place).filter_map(|near| board.get(near));
+    near.filter(|ball| ball.kind != Tin && Some(ball.colour) != own)
+        .map(|ball| ball.colour)
+        .collect()
+}
+
+/// Whether popping one group of matching wool would drop this ball.
+fn can_be_cut_down(board: &Board, place: Place) -> bool {
+    board.groups().iter().any(|group| {
+        group.len() >= 2 && !group.contains(&place) && falls_without(board, group).contains(&place)
+    })
+}
+
+/// What drops when these balls go.
+fn falls_without(board: &Board, places: &[Place]) -> Vec<Place> {
+    let mut board = board.clone();
+    board.take(places);
+    board.loose()
 }
 
 fn chance(rng: &RandGenerator, below: usize) -> usize {
@@ -426,6 +557,35 @@ mod tests {
                 "board {number} has loose balls"
             );
         }
+    }
+
+    #[test]
+    fn special_wool_goes_where_it_makes_a_puzzle() {
+        let lay = |lines: &[&str]| {
+            let mut board = Board::empty();
+            for (row, line) in lines.iter().enumerate() {
+                for (column, letter) in line.chars().enumerate() {
+                    board.cells[row][column] = read(letter, &[0, 1, 2, 3, 4, 5]);
+                }
+            }
+            board
+        };
+        let found = |lines: &[&str], kind| {
+            let mut board = lay(lines);
+            hide(&mut board, kind, &RandGenerator::new());
+            let mut places = board.places();
+            places.find(|place| board.get(*place).is_some_and(|ball| ball.kind == kind))
+        };
+        // Only the left chain hangs from a pair that can be cut.
+        let chains = ["aa..c...c..aa", "b..d....d..b", "............."];
+        assert_eq!(found(&chains, Tin), Some((1, 0)));
+        assert_eq!(found(&chains, Clock), Some((1, 0)));
+        // A knot goes where the most hangs from it.
+        let long = ["aa..c...c..aa", "b..d....d..b", "c...........c"];
+        assert_eq!(found(&long, Knotted), Some((1, 0)));
+        // A bell goes where its own colour leaves the most behind.
+        let mixed = ["aa..bdcdb..aa", "a....dd....a"];
+        assert_eq!(found(&mixed, Bell), Some((1, 5)));
     }
 
     #[test]

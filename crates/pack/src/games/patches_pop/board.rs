@@ -191,6 +191,28 @@ impl Board {
         found
     }
 
+    /// Every group of balls that match each other, however small.
+    pub fn groups(&self) -> Vec<Vec<Place>> {
+        let mut seen = Marks::of(&[]);
+        let mut groups = Vec::new();
+        for place in self.places() {
+            let Some(ball) = self.get(place).filter(|ball| ball.matches(ball.colour)) else {
+                continue;
+            };
+            if seen.has(place) {
+                continue;
+            }
+            let group = self.joined(vec![place], |near| {
+                self.get(near).is_some_and(|near| near.matches(ball.colour))
+            });
+            for place in &group {
+                seen.add(*place);
+            }
+            groups.push(group);
+        }
+        groups
+    }
+
     /// Puts a plain ball in an empty place and takes out all that pops or drops.
     pub fn put(&mut self, place: Place, colour: usize) -> Outcome {
         self.cells[place.0][place.1] = Some(Ball::plain(colour));
