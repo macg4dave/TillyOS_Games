@@ -2,14 +2,18 @@
 
 use crate::games::GAMES;
 use kit::input::{Action, digit, held, pressed};
-use kit::{Align, GameInfo, HEIGHT, Kit, Menu, Settings, WIDTH, draw, palette};
+use kit::{Align, Badge, GameInfo, HEIGHT, Kit, Menu, Settings, WIDTH, draw, palette};
 use macroquad::prelude::*;
 
 pub const MUSIC: &[u8] = include_bytes!("../../../assets/music/title.ogg");
 
 enum Page {
     Games(Menu),
-    Badges(Menu),
+    /// The badges of one game at a time.
+    Badges {
+        game: usize,
+        menu: Menu,
+    },
     Settings(Settings),
     /// Typing the number of the board to start on, from 1.
     Board {
@@ -56,7 +60,7 @@ pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<(&'static GameInfo, 
             draw_rectangle(0.0, 0.0, WIDTH, HEIGHT, palette::LAVENDER);
         });
         draw::poly(930.0, 400.0, 180, 300.0, 0.0, Color::from_hex(0x9A74C4));
-        if !matches!(page, Page::Badges(_)) {
+        if !matches!(page, Page::Badges { .. }) {
             let breath = 1.0 + (get_time() as f32 * 2.0).sin() * 0.006;
             let bend = draw::Bend {
                 squash: breath,
@@ -91,7 +95,12 @@ pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<(&'static GameInfo, 
                             menu: Menu::new(70.0, 370.0, 480.0),
                         });
                     }
-                    Some(Ok(0)) => next = Some(Page::Badges(Menu::new(70.0, 640.0, 240.0))),
+                    Some(Ok(0)) => {
+                        next = Some(Page::Badges {
+                            game: 0,
+                            menu: Menu::new(70.0, 580.0, 480.0),
+                        });
+                    }
                     Some(Ok(1)) => {
                         next = Some(Page::Settings(Settings::new(70.0, 250.0, 480.0)));
                     }
@@ -100,16 +109,23 @@ pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<(&'static GameInfo, 
                     None => {}
                 }
             }
-            Page::Badges(menu) => {
-                write(kit, "Badges", 100.0, 70.0, WHITE);
-                draw_badges(kit);
-                if menu.show(kit, &["Back"]).is_some() || pressed(Action::Pause) {
+            Page::Badges { game, menu } => {
+                write(kit, "Badges", 80.0, 60.0, WHITE);
+                draw_badges(kit, GAMES.get(*game)?);
+                let after = beside(*game, true);
+                let more = format!("Next: {}", GAMES.get(after)?.name);
+                let picked = menu.show(kit, &[&more, "Back"]);
+                if picked == Some(1) || pressed(Action::Pause) {
                     next = Some(games(GAMES.len()));
+                } else if picked.is_some() || pressed(Action::Right) {
+                    *game = after;
+                } else if pressed(Action::Left) {
+                    *game = beside(*game, false);
                 }
             }
             Page::Settings(settings) => {
-                write(kit, "Settings", 130.0, 70.0, WHITE);
-                let line = "Left and Right change them";
+                let [title, line] = settings.heading();
+                write(kit, title, 130.0, 70.0, WHITE);
                 write(kit, line, 180.0, 32.0, palette::PAPER);
                 if settings.show(kit) {
                     next = Some(games(GAMES.len() + 1));
@@ -145,30 +161,40 @@ pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<(&'static GameInfo, 
     }
 }
 
-/// A column of cards for each game. A heart as well as the colour shows which
-/// badges are won.
-fn draw_badges(kit: &Kit) {
-    for (column, game) in GAMES.iter().enumerate() {
-        let x = 70.0 + column as f32 * 390.0;
-        let text = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
-            kit.screen.text(text, x, y, size, colour, Align::Left);
+/// The game after this one or before it, going round both ends.
+fn beside(game: usize, after: bool) -> usize {
+    let step = if after { 1 } else { GAMES.len() - 1 };
+    (game + step) % GAMES.len()
+}
+
+/// Badges side by side.
+const COLUMNS: usize = 3;
+
+/// A card for each badge of a game. A heart as well as the colour shows which
+/// are won.
+fn draw_badges(kit: &Kit, game: &GameInfo) {
+    let text = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
+        kit.screen.text(text, x, y, size, colour, Align::Left);
+    };
+    let won = |badge: &&Badge| kit.has_badge(game, badge);
+    let (count, all) = (game.badges.iter().filter(won).count(), game.badges.len());
+    let line = format!("{}: {count} of {all}", game.name);
+    text(&line, 74.0, 124.0, 32.0, palette::GOLD);
+    for (nth, badge) in game.badges.iter().enumerate() {
+        let x = 70.0 + (nth % COLUMNS) as f32 * 385.0;
+        let y = 146.0 + (nth / COLUMNS) as f32 * 104.0;
+        let won = won(&badge);
+        let (back, front) = if won {
+            (palette::PAPER, palette::INK)
+        } else {
+            (palette::INK, palette::PAPER)
         };
-        text(game.name, x + 4.0, 170.0, 32.0, palette::GOLD);
-        for (row, badge) in game.badges.iter().enumerate() {
-            let y = 196.0 + row as f32 * 138.0;
-            let won = kit.has_badge(game, badge);
-            let (back, front) = if won {
-                (palette::PAPER, palette::INK)
-            } else {
-                (palette::INK, palette::PAPER)
-            };
-            draw::panel(Rect::new(x, y, 370.0, 122.0), 20.0, back);
-            if won {
-                draw::heart(x + 336.0, y + 40.0, 20.0, palette::MULBERRY);
-            }
-            text(badge.name, x + 22.0, y + 52.0, 32.0, front);
-            text(badge.how, x + 22.0, y + 98.0, 21.0, front);
+        draw::panel(Rect::new(x, y, 370.0, 92.0), 20.0, back);
+        if won {
+            draw::heart(x + 336.0, y + 30.0, 16.0, palette::MULBERRY);
         }
+        text(badge.name, x + 22.0, y + 40.0, 30.0, front);
+        text(badge.how, x + 22.0, y + 72.0, 20.0, front);
     }
 }
 
@@ -184,6 +210,14 @@ mod tests {
     #[test]
     fn the_pack_opens_on_the_first_game() {
         assert_eq!(choices()[first_choice(false)], GAMES[0].name);
+    }
+
+    #[test]
+    fn the_badge_pages_go_round_every_game_both_ways() {
+        for game in 0..GAMES.len() {
+            assert_eq!(beside(beside(game, true), false), game);
+        }
+        assert_eq!((beside(GAMES.len() - 1, true), beside(0, true)), (0, 1));
     }
 
     #[test]

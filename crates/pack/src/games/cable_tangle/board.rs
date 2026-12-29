@@ -56,15 +56,15 @@ const fn level(seconds: f32, flow: f32, blocks: usize, given: usize) -> Level {
 
 /// Nine boards, one for each of a cat's lives, each a little harder.
 pub const LEVELS: [Level; 9] = [
-    level(45.0, 1.6, 4, 5),
-    level(43.0, 1.5, 5, 5),
-    level(41.0, 1.4, 7, 4),
-    level(39.0, 1.3, 8, 4),
-    level(37.0, 1.2, 10, 4),
-    level(35.0, 1.1, 11, 3),
-    level(33.0, 1.0, 12, 3),
-    level(31.0, 0.9, 13, 2),
-    level(29.0, 0.8, 14, 2),
+    level(20.0, 1.6, 4, 5),
+    level(19.0, 1.5, 5, 5),
+    level(18.0, 1.4, 7, 4),
+    level(17.0, 1.3, 8, 4),
+    level(15.0, 1.2, 10, 4),
+    level(14.0, 1.1, 11, 3),
+    level(13.0, 1.0, 12, 3),
+    level(11.0, 0.9, 13, 2),
+    level(10.0, 0.8, 14, 2),
 ];
 pub const BOARDS: usize = LEVELS.len();
 

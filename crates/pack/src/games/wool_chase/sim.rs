@@ -114,6 +114,15 @@ pub struct Sim {
     /// Wool collected since the last bump.
     pub streak: u32,
     points: u32,
+    /// What she has done so far in this game, for the badges.
+    wool: u32,
+    fish: u32,
+    catnip: u32,
+    smashed: u32,
+    bounces: u32,
+    lemons: u32,
+    /// Whether she still has never been hurt.
+    unhurt: bool,
     /// Whether bumps and falls cost no hearts.
     relaxed: bool,
     pub events: Vec<Event>,
@@ -140,6 +149,13 @@ impl Sim {
             hearts: LIVES,
             streak: 0,
             points: 0,
+            wool: 0,
+            fish: 0,
+            catnip: 0,
+            smashed: 0,
+            bounces: 0,
+            lemons: 0,
+            unhurt: true,
             relaxed: start.relaxed,
             events: Vec::new(),
         }
@@ -170,7 +186,16 @@ impl Sim {
     pub fn earned(&self, badge: &str) -> bool {
         match badge {
             "streak" => self.multiplier() >= 5,
+            "start" => self.score() >= 2_000,
             "far" => self.score() >= 20_000,
+            "marathon" => self.score() >= 50_000,
+            "clean" => self.unhurt && self.score() >= 10_000,
+            "wool" => self.wool >= 500,
+            "fish" => self.fish > 0,
+            "catnip" => self.catnip >= 5,
+            "smash" => self.smashed >= 10,
+            "bounce" => self.bounces >= 20,
+            "lemon" => self.lemons > 0,
             "win" => self.won(),
             _ => false,
         }
@@ -273,6 +298,7 @@ impl Sim {
                 if self.springing {
                     self.rise = (speed * SPRING).min(MOST_SPRING);
                     self.cuttable = false;
+                    self.bounces += 1;
                     self.events.push(Event::Rebound);
                 } else {
                     self.rise = 0.0;
@@ -313,6 +339,7 @@ impl Sim {
             self.lives -= 1;
         }
         self.streak = 0;
+        self.unhurt = false;
         self.safe = SAFE_AFTER_HURT;
     }
 
@@ -348,17 +375,20 @@ impl Sim {
         for Thing { kind, x, y, look } in touched {
             match kind {
                 Kind::Wool => {
+                    self.wool += 1;
                     self.streak += 1;
                     self.points += 10 * self.multiplier();
                     self.events.push(Event::Pick { x, y, look });
                 }
                 Kind::Catnip => {
+                    self.catnip += 1;
                     self.zoomies = ZOOMIES;
                     // Catnip cures everything.
                     self.topsy = self.topsy.min(TURN);
                     self.events.push(Event::Zoomies);
                 }
                 Kind::Fish => {
+                    self.fish += 1;
                     self.points += TREAT_POINTS;
                     // Fills an empty heart, or adds one when all are full.
                     self.lives += 1;
@@ -366,6 +396,7 @@ impl Sim {
                     self.events.push(Event::Munch { x, y });
                 }
                 _ if zoomies => {
+                    self.smashed += 1;
                     self.points += 50;
                     self.events.push(Event::Smash { kind, x, y });
                 }
@@ -373,6 +404,7 @@ impl Sim {
                     // Another lemon keeps the world turned instead of turning it again.
                     let turned = self.topsy > TURN;
                     self.topsy = if turned { TOPSY - TURN } else { TOPSY };
+                    self.lemons += 1;
                     self.events.push(Event::Yuck);
                 }
                 _ if self.safe <= 0.0 => {
@@ -898,5 +930,76 @@ mod tests {
         assert_eq!(earned(&sim), [true, true, false]);
         sim.lives = NINE_LIVES;
         assert_eq!(earned(&sim), [true; 3]);
+    }
+
+    #[test]
+    fn the_badges_for_one_game_count_what_she_does() {
+        let mut sim = Sim::new(from_seed(1));
+        let counted = ["wool", "fish", "catnip", "smash", "bounce", "lemon"];
+        assert!(!counted.iter().any(|badge| sim.earned(badge)));
+        let mut meet = |kind, times| {
+            for _ in 0..times {
+                let (x, y) = (sim.travelled, sim.y);
+                sim.level.things = vec![Thing {
+                    kind,
+                    x,
+                    y,
+                    look: 0,
+                }];
+                sim.touch();
+            }
+            counted.map(|badge| sim.earned(badge))
+        };
+        let [no, yes] = [false, true];
+        assert_eq!(meet(Kind::Lemon, 1), [no, no, no, no, no, yes]);
+        assert_eq!(meet(Kind::Fish, 1), [no, yes, no, no, no, yes]);
+        assert_eq!(meet(Kind::Wool, 499), [no, yes, no, no, no, yes]);
+        assert_eq!(meet(Kind::Wool, 1), [yes, yes, no, no, no, yes]);
+        assert_eq!(meet(Kind::Catnip, 4), [yes, yes, no, no, no, yes]);
+        assert_eq!(meet(Kind::Catnip, 1), [yes, yes, yes, no, no, yes]);
+        // With the zoomies, she smashes even lemons.
+        assert_eq!(meet(Kind::Lemon, 9), [yes, yes, yes, no, no, yes]);
+        assert_eq!(meet(Kind::Lemon, 1), [yes, yes, yes, yes, no, yes]);
+        sim.bounces = 20;
+        assert!(sim.earned("bounce"));
+    }
+
+    #[test]
+    fn light_paws_must_never_lose_a_heart() {
+        let mut sim = Sim::new(from_seed(1));
+        sim.points = 9_999;
+        assert!(sim.earned("start") && !sim.earned("clean"));
+        sim.points = 10_000;
+        assert!(sim.earned("clean"));
+        sim.hurt();
+        assert!(!sim.earned("clean"));
+        sim.points = 50_000;
+        assert!(sim.earned("marathon") && !sim.earned("clean"));
+    }
+
+    #[test]
+    fn a_player_who_goes_for_the_catnip_can_earn_the_harder_badges() {
+        let mut sim = Sim::new(from_seed(3));
+        while !sim.over() {
+            let mut input = sim.autopilot();
+            let near = |thing: &Thing| {
+                let ahead = thing.x - sim.travelled;
+                thing.kind == Kind::Catnip && ahead > 0.0 && ahead < 0.2 * sim.pace()
+            };
+            input.jump |= sim.grounded && sim.level.things.iter().any(near);
+            // With the zoomies, only the end of a desk is worth a jump.
+            let beyond = sim.travelled + 0.2 * sim.pace();
+            let safe = sim.grounded && sim.level.surface_at(beyond, sim.y).is_some();
+            input.jump &= sim.zoomies < 0.5 || !safe;
+            input.soft = ((sim.travelled / 700.0) as u32).is_multiple_of(4);
+            sim.step(input);
+            sim.events.clear();
+        }
+        let harder = [
+            "marathon", "clean", "streak", "wool", "catnip", "smash", "bounce", "win",
+        ];
+        for badge in harder {
+            assert!(sim.earned(badge), "{badge}");
+        }
     }
 }

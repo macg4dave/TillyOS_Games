@@ -30,7 +30,7 @@ Some balls are special. A small lesson board brings in each kind, and three boar
 - **Bells**, from board 3, take every ball around them when they pop.
 - **Tangled wool**, from board 7, matches nothing until you pop wool beside it twice. A bell cuts straight through.
 - **Black balls**, from board 12 and in every new row, never pop, not even beside a bell. They can only drop, so pop the wool that holds them up.
-- **Clocks**, from board 16, add eight seconds if they fall, but nothing if they pop.
+- **Clocks**, from board 16, add five seconds if they fall, but nothing if they pop.
 - **Dye**, from board 18, colours all the wool around it when it pops.
 - **Two-tone wool**, from board 23, swaps colour after every shot. The small label shows which is next.
 
@@ -48,7 +48,7 @@ Bells and dye do nothing if they fall.
 
 Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the desk. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
 
-Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for ten more. Neither helps once the power is on.
+Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for five more. Neither helps once the power is on.
 
 Once the power is on you can keep building ahead of it, but a gap blows a fuse, and three blown fuses end the game. The longer the cable, the more each tile is worth, with a bonus each time it crosses itself. Running it past the fish earns 100 points each. Points count only when the PC lights up. Clear nine boards to win. Every game has new ones.
 
@@ -73,12 +73,11 @@ W, A, S and D work as arrow keys too.
 Each game starts with a choice:
 
 - **Continue** from the furthest board you have reached, in Patches Pop and Cable Tangle. It lasts until you win.
-- **Daily challenge** gives everyone the same start until midnight, Greenwich time, with a best score for the day.
 - **Relaxed** stops the cat clock and the quick-shot bonus, and keeps your streak while you think, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
 
 To start Patches Pop on any board, hold Shift as you click it in the launcher, or as you press Enter on it, and type the number. These games have their own best score, and leave your badges and the board to continue from alone.
 
-There are nine badges to earn, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds.
+There are 36 badges to earn, twelve in each game, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds, and can reset your badges. It asks first, and keeps your scores and progress.
 
 ## Build and play
 

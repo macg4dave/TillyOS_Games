@@ -22,7 +22,7 @@ const REBOUND: f32 = 150.0;
 const REST: f32 = 1.4;
 /// Seconds on the cat clock until another row comes down, on the first board and
 /// on the last. It shrinks evenly between them.
-const ROW_SECONDS: [f32; 2] = [30.0, 20.0];
+const ROW_SECONDS: [f32; 2] = [18.0, 10.0];
 /// Seconds left when the cat clock begins to tick aloud.
 const HURRY: f32 = 5.0;
 
@@ -36,7 +36,7 @@ const SHOT_POINTS: u32 = 100;
 /// How many balls a shot has to clear, on average, to reach par.
 const PAR_BALLS: usize = 3;
 /// Seconds a clock adds when it falls.
-const CLOCK_SECONDS: u32 = 8;
+const CLOCK_SECONDS: u32 = 5;
 const MOST_STREAK: u32 = 5;
 /// Firing within this many seconds of being ready builds the quick-shot
 /// multiplier. Every time this long passes without a shot, it loses a step.
@@ -170,6 +170,13 @@ pub struct Sim {
     arrived: u32,
     /// The most points won with one shot.
     best_shot: u32,
+    /// What the player has done so far in this game, for the badges.
+    cleared: u32,
+    /// Boards cleared in half of par or less.
+    few_shots: u32,
+    clocks: u32,
+    banked: bool,
+    squeezed: bool,
     /// Whether the clock stands still.
     pub relaxed: bool,
     pub events: Vec<Event>,
@@ -208,6 +215,11 @@ impl Sim {
             score: start.score,
             arrived: start.score,
             best_shot: 0,
+            cleared: 0,
+            few_shots: 0,
+            clocks: 0,
+            banked: false,
+            squeezed: false,
             relaxed: start.relaxed,
             events: Vec::new(),
         };
@@ -232,7 +244,16 @@ impl Sim {
     pub fn earned(&self, badge: &str) -> bool {
         match badge {
             "streak" => self.streak >= 5,
+            "first" => self.cleared > 0,
+            "nine" => self.number >= 8,
+            "half" => self.number >= 16,
+            "quick" => self.pace >= MOST_PACE,
+            "few" => self.few_shots >= 5,
+            "bank" => self.banked,
+            "gap" => self.squeezed,
+            "clock" => self.clocks >= 3,
             "shot" => self.best_shot >= 2000,
+            "score" => self.score >= 100_000,
             "win" => self.won(),
             _ => false,
         }
@@ -481,6 +502,8 @@ impl Sim {
             self.score += points;
             self.rest = REST;
             let few_shots = self.shots * 2 <= self.par;
+            self.cleared += 1;
+            self.few_shots += u32::from(few_shots);
             self.events.push(Event::Clear { points, few_shots });
             return;
         }
@@ -509,6 +532,7 @@ impl Sim {
             if ball.kind == Kind::Clock && !self.relaxed {
                 let seconds = CLOCK_SECONDS;
                 self.clock += seconds as f32;
+                self.clocks += 1;
                 self.events.push(Event::Time { at, seconds });
             }
         }
@@ -534,6 +558,8 @@ impl Sim {
         } else {
             None
         };
+        self.banked |= skill == Some(Skill::TrickBank);
+        self.squeezed |= skill == Some(Skill::TightGap);
         let (popped, dropped) = (outcome.popped.len(), outcome.dropped.len());
         let points = (popped as u32 * POP_POINTS + dropped as u32 * DROP_POINTS)
             * self.multiplier()
@@ -1146,7 +1172,7 @@ mod tests {
     }
 
     #[test]
-    fn black_rows_come_every_thirty_seconds_at_first_and_twenty_at_the_end() {
+    fn black_rows_come_every_eighteen_seconds_at_first_and_ten_at_the_end() {
         let first_row = |board| {
             let mut sim = Sim::new(Start {
                 board,
@@ -1164,8 +1190,8 @@ mod tests {
             steps as f32 * STEP
         };
         let waits: Vec<f32> = (0..BOARDS).map(first_row).collect();
-        assert!((waits[0] - 30.0).abs() < 0.1, "{waits:?}");
-        assert!((waits[BOARDS - 1] - 20.0).abs() < 0.1, "{waits:?}");
+        assert!((waits[0] - 18.0).abs() < 0.1, "{waits:?}");
+        assert!((waits[BOARDS - 1] - 10.0).abs() < 0.1, "{waits:?}");
         assert!(waits.windows(2).all(|pair| pair[1] < pair[0]), "{waits:?}");
     }
 
@@ -1238,7 +1264,8 @@ mod tests {
 
     /// Plays whole games, taking `think` seconds over each shot with an
     /// unsteady paw: `wobble` radians off at most.
-    fn wins(think: f32, wobble: f32) -> usize {
+    /// Gives the games won, and the boards cleared in an average one.
+    fn wins(think: f32, wobble: f32) -> (usize, usize) {
         let play = |seed| {
             let mut sim = Sim::new(from_seed(seed));
             let rng = RandGenerator::new();
@@ -1262,15 +1289,20 @@ mod tests {
                 "{think} s, {wobble}: game {seed} cleared {}, {shots} shots, {}",
                 sim.number, sim.score
             );
-            sim.won()
+            sim.number
         };
         // Four games at a time, as they take a while.
         std::thread::scope(|scope| {
             let games = (0..4).map(|first| {
-                scope.spawn(move || (first..GAMES).step_by(4).filter(|seed| play(*seed)).count())
+                scope.spawn(move || (first..GAMES).step_by(4).map(play).collect::<Vec<_>>())
             });
             let games: Vec<_> = games.collect();
-            games.into_iter().map(|game| game.join().unwrap()).sum()
+            let cleared: Vec<usize> = games
+                .into_iter()
+                .flat_map(|game| game.join().unwrap())
+                .collect();
+            let won = cleared.iter().filter(|boards| **boards == BOARDS).count();
+            (won, cleared.iter().sum::<usize>() / cleared.len())
         })
     }
 
@@ -1278,17 +1310,17 @@ mod tests {
 
     #[test]
     fn a_skilled_player_can_clear_every_board() {
-        let won = wins(2.0, 0.01);
-        println!("skilled: {won}");
-        assert!(won >= GAMES as usize * 9 / 10, "won only {won} of {GAMES}");
+        let (won, cleared) = wins(2.0, 0.01);
+        println!("skilled: {won}, {cleared} boards");
+        assert!(won >= GAMES as usize * 7 / 10, "won only {won} of {GAMES}");
     }
 
     #[test]
-    fn an_ordinary_player_wins_some_and_loses_some() {
-        let won = wins(3.0, 0.03);
-        println!("ordinary: {won}");
-        let fair = GAMES as usize / 4..=GAMES as usize * 3 / 4;
-        assert!(fair.contains(&won), "won {won} of {GAMES}");
+    fn an_ordinary_player_rarely_wins_in_one_go_but_gets_somewhere() {
+        let (won, cleared) = wins(3.0, 0.03);
+        println!("ordinary: {won}, {cleared} boards");
+        assert!(won <= GAMES as usize / 10, "won {won} of {GAMES}");
+        assert!((12..=26).contains(&cleared), "cleared {cleared} boards");
     }
 
     #[test]
@@ -1376,5 +1408,71 @@ mod tests {
         sim.pop(PAW, &smaller);
         assert_eq!(sim.score - before, 3 * POP_POINTS);
         assert_eq!(sim.best_shot, best);
+    }
+
+    #[test]
+    fn reaching_a_board_earns_its_badge() {
+        for (number, nine, half) in [(7, false, false), (8, true, false), (16, true, true)] {
+            let sim = Sim::new(Start {
+                board: number,
+                ..from_seed(1)
+            });
+            assert_eq!((sim.earned("nine"), sim.earned("half")), (nine, half));
+            assert!(!sim.earned("first"));
+        }
+    }
+
+    #[test]
+    fn clearing_boards_earns_badges_and_few_shots_another() {
+        let mut sim = game(&[]);
+        let mut clear = |shots| {
+            sim.board = game(&["....11.11...."]).board;
+            (sim.loaded, sim.par, sim.shots, sim.rest) = (1, 10, shots, 0.0);
+            shoot(&mut sim, Input::default());
+            (sim.earned("first"), sim.earned("few"))
+        };
+        // The shot that clears the board counts too, so this is one too many.
+        assert_eq!(clear(5), (true, false));
+        for _ in 0..4 {
+            assert_eq!(clear(4), (true, false));
+        }
+        assert_eq!(clear(4), (true, true));
+    }
+
+    #[test]
+    fn clever_shots_earn_their_own_badges() {
+        let shot = |bounces, brushed_y| {
+            let mut sim = game(&["0"]);
+            let outcome = game(&["00"]).board.put((0, 2), 0);
+            (sim.bounces, sim.brushed_y) = (bounces, brushed_y);
+            sim.pop(PAW, &outcome);
+            (sim.earned("bank"), sim.earned("gap"))
+        };
+        assert_eq!(shot(2, None), (false, false));
+        assert_eq!(shot(3, None), (true, false));
+        assert_eq!(shot(0, Some(PAW.y + 2.0 * R)), (false, true));
+    }
+
+    #[test]
+    fn three_dropped_clocks_and_quick_shots_earn_badges() {
+        let mut sim = game(&["0"]);
+        let clock = Ball {
+            kind: Kind::Clock,
+            ..Ball::plain(2)
+        };
+        let outcome = Outcome {
+            dropped: vec![((0, 0), clock)],
+            ..game(&["00"]).board.put((0, 2), 0)
+        };
+        for quick in [2, 3, 4] {
+            assert!(!sim.earned("clock") && !sim.earned("quick"));
+            sim.quick_shot = true;
+            sim.pop(PAW, &outcome);
+            assert_eq!(sim.pace, quick);
+        }
+        assert!(sim.earned("clock") && sim.earned("quick"));
+        assert!(!sim.earned("score"));
+        sim.score = 100_000;
+        assert!(sim.earned("score"));
     }
 }

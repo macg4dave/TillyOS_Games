@@ -19,7 +19,7 @@ impl Stage {
         match page {
             Page::Playing => Stage::Playing,
             Page::Paused(row) => Stage::Paused(short_menu().on(row)),
-            Page::Settings => Stage::Settings(Settings::new(440.0, 330.0, 400.0)),
+            Page::Settings => Stage::Settings(Settings::new(440.0, 290.0, 400.0)),
             Page::Over { best } => Stage::Over(short_menu(), best),
         }
     }
@@ -42,7 +42,8 @@ impl Stage {
             Stage::Playing => playing(kit, game),
             Stage::Paused(menu) => paused(kit, game, menu),
             Stage::Settings(settings) => {
-                dialog(kit, SHORT, "Settings", "Left and Right change them");
+                let [title, line] = settings.heading();
+                dialog(kit, TALL, title, line);
                 from_settings(settings.show(kit))
             }
             Stage::Over(menu, best) => over(kit, game, menu, *best),
@@ -99,7 +100,7 @@ fn dialog(kit: &Kit, top: f32, title: &str, line: &str) {
     );
 }
 
-const TALL: f32 = 40.0;
+const TALL: f32 = 90.0;
 const SHORT: f32 = 130.0;
 
 /// What can be picked before a game starts.
@@ -107,7 +108,6 @@ const SHORT: f32 = 130.0;
 enum Choice {
     Continue(usize, u32),
     Play,
-    Daily,
     Relaxed,
 }
 
@@ -117,7 +117,7 @@ impl Choice {
         reached
             .map(|(board, score)| Choice::Continue(board, score))
             .into_iter()
-            .chain([Choice::Play, Choice::Daily, Choice::Relaxed])
+            .chain([Choice::Play, Choice::Relaxed])
             .collect()
     }
 
@@ -126,14 +126,13 @@ impl Choice {
         match self {
             Choice::Continue(board, score) => (mode, Next::Start(Some((board, score)))),
             Choice::Play => (mode, Next::Start(None)),
-            Choice::Daily => (Mode::Daily, Next::Start(None)),
             Choice::Relaxed => (Mode::relaxed(mode != Mode::Relaxed), Next::Stay),
         }
     }
 }
 
 fn ready_menu() -> Menu {
-    Menu::new(440.0, 374.0, 400.0)
+    Menu::new(440.0, 412.0, 400.0)
 }
 
 fn short_menu() -> Menu {
@@ -145,7 +144,7 @@ fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Ne
     let relaxed = *mode == Mode::Relaxed;
     let line = if relaxed { info.relaxed } else { info.blurb };
     dialog(kit, TALL, info.name, line);
-    for (line, y) in info.controls.iter().zip((222..).step_by(38)) {
+    for (line, y) in info.controls.iter().zip((268..).step_by(38)) {
         kit.screen
             .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
     }
@@ -157,7 +156,6 @@ fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Ne
             Choice::Continue(board, _) => carry_on(*board),
             Choice::Play if reached.is_some() => "New game".to_owned(),
             Choice::Play => "Play".to_owned(),
-            Choice::Daily => "Daily challenge".to_owned(),
             Choice::Relaxed if relaxed => "Relaxed: on".to_owned(),
             Choice::Relaxed => "Relaxed: off".to_owned(),
         })
@@ -344,11 +342,10 @@ mod tests {
         for mode in [Mode::Normal, Mode::Relaxed] {
             assert_eq!(begin(all[0], mode), (mode, Next::Start(Some((3, 900)))));
             assert_eq!(begin(all[1], mode), (mode, Next::Start(None)));
-            assert_eq!(begin(all[2], mode), (Mode::Daily, Next::Start(None)));
         }
         // Relaxed is a switch, and stays on the same screen.
-        assert_eq!(begin(all[3], Mode::Normal), (Mode::Relaxed, Next::Stay));
-        assert_eq!(begin(all[3], Mode::Relaxed), (Mode::Normal, Next::Stay));
+        assert_eq!(begin(all[2], Mode::Normal), (Mode::Relaxed, Next::Stay));
+        assert_eq!(begin(all[2], Mode::Relaxed), (Mode::Normal, Next::Stay));
         // Without a board to carry on from, the rest move up.
         assert_eq!(Choice::all(None), all[1..]);
     }

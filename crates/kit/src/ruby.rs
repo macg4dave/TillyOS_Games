@@ -3,9 +3,12 @@
 use crate::cast::{self, Actor};
 use crate::{Align, HEIGHT, Screen, draw, palette};
 use macroquad::prelude::*;
+use std::f32::consts::PI;
 
-/// Seconds a cheer lasts.
-const CHEER: f32 = 1.6;
+/// Hops in a cheer, and the seconds and height of each.
+const HOPS: f32 = 6.0;
+const HOP: f32 = 0.26;
+const HIGH: f32 = 12.0;
 
 pub struct Ruby {
     actor: Actor<cast::Ruby>,
@@ -28,7 +31,7 @@ impl Ruby {
 
     pub fn cheer(&mut self, text: &'static str) {
         self.cheer = text;
-        self.left = CHEER;
+        self.left = cheering(self.left);
     }
 
     /// Picks a random line, avoiding the one just shown when there is a choice.
@@ -49,12 +52,7 @@ impl Ruby {
     }
 
     pub fn draw(&self, screen: &Screen, x: f32) {
-        let hop = if self.left > 0.0 {
-            (self.left * 12.0).sin().abs() * 12.0
-        } else {
-            0.0
-        };
-        let feet = vec2(x, HEIGHT + 14.0 - hop);
+        let feet = vec2(x, HEIGHT + 14.0 - hop(self.left));
         let still = draw::Bend::default();
         self.actor.draw(self.pose, feet, self.width, still);
         if self.left <= 0.0 {
@@ -69,5 +67,40 @@ impl Ruby {
         };
         let y = 390.0 + size / 3.0;
         screen.text(self.cheer, x, y, size, palette::INK, Align::Centre);
+    }
+}
+
+/// How long to cheer for, with `left` seconds of the last cheer to go. She
+/// finishes the hop she is in first.
+fn cheering(left: f32) -> f32 {
+    HOPS * HOP + left % HOP
+}
+
+/// How high she is with `left` seconds of cheering to go.
+fn hop(left: f32) -> f32 {
+    (left / HOP * PI).sin().abs() * HIGH
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::STEP;
+
+    #[test]
+    fn a_cheer_starts_and_ends_on_the_ground_even_when_another_cuts_in() {
+        for cut_in in 1..190 {
+            let mut left = cheering(0.0);
+            let mut last = 0.0;
+            for step in 0..600 {
+                if step == cut_in {
+                    left = cheering(left);
+                }
+                let now = hop(left);
+                assert!((now - last).abs() < 2.0, "from {last} to {now}");
+                last = now;
+                left = (left - STEP).max(0.0);
+            }
+            assert_eq!((left, last), (0.0, 0.0));
+        }
     }
 }

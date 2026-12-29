@@ -87,6 +87,20 @@ impl Saves {
         self.set_flag(&badge_name(game, badge), true);
     }
 
+    /// Takes every badge away, also those another copy of the program gave.
+    pub(crate) fn forget_badges(&mut self) {
+        // If the file cannot be read now, saving will say so.
+        let _ = self.refresh();
+        let badges: Vec<String> = self
+            .values
+            .keys()
+            .filter(|name| name.starts_with(BADGE))
+            .cloned()
+            .collect();
+        let none: Vec<(&str, u32)> = badges.iter().map(|name| (name.as_str(), 0)).collect();
+        self.set_all(&none);
+    }
+
     /// The best score of a game, or of one way to play it.
     pub fn best(&self, game: &str) -> u32 {
         self.number(&format!("best.{game}")).unwrap_or(0)
@@ -122,14 +136,6 @@ impl Saves {
     /// After a win, there is nothing to carry on from.
     pub(crate) fn forget_progress(&mut self, game: &str) {
         self.set(&format!("board.{game}"), 0);
-    }
-
-    /// Starts the best score of a daily challenge afresh on another day.
-    pub(crate) fn begin_day(&mut self, game: &str, day: u32) {
-        let name = format!("day.{game}");
-        if self.still(|saves| saves.number(&name) != Some(day)) {
-            self.set_all(&[(&name, day), (&format!("best.{game}"), 0)]);
-        }
     }
 
     /// Whether something holds, also with what another copy of the program may
@@ -183,8 +189,11 @@ impl Saves {
     }
 }
 
+/// What the name of every saved badge begins with.
+const BADGE: &str = "badge.";
+
 fn badge_name(game: &str, badge: &str) -> String {
-    format!("badge.{game}.{badge}")
+    format!("{BADGE}{game}.{badge}")
 }
 
 #[cfg(test)]
@@ -206,16 +215,14 @@ mod tests {
         let mut other = Saves::at(path.clone());
         one.finish("chase", 500);
         one.reach("pop", (6, 900));
-        one.begin_day("pop.daily", 10);
-        one.finish("pop.daily", 300);
+        one.finish("pop.relaxed", 300);
         // The other has not seen any of that.
         assert!(!other.finish("chase", 400));
         other.reach("pop", (2, 5000));
-        other.begin_day("pop.daily", 10);
         other.set_flag("muted", true);
 
         let saves = Saves::at(path);
-        assert_eq!((saves.best("chase"), saves.best("pop.daily")), (500, 300));
+        assert_eq!((saves.best("chase"), saves.best("pop.relaxed")), (500, 300));
         assert_eq!(saves.progress("pop"), Some((6, 900)));
         assert!(saves.flag("muted", false));
         fs::remove_dir_all(folder).unwrap();
@@ -269,15 +276,14 @@ mod tests {
         let draft = path.with_extension("part");
         fs::create_dir_all(&draft).unwrap();
         let mut saves = Saves::at(path.clone());
-        saves.begin_day("pop.daily", 10);
-        saves.finish("pop.daily", 300);
+        saves.finish("pop.relaxed", 300);
         saves.reach("pop", (3, 900));
         assert!(!path.exists());
         // The next thing saved brings all of it along.
         fs::remove_dir(&draft).unwrap();
         saves.give_badge("pop", "win");
         let saves = Saves::at(path);
-        assert_eq!(saves.best("pop.daily"), 300);
+        assert_eq!(saves.best("pop.relaxed"), 300);
         assert_eq!(saves.progress("pop"), Some((3, 900)));
         assert!(saves.has_badge("pop", "win") && !saves.has_badge("pop", "shot"));
         fs::remove_dir_all(folder).unwrap();
@@ -327,14 +333,25 @@ mod tests {
     }
 
     #[test]
-    fn a_new_day_forgets_only_the_daily_best() {
-        let mut saves = Saves::default();
-        saves.finish("pop", 500);
-        saves.begin_day("pop.daily", 10);
-        saves.finish("pop.daily", 300);
-        saves.begin_day("pop.daily", 10);
-        assert_eq!(saves.best("pop.daily"), 300);
-        saves.begin_day("pop.daily", 11);
-        assert_eq!((saves.best("pop.daily"), saves.best("pop")), (0, 500));
+    fn resetting_the_badges_takes_all_of_them_and_nothing_else() {
+        let (folder, path) = place("badges");
+        let mut one = Saves::at(path.clone());
+        let mut other = Saves::at(path.clone());
+        one.finish("chase", 500);
+        one.reach("pop", (3, 900));
+        one.set_flag("muted", true);
+        one.give_badge("chase", "far");
+        // One that this copy of the program has not seen.
+        other.give_badge("pop", "win");
+        one.forget_badges();
+        for saves in [one, Saves::at(path)] {
+            assert!(!saves.has_badge("chase", "far") && !saves.has_badge("pop", "win"));
+            assert_eq!(
+                (saves.best("chase"), saves.progress("pop")),
+                (500, Some((3, 900)))
+            );
+            assert!(saves.flag("muted", false));
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 }

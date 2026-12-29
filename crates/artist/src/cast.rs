@@ -85,30 +85,6 @@ const CATS: [Cat; 2] = [
                 },
             ),
             (
-                "bat",
-                Original {
-                    path: "games/sprites/patches-bat.png",
-                    head: 436.0,
-                    middle: 466.0,
-                },
-            ),
-            (
-                "chase",
-                Original {
-                    path: "games/sprites/patches-chase.png",
-                    head: 365.0,
-                    middle: 508.0,
-                },
-            ),
-            (
-                "worried",
-                Original {
-                    path: "games/sprites/patches-worried.png",
-                    head: 385.0,
-                    middle: 534.0,
-                },
-            ),
-            (
                 "blink",
                 Original {
                     path: "games/sprites/patches-blink.png",
@@ -120,16 +96,56 @@ const CATS: [Cat; 2] = [
                 "windup",
                 Original {
                     path: "games/sprites/patches-windup.png",
-                    head: 385.0,
-                    middle: 510.0,
+                    head: 436.0,
+                    middle: 466.0,
+                },
+            ),
+            (
+                "bat",
+                Original {
+                    path: "games/sprites/patches-bat.png",
+                    head: 436.0,
+                    middle: 466.0,
                 },
             ),
             (
                 "follow",
                 Original {
                     path: "games/sprites/patches-follow.png",
+                    head: 436.0,
+                    middle: 466.0,
+                },
+            ),
+            (
+                "run-1",
+                Original {
+                    path: "games/sprites/patches-run-1.png",
                     head: 385.0,
-                    middle: 510.0,
+                    middle: 495.0,
+                },
+            ),
+            (
+                "run-2",
+                Original {
+                    path: "games/sprites/patches-run-2.png",
+                    head: 395.0,
+                    middle: 485.0,
+                },
+            ),
+            (
+                "chase",
+                Original {
+                    path: "games/sprites/patches-chase.png",
+                    head: 365.0,
+                    middle: 508.0,
+                },
+            ),
+            (
+                "run-4",
+                Original {
+                    path: "games/sprites/patches-run-4.png",
+                    head: 385.0,
+                    middle: 515.0,
                 },
             ),
             (
@@ -138,6 +154,14 @@ const CATS: [Cat; 2] = [
                     path: "games/sprites/patches-pounce.png",
                     head: 370.0,
                     middle: 505.0,
+                },
+            ),
+            (
+                "worried",
+                Original {
+                    path: "games/sprites/patches-worried.png",
+                    head: 410.0,
+                    middle: 470.0,
                 },
             ),
         ],

@@ -45,6 +45,11 @@ impl Menu {
         Menu { selected, ..self }
     }
 
+    /// The same place on the screen, opened again on this choice.
+    pub fn again(&self, selected: usize) -> Menu {
+        Menu::new(self.area.x, self.area.y, self.area.w).on(selected)
+    }
+
     pub fn selected(&self) -> usize {
         self.selected
     }

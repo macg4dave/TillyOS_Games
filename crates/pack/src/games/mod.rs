@@ -17,9 +17,27 @@ mod tests {
         // Scores and badges are saved under these. Add new ones, but never
         // rename, reuse or remove one, or players lose what they have won.
         let saved = [
-            ("wool-chase", ["streak", "far", "win"]),
-            ("patches-pop", ["streak", "shot", "win"]),
-            ("cable-tangle", ["long", "cross", "safe"]),
+            (
+                "wool-chase",
+                [
+                    "start", "far", "marathon", "clean", "streak", "wool", "fish", "catnip",
+                    "smash", "bounce", "lemon", "win",
+                ],
+            ),
+            (
+                "patches-pop",
+                [
+                    "first", "nine", "half", "streak", "quick", "few", "bank", "gap", "clock",
+                    "shot", "score", "win",
+                ],
+            ),
+            (
+                "cable-tangle",
+                [
+                    "first", "five", "long", "longer", "cross", "knot", "fish", "alarm", "early",
+                    "score", "win", "safe",
+                ],
+            ),
         ];
         for (id, badges) in saved {
             let game = GAMES.iter().find(|game| game.id == id);

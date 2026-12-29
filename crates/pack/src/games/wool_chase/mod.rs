@@ -39,14 +39,59 @@ pub const INFO: GameInfo = GameInfo {
     music: include_bytes!("../../../../../assets/music/wool-chase.ogg"),
     badges: &[
         Badge {
-            id: "streak",
-            name: "Full basket",
-            how: "Reach Wool x5",
+            id: "start",
+            name: "First steps",
+            how: "Score 2,000 points",
         },
         Badge {
             id: "far",
             name: "Long run",
             how: "Score 20,000 points",
+        },
+        Badge {
+            id: "marathon",
+            name: "Marathon cat",
+            how: "Score 50,000 points",
+        },
+        Badge {
+            id: "clean",
+            name: "Light paws",
+            how: "Score 10,000 without losing a heart",
+        },
+        Badge {
+            id: "streak",
+            name: "Full basket",
+            how: "Reach Wool x5",
+        },
+        Badge {
+            id: "wool",
+            name: "Wool mountain",
+            how: "Grab 500 balls of wool in a game",
+        },
+        Badge {
+            id: "fish",
+            name: "Fish supper",
+            how: "Eat a big fish",
+        },
+        Badge {
+            id: "catnip",
+            name: "Zoom zoom",
+            how: "Find catnip 5 times in a game",
+        },
+        Badge {
+            id: "smash",
+            name: "Bull in a wool shop",
+            how: "Smash 10 things with the zoomies",
+        },
+        Badge {
+            id: "bounce",
+            name: "Bouncy cat",
+            how: "Bounce 20 times in a game",
+        },
+        Badge {
+            id: "lemon",
+            name: "Sour face",
+            how: "Run into a lemon",
         },
         Badge {
             id: "win",

@@ -22,7 +22,9 @@ const REST: f32 = 1.8;
 const HURRY: f32 = 5.0;
 /// Seconds added by placing a new tile, and by the alarm clock.
 const TILE_SECONDS: u8 = 1;
-const ALARM_SECONDS: u8 = 10;
+const ALARM_SECONDS: u8 = 5;
+/// Seconds left that make pressing the switch worth a badge.
+const EARLY: f32 = 15.0;
 
 #[derive(Clone, Copy, Default)]
 pub struct Input {
@@ -100,9 +102,15 @@ pub struct Sim {
     pub score: u32,
     /// The score on arrival at this board, for carrying on from here later.
     arrived: u32,
-    /// The longest cable powered, and whether one has crossed itself.
+    /// The longest cable powered, and the most times one has crossed itself.
     longest: usize,
-    crossed: bool,
+    crossings: usize,
+    /// Fish on the cables that lit the PC.
+    fish: usize,
+    /// Whether a cable has reached an alarm clock, and whether the player has
+    /// pressed the switch with a lot of time left.
+    woken: bool,
+    early: bool,
     /// Whether this game began at the first board and no fuse has blown.
     unhurt: bool,
     /// Whether the clock stands still.
@@ -129,7 +137,10 @@ impl Sim {
             score: start.score,
             arrived: start.score,
             longest: 0,
-            crossed: false,
+            crossings: 0,
+            fish: 0,
+            woken: false,
+            early: false,
             unhurt: start.board == 0,
             relaxed: start.relaxed,
             events: Vec::new(),
@@ -188,7 +199,16 @@ impl Sim {
     pub fn earned(&self, badge: &str) -> bool {
         match badge {
             "long" => self.longest >= 20,
-            "cross" => self.crossed,
+            "longer" => self.longest >= 30,
+            "cross" => self.crossings > 0,
+            "knot" => self.crossings >= 3,
+            "first" => self.lit() || self.number > 0,
+            "five" => self.number >= 4,
+            "fish" => self.fish >= 10,
+            "alarm" => self.woken,
+            "early" => self.early,
+            "score" => self.score >= 5_000,
+            "win" => self.won(),
             "safe" => self.won() && self.unhurt,
             _ => false,
         }
@@ -271,6 +291,7 @@ impl Sim {
                 && !self.live()
             {
                 self.board.alarm = None;
+                self.woken = true;
                 self.add_time(place, ALARM_SECONDS);
             }
             if !joined && cable.arrives {
@@ -315,6 +336,7 @@ impl Sim {
             }
             // The switch, which only helps once, on a finished cable.
             Cell::Socket if self.board.cable().arrives && !self.fast() => {
+                self.early |= self.clock() >= EARLY;
                 self.stage = Stage::Live { fast: true };
                 Event::PowerOn
             }
@@ -374,6 +396,8 @@ impl Sim {
         };
         if to.is_none() {
             self.score += self.won_here;
+            let on_cable = |fish: &&Place| cable.legs.iter().any(|leg| leg.place == **fish);
+            self.fish += self.board.treats.iter().filter(on_cable).count();
             self.rest(true);
             self.events.push(Event::Lit {
                 place,
@@ -384,7 +408,8 @@ impl Sim {
         let points = cable.points[leg];
         self.won_here += points;
         self.longest = self.longest.max(leg);
-        self.crossed |= cable.crosses(leg);
+        let crossings = (1..=leg).filter(|leg| cable.crosses(*leg)).count();
+        self.crossings = self.crossings.max(crossings);
         self.events.push(Event::Powered {
             place,
             points,
@@ -678,7 +703,7 @@ mod tests {
         let (steady, slow) = (boards_cleared(1.0), boards_cleared(2.5));
         println!("steady: {steady}, slow: {slow}");
         assert!(steady > 8.5, "a steady player cleared {steady}");
-        assert!((2.0..8.0).contains(&slow), "a slow player cleared {slow}");
+        assert!((1.0..3.0).contains(&slow), "a slow player cleared {slow}");
     }
 
     #[test]
@@ -785,5 +810,53 @@ mod tests {
             sim.number = BOARDS;
             assert_eq!(sim.earned("safe"), safe, "board {board}, {tiles} tiles");
         }
+    }
+
+    #[test]
+    fn lighting_the_pc_and_getting_further_earn_badges() {
+        let mut sim = game(&[straight(); 7]);
+        sim.board.treats = vec![(0, 3), (0, 4), (4, 4)];
+        sim.fish = 8;
+        assert!(!sim.earned("first"));
+        wait(&mut sim, Sim::live);
+        assert!(!sim.earned("first") && !sim.earned("fish"));
+        wait(&mut sim, Sim::lit);
+        // The fish off to the side does not count.
+        assert!(sim.earned("first") && sim.earned("fish") && sim.fish == 10);
+        for (number, five, win) in [(3, false, false), (4, true, false), (BOARDS, true, true)] {
+            sim.number = number;
+            assert_eq!((sim.earned("five"), sim.earned("win")), (five, win));
+        }
+        (sim.score, sim.longest, sim.crossings) = (4_999, 29, 2);
+        let earned = |sim: &Sim| ["score", "longer", "knot"].map(|badge| sim.earned(badge));
+        assert_eq!(earned(&sim), [false; 3]);
+        (sim.score, sim.longest, sim.crossings) = (5_000, 30, 3);
+        assert_eq!(earned(&sim), [true; 3]);
+    }
+
+    #[test]
+    fn only_pressing_the_switch_early_earns_its_badge() {
+        for (left, early) in [(EARLY + 1.0, true), (EARLY - 1.0, false)] {
+            let mut sim = game(&[straight(); 7]);
+            sim.stage = Stage::Building(left);
+            sim.step(Input {
+                point: Some((0, 0)),
+                ..PRESS
+            });
+            assert!(sim.live());
+            assert_eq!(sim.earned("early"), early);
+        }
+    }
+
+    #[test]
+    fn a_cable_to_the_alarm_clock_earns_its_badge() {
+        let mut sim = game(&[straight(), straight()]);
+        sim.board.alarm = Some((0, 3));
+        sim.cursor = (4, 4);
+        sim.step(PRESS);
+        assert!(!sim.earned("alarm"));
+        sim.board.set((0, 3), Cell::Tile(straight()));
+        sim.step(PRESS);
+        assert!(sim.earned("alarm"));
     }
 }

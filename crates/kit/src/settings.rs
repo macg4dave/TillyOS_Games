@@ -1,4 +1,5 @@
-//! Loudness and full screen, shown from the launcher and the pause menu.
+//! Loudness, full screen and resetting the badges, shown from the launcher and
+//! the pause menu.
 
 use crate::input::{Action, pressed};
 use crate::{Kit, Menu, Sound, sounds};
@@ -19,6 +20,8 @@ enum Change {
     Music(u32),
     Effects(u32),
     FullScreen,
+    /// Asks first.
+    ResetBadges,
 }
 
 fn moved(level: u32, touch: Touch) -> u32 {
@@ -37,6 +40,7 @@ fn change(row: usize, touch: Touch, (music, effects): (u32, u32), muted: bool) -
         0 => Change::Music(moved(music, touch)),
         1 => Change::Effects(moved(effects, touch)),
         2 if matches!(touch, Touch::Pick) => Change::FullScreen,
+        RESET if matches!(touch, Touch::Pick) => Change::ResetBadges,
         _ => Change::Nothing,
     }
 }
@@ -52,8 +56,25 @@ fn needs_sample(touch: Touch, change: &Change) -> bool {
     }
 }
 
+/// The rows to reset the badges and to go back.
+const RESET: usize = 3;
+const BACK: usize = 4;
+
+/// The answers to "Are you sure?". It opens on the first, the safe one.
+const SURE: [&str; 2] = ["No, keep them", "Yes, reset them"];
+
+/// Whether to reset the badges, once the player has answered.
+fn answer(picked: Option<usize>, pause: bool) -> Option<bool> {
+    match picked {
+        Some(row) => Some(row == 1),
+        None => pause.then_some(false),
+    }
+}
+
 pub struct Settings {
     menu: Menu,
+    /// Whether the player is being asked if they are sure.
+    asking: bool,
 }
 
 impl Settings {
@@ -61,12 +82,37 @@ impl Settings {
     pub fn new(x: f32, y: f32, width: f32) -> Settings {
         Settings {
             menu: Menu::new(x, y, width),
+            asking: false,
         }
+    }
+
+    /// What to write above the choices: a title and a line below it.
+    pub fn heading(&self) -> [&'static str; 2] {
+        if self.asking {
+            ["Are you sure?", "Every badge will be lost"]
+        } else {
+            ["Settings", "Left and Right change them"]
+        }
+    }
+
+    /// Asks whether the player is sure, or goes back to the settings.
+    fn ask(&mut self, asking: bool) {
+        self.asking = asking;
+        self.menu = self.menu.again(if asking { 0 } else { RESET });
     }
 
     /// Draws the choices and changes what is picked. Returns whether the
     /// player is done.
     pub fn show(&mut self, kit: &mut Kit) -> bool {
+        if self.asking {
+            if let Some(sure) = answer(self.menu.show(kit, &SURE), pressed(Action::Pause)) {
+                if sure {
+                    kit.reset_badges();
+                }
+                self.ask(false);
+            }
+            return false;
+        }
         let level = |name: &str, level: u32| match level {
             _ if kit.sounds.muted() => format!("{name}: muted"),
             0 => format!("{name}: off"),
@@ -79,7 +125,9 @@ impl Settings {
         } else {
             "Full screen: off"
         };
-        let picked = self.menu.show(kit, &[&music, &effects, screen, "Back"]);
+        let picked = self
+            .menu
+            .show(kit, &[&music, &effects, screen, "Reset badges", "Back"]);
         let (music, effects) = (kit.sounds.music_level(), kit.sounds.effects_level());
         let touch = if picked.is_some() {
             Some(Touch::Pick)
@@ -97,12 +145,13 @@ impl Settings {
                 Change::Music(music) => kit.sounds.set_levels(music, effects, &mut kit.saves),
                 Change::Effects(effects) => kit.sounds.set_levels(music, effects, &mut kit.saves),
                 Change::FullScreen => kit.toggle_full_screen(),
+                Change::ResetBadges => self.ask(true),
             }
             if needs_sample(touch, &change) {
                 kit.sounds.play(Sound::Select);
             }
         }
-        picked == Some(3) || pressed(Action::Pause)
+        picked == Some(BACK) || pressed(Action::Pause)
     }
 }
 
@@ -148,6 +197,21 @@ mod tests {
         // Left and Right do nothing to a switch, and "Back" changes nothing.
         assert_eq!(change(2, Touch::Pick, levels, true), Change::FullScreen);
         assert_eq!(change(2, Touch::Left, levels, false), Change::Nothing);
-        assert_eq!(change(3, Touch::Pick, levels, false), Change::Nothing);
+        assert_eq!(
+            change(RESET, Touch::Pick, levels, false),
+            Change::ResetBadges
+        );
+        assert_eq!(change(RESET, Touch::Left, levels, false), Change::Nothing);
+        assert_eq!(change(BACK, Touch::Pick, levels, false), Change::Nothing);
+    }
+
+    #[test]
+    fn only_a_clear_yes_resets_the_badges() {
+        assert_eq!(SURE[1], "Yes, reset them");
+        assert_eq!(answer(Some(1), false), Some(true));
+        assert_eq!(answer(Some(0), false), Some(false));
+        // The key that leaves a menu means no, and until then nothing happens.
+        assert_eq!(answer(None, true), Some(false));
+        assert_eq!(answer(None, false), None);
     }
 }

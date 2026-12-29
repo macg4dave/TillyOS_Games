@@ -57,7 +57,10 @@ poses! {
     Windup "windup",
     Bat "bat",
     Follow "follow",
+    Run1 "run-1",
+    Run2 "run-2",
     Chase "chase",
+    Run4 "run-4",
     Pounce "pounce",
     Worried "worried",
 }
@@ -123,7 +126,12 @@ impl Patches {
         (Patches::Follow, 0.14),
     ];
     /// Bounding along, again and again.
-    pub const SCAMPER: &[(Patches, f32)] = &[(Patches::Chase, 0.22), (Patches::Pounce, 0.18)];
+    pub const SCAMPER: &[(Patches, f32)] = &[
+        (Patches::Run1, 0.09),
+        (Patches::Run2, 0.09),
+        (Patches::Chase, 0.11),
+        (Patches::Run4, 0.09),
+    ];
 
     /// Sitting and watching, with a happy blink now and then.
     pub fn resting(clock: f32) -> Patches {
@@ -191,18 +199,21 @@ impl<P: Poses> Clip<P> {
         }
     }
 
-    pub fn done(&self) -> bool {
-        !self.looping && self.elapsed >= self.length()
+    /// How far through all of it she is, from 0 to 1.
+    pub fn through(&self) -> f32 {
+        (self.elapsed / self.length()).min(1.0)
     }
 
-    /// The pose to show now, which stays on the last one at the end.
+    /// The pose to show now. There is none once a clip that plays once is over.
     pub fn pose(&self) -> Option<P> {
         let mut left = self.elapsed;
         let now = self.poses.iter().find(|(_, seconds)| {
             left -= seconds;
             left < 0.0
         });
-        now.or(self.poses.last()).map(|(pose, _)| *pose)
+        // Rounding can take a loop a hair past its end.
+        let last = self.poses.last().filter(|_| self.looping);
+        now.or(last).map(|(pose, _)| *pose)
     }
 }
 
@@ -211,21 +222,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_swat_goes_through_its_poses_and_stays_on_the_last() {
+    fn a_swat_goes_through_its_poses_and_is_then_over() {
         let mut swat = Clip::once(Patches::SWAT);
         assert!(matches!(swat.pose(), Some(Patches::Windup)));
         swat.step(0.1);
-        assert!(matches!(swat.pose(), Some(Patches::Bat)) && !swat.done());
-        swat.step(1.0);
-        assert!(matches!(swat.pose(), Some(Patches::Follow)) && swat.done());
+        assert!(matches!(swat.pose(), Some(Patches::Bat)));
+        swat.step(0.2);
+        assert!(matches!(swat.pose(), Some(Patches::Follow)) && swat.through() < 1.0);
+        swat.step(0.1);
+        assert!(swat.pose().is_none() && swat.through() == 1.0);
     }
 
     #[test]
     fn a_scamper_starts_again() {
         let mut scamper = Clip::looping(Patches::SCAMPER);
-        scamper.step(0.3);
-        assert!(matches!(scamper.pose(), Some(Patches::Pounce)));
-        scamper.step(0.2);
-        assert!(matches!(scamper.pose(), Some(Patches::Chase)) && !scamper.done());
+        assert!(matches!(scamper.pose(), Some(Patches::Run1)));
+        scamper.step(0.10);
+        assert!(matches!(scamper.pose(), Some(Patches::Run2)));
+        scamper.step(0.10);
+        assert!(matches!(scamper.pose(), Some(Patches::Chase)));
+        scamper.step(0.10);
+        assert!(matches!(scamper.pose(), Some(Patches::Run4)));
+        scamper.step(0.10);
+        assert!(matches!(scamper.pose(), Some(Patches::Run1)));
+    }
+
+    #[test]
+    fn a_scamper_never_stops() {
+        let mut scamper = Clip::looping(Patches::SCAMPER);
+        for _ in 0..100_000 {
+            scamper.step(crate::STEP);
+            assert!(scamper.pose().is_some());
+        }
     }
 }

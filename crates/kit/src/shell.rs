@@ -25,6 +25,9 @@ pub struct Kit {
     pub(crate) playing: String,
     /// Badges just won, shown one after another, and seconds left to show each.
     news: VecDeque<(&'static str, f32)>,
+    /// Badges earned so far in this game. Each counts once, or resetting them
+    /// during a game would bring them straight back.
+    pub(crate) counted: Vec<&'static str>,
     beat: Beat,
     demo: Option<Run>,
     full_screen: bool,
@@ -115,6 +118,7 @@ impl Kit {
             clock: CatClock::load(),
             playing: String::new(),
             news: VecDeque::new(),
+            counted: Vec::new(),
             beat: Beat::default(),
             demo: demo.map(Run::new),
         })
@@ -147,13 +151,19 @@ impl Kit {
 
     /// Gives any badges just earned.
     fn award(&mut self, info: &GameInfo, game: &dyn Game) {
-        for badge in info.badges {
-            if game.earned(badge.id) && !self.has_badge(info, badge) {
+        for badge in newly_earned(info.badges, &mut self.counted, |id| game.earned(id)) {
+            if !self.has_badge(info, badge) {
                 self.saves.give_badge(info.id, badge.id);
                 self.sounds.play(Sound::Power);
                 self.news.push_back((badge.name, NEWS));
             }
         }
+    }
+
+    /// Takes every badge away, in every game.
+    pub fn reset_badges(&mut self) {
+        self.saves.forget_badges();
+        self.news.clear();
     }
 
     fn draw_news(&mut self) {
@@ -206,6 +216,20 @@ impl Kit {
         }
         done || is_quit_requested()
     }
+}
+
+/// The badges earned since the last look, which `counted` then remembers.
+fn newly_earned(
+    badges: &'static [Badge],
+    counted: &mut Vec<&'static str>,
+    earned: impl Fn(&str) -> bool,
+) -> Vec<&'static Badge> {
+    let new = badges
+        .iter()
+        .filter(|badge| !counted.contains(&badge.id) && earned(badge.id))
+        .collect::<Vec<_>>();
+    counted.extend(new.iter().map(|badge| badge.id));
+    new
 }
 
 /// Seconds to show a new badge.
@@ -265,5 +289,31 @@ pub async fn play(kit: &mut Kit, info: &GameInfo, chosen: Option<usize>) -> Exit
             }
             Next::Leave => return Exit::Launcher,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn badges_reset_during_a_game_do_not_come_straight_back() {
+        const fn badge(id: &'static str) -> Badge {
+            Badge {
+                id,
+                name: "",
+                how: "",
+            }
+        }
+        const BADGES: &[Badge] = &[badge("far"), badge("win")];
+        let mut counted = Vec::new();
+        let mut look = |won: &[&str]| -> Vec<&str> {
+            let new = newly_earned(BADGES, &mut counted, |id| won.contains(&id));
+            new.iter().map(|badge| badge.id).collect()
+        };
+        assert_eq!(look(&["far"]), ["far"]);
+        // Still true in every later frame, whatever happens to the saves.
+        assert!(look(&["far"]).is_empty());
+        assert_eq!(look(&["far", "win"]), ["win"]);
     }
 }

@@ -30,14 +30,59 @@ pub const INFO: GameInfo = GameInfo {
     music: include_bytes!("../../../../../assets/music/cable-tangle.ogg"),
     badges: &[
         Badge {
+            id: "first",
+            name: "Power up",
+            how: "Switch on the PC",
+        },
+        Badge {
+            id: "five",
+            name: "Halfway there",
+            how: "Reach board 5",
+        },
+        Badge {
             id: "long",
             name: "Long way round",
             how: "Power 20 tiles of cable",
         },
         Badge {
+            id: "longer",
+            name: "Scenic route",
+            how: "Power 30 tiles of cable",
+        },
+        Badge {
             id: "cross",
             name: "Criss-cross",
             how: "Cross a cable over itself",
+        },
+        Badge {
+            id: "knot",
+            name: "Cat's cradle",
+            how: "Cross one cable 3 times",
+        },
+        Badge {
+            id: "fish",
+            name: "Fish finder",
+            how: "Power 10 fish in a game",
+        },
+        Badge {
+            id: "alarm",
+            name: "Wide awake",
+            how: "Reach an alarm clock",
+        },
+        Badge {
+            id: "early",
+            name: "Can't wait",
+            how: "Switch on with 15 seconds left",
+        },
+        Badge {
+            id: "score",
+            name: "Bright spark",
+            how: "Score 5,000 points",
+        },
+        Badge {
+            id: "win",
+            name: "Master of wires",
+            how: "Clear all nine boards",
         },
         Badge {
             id: "safe",

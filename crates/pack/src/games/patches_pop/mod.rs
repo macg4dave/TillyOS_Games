@@ -38,14 +38,59 @@ pub const INFO: GameInfo = GameInfo {
     music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
     badges: &[
         Badge {
+            id: "first",
+            name: "Warm paws",
+            how: "Clear a board",
+        },
+        Badge {
+            id: "nine",
+            name: "Getting cosy",
+            how: "Reach board 9",
+        },
+        Badge {
+            id: "half",
+            name: "Halfway to bed",
+            how: "Reach board 17",
+        },
+        Badge {
             id: "streak",
             name: "Bell ringer",
             how: "Build a streak of x5",
         },
         Badge {
+            id: "quick",
+            name: "Quick paws",
+            how: "Reach Quick x4",
+        },
+        Badge {
+            id: "few",
+            name: "Thrifty paws",
+            how: "Clear 5 boards in half of par",
+        },
+        Badge {
+            id: "bank",
+            name: "Off the walls",
+            how: "Pop after three wall bounces",
+        },
+        Badge {
+            id: "gap",
+            name: "Tight squeeze",
+            how: "Pop through a tight gap",
+        },
+        Badge {
+            id: "clock",
+            name: "Time flies",
+            how: "Drop 3 clocks in a game",
+        },
+        Badge {
             id: "shot",
             name: "Sharp eyes",
-            how: "Score 2000 with one shot",
+            how: "Score 2,000 with one shot",
+        },
+        Badge {
+            id: "score",
+            name: "Wool tycoon",
+            how: "Score 100,000 points",
         },
         Badge {
             id: "win",
