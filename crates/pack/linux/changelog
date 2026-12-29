@@ -1,3 +1,12 @@
+tillyos-games (0.9.0-1) trixie; urgency=medium
+
+  * Patches Pop: 32 boards, with tins, clocks, dye and two-tone wool, and
+    points for clearing a board in few shots.
+  * Add a manual page, a software centre entry and full licence details.
+  * Add --version.
+
+ -- TillyOS contributors <noreply@github.com>  Tue, 29 Dec 2026 02:00:00 +0000
+
 tillyos-games (0.1.0-1) trixie; urgency=medium
 
   * First package: Dusty's Wool Chase, Patches Pop and Cable Tangle.

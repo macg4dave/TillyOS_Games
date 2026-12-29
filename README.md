@@ -90,22 +90,15 @@ Best scores, badges, progress and settings are kept in `~/.local/share/tillyos-g
 
 ### Install it
 
-On Debian 13 (`trixie`) or TillyOS (`arm64` or `amd64`), add the APT repository once:
+On TillyOS or Debian 13, download the package for your computer from the [latest release](https://github.com/macg4dave/TillyOS_Games/releases/latest): `arm64` for a Chromebook like ours, or `amd64` for most other PCs. Then, in the folder it is in:
 
 ```sh
-sudo curl -fsSL https://macg4dave.github.io/TillyOS_Games/tillyos-games.gpg \
-  -o /usr/share/keyrings/tillyos-games.gpg
-sudo tee /etc/apt/sources.list.d/tillyos-games.sources >/dev/null <<'EOF'
-Types: deb
-URIs: https://macg4dave.github.io/TillyOS_Games/
-Suites: trixie
-Components: main
-Signed-By: /usr/share/keyrings/tillyos-games.gpg
-EOF
-sudo apt update && sudo apt install tillyos-games
+sudo apt install ./tillyos-games_*.deb
 ```
 
-To build a Debian package locally with [cargo-deb](https://github.com/kornelski/cargo-deb):
+The games then appear in the app menu.
+
+To build the package yourself with [cargo-deb](https://github.com/kornelski/cargo-deb):
 
 ```sh
 cargo install cargo-deb --locked
@@ -113,7 +106,12 @@ cargo deb -p tillyos-games --locked
 sudo apt install ./target/debian/tillyos-games_*.deb
 ```
 
-For a new release, change the version in `Cargo.toml`, add an entry to `crates/pack/linux/changelog`, and push a matching `vX.Y.Z` tag.
+### Release it
+
+1. Change the version in `Cargo.toml`, and add an entry to `crates/pack/linux/changelog`.
+2. Once the checks pass on `main`, push a matching tag, such as `v0.9.0`.
+
+GitHub then tests and builds the packages, and publishes them with their checksums. It stops if the tag, `Cargo.toml` and changelog do not agree.
 
 ## Work on it
 

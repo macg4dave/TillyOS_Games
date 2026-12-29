@@ -1,0 +1,144 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: TillyOS Game Pack
+Source: https://github.com/macg4dave/TillyOS_Games
+Comment: The program is one file with its pictures, sounds, font and Rust
+ crates inside, so this covers all of them. CREDITS.md beside this file links
+ to each borrowed work. Review this file when Cargo.lock changes.
+
+Files: *
+Copyright: 2026 TillyOS contributors
+License: GPL-3.0-only
+
+Files: assets/pictures/* art/dusty/*
+Copyright: 2026 Dave (@macg4dave)
+License: CC-BY-ND-4.0
+
+Files: assets/music/* assets/sounds/*
+Copyright: none claimed; CREDITS.md names the authors
+License: CC0-1.0
+
+Files: assets/fonts/*
+Copyright: 2011 Juan Montoreano
+License: OFL-1.1
+
+Files: crates/pack/src/games/patches_pop/* crates/pack/src/games/cable_tangle/*
+Copyright: 2026 TillyOS contributors
+ 2026 MoBeReal
+ 2025 tkuestner
+ 2024 Daniel Stocks
+License: GPL-3.0-only and MIT
+
+Files: crates/apache/*
+Copyright: The authors of each crate
+License: Apache-2.0
+Comment: Not a folder here: the crates in the program that offer this licence,
+ which are adler2, allocator-api2, audrey, bitflags, bytemuck, cfg-if,
+ crc32fast, dasp_frame, dasp_sample, equivalent, fdeflate, flate2, fontdue,
+ glam, hashbrown, hound, image, lewton, libc, macroquad, macroquad_macro,
+ maybe-uninit, miniquad, miniz_oxide, num-traits, png, quad-snd, smallvec and
+ ttf-parser, and the Rust standard library.
+
+Files: crates/mit/*
+Copyright: 2015 Andrew Gallant (byteorder)
+ 2016 PistonDevelopers (color_quant)
+ 2024 Robert Bastian (core_maths)
+ The Rust Project Developers, the musl authors and others (libm)
+ 2018 diwic (quad-alsa-sys)
+ not-fl3 (quad-rand)
+ 2021 Marvin Countryman (simd-adler32)
+License: MIT
+Comment: Not a folder here: the crates in the program under this licence.
+
+Files: crates/foldhash/*
+Copyright: 2024 Orson Peters
+License: Zlib
+Comment: Not a folder here: a crate in the program.
+
+Files: crates/ogg/*
+Copyright: 2016-2017 est31 and contributors
+ 2002-2015 Xiph.org Foundation
+License: BSD-3-Clause
+Comment: Not a folder here: a crate in the program.
+
+License: GPL-3.0-only
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+
+License: Apache-2.0
+ On Debian systems, the full text is in /usr/share/common-licenses/Apache-2.0.
+
+License: CC0-1.0
+ On Debian systems, the full text is in /usr/share/common-licenses/CC0-1.0.
+
+License: OFL-1.1
+ The full text is in LilitaOne-OFL.txt beside this file.
+
+License: CC-BY-ND-4.0
+ You may share these pictures, for any purpose, if you credit the author. You
+ may not share changed versions. The full text is at
+ https://creativecommons.org/licenses/by-nd/4.0/legalcode
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: Zlib
+ This software is provided 'as-is', without any express or implied warranty. In
+ no event will the authors be held liable for any damages arising from the use of
+ this software.
+ .
+ Permission is granted to anyone to use this software for any purpose, including
+ commercial applications, and to alter it and redistribute it freely, subject to
+ the following restrictions:
+ .
+ 1. The origin of this software must not be misrepresented; you must not claim
+     that you wrote the original software. If you use this software in a product,
+     an acknowledgment in the product documentation would be appreciated but is
+     not required.
+ .
+ 2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+ .
+ 3. This notice may not be removed or altered from any source distribution.
+
+License: BSD-3-Clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ .
+ - Redistributions of source code must retain the above copyright
+ notice, this list of conditions and the following disclaimer.
+ .
+ - Redistributions in binary form must reproduce the above copyright
+ notice, this list of conditions and the following disclaimer in the
+ documentation and/or other materials provided with the distribution.
+ .
+ - Neither the name of the Xiph.org Foundation nor the names of its
+ contributors may be used to endorse or promote products derived from
+ this software without specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+ OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -542,9 +542,10 @@ fn version(sound: Sound, number: usize, rng: &RandGenerator) -> Vec<f32> {
 
 /// The samples of a file like those from [`wav`].
 fn recorded(file: &[u8]) -> Vec<f32> {
-    let samples = file.get(HEADER..).unwrap_or_default().chunks_exact(2);
+    let (samples, _) = file.get(HEADER..).unwrap_or_default().as_chunks();
     samples
-        .map(|sample| f32::from(i16::from_le_bytes([sample[0], sample[1]])) / f32::from(i16::MAX))
+        .iter()
+        .map(|sample| f32::from(i16::from_le_bytes(*sample)) / f32::from(i16::MAX))
         .collect()
 }
 

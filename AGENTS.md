@@ -31,7 +31,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, settings, particles, saves, palette |
 | `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
 | `crates/artist` | Draws the spinning wool sheet and the app icon from code. Not part of the game |
-| `crates/pack/linux` | The app menu entry and changelog for the Debian package |
+| `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences and changelog |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 

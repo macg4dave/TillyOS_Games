@@ -18,7 +18,8 @@ workspace = true
 # `cargo deb -p tillyos-games` makes the Debian package. See README.md.
 [package.metadata.deb]
 maintainer = "TillyOS contributors <noreply@github.com>"
-copyright = "2026, TillyOS contributors"
+# A finished Debian copyright file: skip none of its lines.
+license-file = ["linux/copyright", "0"]
 changelog = "linux/changelog"
 section = "games"
 priority = "optional"
@@ -28,6 +29,8 @@ depends = "$auto, libgl1, libx11-6, libxi6, libxkbcommon0"
 assets = [
     ["target/release/tillyos-games", "usr/games/", "755"],
     ["linux/tillyos-games.desktop", "usr/share/applications/", "644"],
+    ["linux/io.github.macg4dave.TillyOS_Games.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["linux/tillyos-games.6", "usr/share/man/man6/", "644"],
     ["../../assets/icon/tillyos-games.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["../../CREDITS.md", "usr/share/doc/tillyos-games/", "644"],
     ["../../assets/fonts/LilitaOne-OFL.txt", "usr/share/doc/tillyos-games/", "644"],

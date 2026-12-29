@@ -12,7 +12,9 @@ const USAGE: &str = "Usage: tillyos-games [GAME] [--demo SECONDS] [--shot FILE.p
 
   GAME            start this game instead of the launcher
   --demo SECONDS  let the game play itself, report frame times and quit
-  --shot FILE     save a picture when the demo ends";
+  --shot FILE     save a picture when the demo ends
+  --help          show this and the list of games
+  --version       show the version";
 
 struct Options {
     game: Option<&'static GameInfo>,
@@ -72,6 +74,10 @@ fn main() -> ExitCode {
         for game in GAMES {
             println!("  {:<14}{}", game.id, game.name);
         }
+        return ExitCode::SUCCESS;
+    }
+    if args.peek().is_some_and(|arg| arg == "--version") {
+        println!("tillyos-games {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     let options = match options(args) {

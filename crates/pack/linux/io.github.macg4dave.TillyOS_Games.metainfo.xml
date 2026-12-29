@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centres show. -->
+<component type="desktop-application">
+  <id>io.github.macg4dave.TillyOS_Games</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only AND CC-BY-ND-4.0 AND CC0-1.0 AND OFL-1.1</project_license>
+  <name>TillyOS Game Pack</name>
+  <summary>Small, friendly games starring Ruby and her cats</summary>
+  <developer id="io.github.macg4dave">
+    <name>TillyOS contributors</name>
+  </developer>
+  <description>
+    <p>Three games for the keyboard and touchpad, made for small laptops:</p>
+    <ul>
+      <li>Dusty's Wool Chase: run across desks and shelves, and grab the wool</li>
+      <li>Patches Pop: join three balls of wool to clear the board</li>
+      <li>Cable Tangle: wire up Ruby's PC before the power comes on</li>
+    </ul>
+    <p>Each has a daily challenge, a relaxed way to play and badges to earn.</p>
+  </description>
+  <launchable type="desktop-id">tillyos-games.desktop</launchable>
+  <url type="homepage">https://github.com/macg4dave/TillyOS_Games</url>
+  <url type="bugtracker">https://github.com/macg4dave/TillyOS_Games/issues</url>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+</component>

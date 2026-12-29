@@ -1,0 +1,5 @@
+# Settings for `cargo deny check advisories`, which runs in the security checks.
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2025-0035", reason = "macroquad can misuse memory if a program holds on to its global state. There is no fixed version. Our own code forbids unsafe, and the games read no files or network data from strangers." },
+]

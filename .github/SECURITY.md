@@ -2,14 +2,13 @@
 
 ## Supported versions
 
-Security fixes are made on `main` and published in the next release and APT
-repository update.
+Security fixes are made on `main` and published in the next release.
 
 | Version | Supported |
 | --- | --- |
 | Latest release | Yes |
 | `main` branch | Yes |
-| Older releases | No: update via APT or the latest release |
+| Older releases | No: update to the latest release |
 
 ## Reporting a vulnerability
 
@@ -36,7 +35,7 @@ This is a volunteer project. The maintainers aim to acknowledge a report within
 In scope:
 
 - the `tillyos-games` binary, save-file handling and Debian packaging;
-- the signed APT repository and GitHub Actions workflows.
+- the GitHub Actions workflows and the packages they publish.
 
 Report upstream crate vulnerabilities to the relevant crate maintainers (or
 privately here if you are unsure).

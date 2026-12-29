@@ -1,9 +1,14 @@
+# Keep the pinned GitHub Actions up to date. Cargo dependencies are updated
+# with `cargo update`; the security checks fail on advisories in Cargo.lock.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    # Time for a bad release to be noticed and withdrawn.
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]

@@ -4,7 +4,7 @@ members = ["crates/artist", "crates/kit", "crates/pack"]
 default-members = ["crates/pack"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.96"
 license = "GPL-3.0-only"
@@ -30,4 +30,14 @@ opt-level = 1
 opt-level = 3
 
 [profile.release]
+strip = true
+
+# In one piece each: split up, the program held some of its pictures and music
+# several times over and was two and a half times the size.
+[profile.release.package.kit]
+codegen-units = 1
+
+[profile.release.package.tillyos-games]
+codegen-units = 1
+# Settings for one package put this back to its default.
 strip = true

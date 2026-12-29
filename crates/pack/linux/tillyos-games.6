@@ -1,0 +1,41 @@
+.TH TILLYOS-GAMES 6 2026-12-29 TillyOS
+.SH NAME
+tillyos-games \- small, friendly games starring Ruby and her cats
+.SH SYNOPSIS
+.B tillyos-games
+.RI [ game ]
+.RB [ \-\-demo
+.IR seconds ]
+.RB [ \-\-shot
+.IR file.png ]
+.br
+.B tillyos-games \-\-help
+|
+.B \-\-version
+.SH DESCRIPTION
+Without arguments,
+.B tillyos-games
+opens a launcher with every game, the badges and the settings.
+Name a game to go straight to it.
+Each game shows its keys before it starts.
+.SH OPTIONS
+.TP
+.BI \-\-demo " seconds"
+Let the game play itself, report frame times and quit. Nothing is saved.
+.TP
+.BI \-\-shot " file.png"
+Save a picture when the demo ends.
+.TP
+.B \-\-help
+List the options and the names of the games.
+.TP
+.B \-\-version
+Show the version.
+.SH FILES
+.TP
+.I ~/.local/share/tillyos-games/saves
+Best scores, badges, progress and settings.
+.B XDG_DATA_HOME
+moves it. Delete it to start afresh.
+.SH BUGS
+Report them at https://github.com/macg4dave/TillyOS_Games/issues
