@@ -11,6 +11,10 @@ publish.workspace = true
 kit.workspace = true
 macroquad.workspace = true
 
+[dev-dependencies]
+# Unpacks the music as macroquad does, to check its length. macroquad brings it.
+audrey = { version = "0.3", default-features = false, features = ["ogg_vorbis"] }
+
 [lints]
 workspace = true
 

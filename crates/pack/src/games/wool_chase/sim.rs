@@ -18,13 +18,6 @@ pub const TURN: f32 = 0.4;
 /// Ruby hands out a big fish each time this many points go by.
 const TREAT_EVERY: u32 = 10_000;
 const TREAT_POINTS: u32 = 500;
-/// Ruby is kinder to a cat who has lost hearts, so that games neither drag on
-/// nor get stuck. The next fish is never further off than this for one who is
-/// behind, and this for one on her last heart.
-const TREAT_IF_BEHIND: u32 = 3_000;
-const TREAT_IN_NEED: u32 = 2_000;
-/// A game should be won by about this score.
-const FINISH: u32 = 100_000;
 
 const GRAVITY: f32 = 2600.0;
 const JUMP: f32 = 980.0;
@@ -212,7 +205,8 @@ impl Sim {
         let edge = self.travelled + WIDTH - DUSTY_X;
         if self.score() >= self.next_treat && self.level.bring_fish(edge) {
             self.events.push(Event::Treats);
-            self.next_treat = self.treat_due();
+            // Skips any it has passed, so only one comes at a time.
+            self.next_treat = (self.score() / TREAT_EVERY + 1) * TREAT_EVERY;
         }
     }
 
@@ -311,29 +305,12 @@ impl Sim {
             .min_by(f32::total_cmp)
     }
 
-    /// The score for the next big fish. Skips any it has passed, so only one
-    /// comes at a time.
-    fn treat_due(&self) -> u32 {
-        let score = self.score();
-        let usual = (score / TREAT_EVERY + 1) * TREAT_EVERY;
-        // The lives she would have on the way to nine at the finish.
-        let on_time = LIVES + (NINE_LIVES - LIVES) * score / FINISH;
-        if self.lives == 1 {
-            usual.min(score + TREAT_IN_NEED)
-        } else if self.lives < on_time {
-            usual.min(score + TREAT_IF_BEHIND)
-        } else {
-            usual
-        }
-    }
-
     fn hurt(&mut self) {
         if self.safe > 0.0 {
             return;
         }
         if !self.relaxed {
             self.lives -= 1;
-            self.next_treat = self.next_treat.min(self.treat_due());
         }
         self.streak = 0;
         self.safe = SAFE_AFTER_HURT;
@@ -573,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn decent_players_finish_by_about_100_000_and_clumsy_ones_lose() {
+    fn good_players_finish_by_about_100_000_and_clumsy_ones_lose() {
         let games = |slips| {
             let all: Vec<_> = (0..60).map(|seed| play_loosely(seed, slips)).collect();
             let won: Vec<_> = all.into_iter().filter(|(won, ..)| *won).collect();
@@ -581,11 +558,16 @@ mod tests {
             let longest = won.iter().map(|(_, time, _)| *time).fold(0.0, f32::max);
             (won.len(), score / won.len().max(1) as f32, longest)
         };
-        for (slips, wins) in [(0.04, 54..=60), (0.1, 15..=45), (0.2, 0..=6)] {
+        let players = [
+            (0.02, 54..=60, 105_000.0),
+            (0.04, 8..=35, 125_000.0),
+            (0.1, 0..=3, 125_000.0),
+        ];
+        for (slips, wins, finish) in players {
             let (won, score, longest) = games(slips);
             assert!(wins.contains(&won), "won {won} of 60 with {slips} slips");
-            assert!(score < 105_000.0, "wins at {score} with {slips} slips");
-            assert!(longest < 900.0, "a win took {longest} seconds");
+            assert!(score < finish, "wins at {score} with {slips} slips");
+            assert!(longest < 1200.0, "a win took {longest} seconds");
         }
     }
 
@@ -829,6 +811,23 @@ mod tests {
             most = most.max(treats);
         }
         assert!(most > 1);
+    }
+
+    #[test]
+    fn losing_hearts_does_not_bring_a_big_fish_early() {
+        for lives in 1..=LIVES {
+            let mut sim = Sim::new(from_seed(1));
+            sim.lives = lives + 1;
+            sim.points = 2_000;
+            sim.hurt();
+            assert_eq!(sim.lives, lives);
+            while sim.score() < TREAT_EVERY {
+                assert!(!sim.events.contains(&Event::Treats), "at {}", sim.score());
+                let input = sim.autopilot();
+                sim.step(input);
+            }
+            assert!(sim.score() < 2 * TREAT_EVERY);
+        }
     }
 
     #[test]

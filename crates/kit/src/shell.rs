@@ -4,11 +4,12 @@ use crate::cast::{Actor, Trophy};
 use crate::demo::{Demo, Run};
 use crate::input::{self, Action, pressed};
 use crate::mode::Mode;
-use crate::pace::Pace;
+use crate::pace::{Beat, Pace};
 use crate::pages::{Next, Stage};
 use crate::{Align, Bursts, CatClock, STEP, Saves, Screen, Sound, Sounds, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use std::collections::VecDeque;
+use std::time::Duration;
 
 /// The shared parts, handed to whatever is on screen.
 pub struct Kit {
@@ -24,6 +25,7 @@ pub struct Kit {
     pub(crate) playing: String,
     /// Badges just won, shown one after another, and seconds left to show each.
     news: VecDeque<(&'static str, f32)>,
+    beat: Beat,
     demo: Option<Run>,
     full_screen: bool,
 }
@@ -111,6 +113,7 @@ impl Kit {
             clock: CatClock::load(),
             playing: String::new(),
             news: VecDeque::new(),
+            beat: Beat::default(),
             demo: demo.map(Run::new),
         })
     }
@@ -193,6 +196,8 @@ impl Kit {
             demo.report(&self.screen);
         }
         let done = done.is_some();
+        let wait = self.beat.wait(get_time());
+        std::thread::sleep(Duration::from_secs_f64(wait));
         next_frame().await;
         if let Some(demo) = &mut self.demo {
             demo.frame(get_frame_time());
@@ -212,7 +217,7 @@ pub async fn play(kit: &mut Kit, info: &GameInfo) -> Exit {
     let mut game = mode.start(kit, info, None);
     let mut stage = if demo { Stage::Playing } else { Stage::first() };
     let mut waiting = 0.0;
-    let mut pace = Pace::new();
+    let mut pace = Pace::default();
 
     loop {
         kit.begin();

@@ -5,6 +5,8 @@ use kit::input::{Action, pressed};
 use kit::{Align, GameInfo, HEIGHT, Kit, Menu, Settings, WIDTH, draw, palette};
 use macroquad::prelude::*;
 
+pub const MUSIC: &[u8] = include_bytes!("../../../assets/music/title.ogg");
+
 enum Page {
     Games(Menu),
     Badges(Menu),
@@ -25,8 +27,7 @@ fn first_choice(leaving: bool) -> usize {
 /// Quit, so that pressing again does not open the same game.
 /// `None` means quit.
 pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<&'static GameInfo> {
-    let music = include_bytes!("../../../assets/music/title.ogg");
-    kit.sounds.play_music(music).await;
+    kit.sounds.play_music(MUSIC).await;
     let mascots = draw::picture(include_bytes!(
         "../../../assets/pictures/mascots-sitting.png"
     ));

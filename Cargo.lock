@@ -607,6 +607,7 @@ dependencies = [
 name = "tillyos-games"
 version = "0.9.0"
 dependencies = [
+ "audrey",
  "kit",
  "macroquad",
 ]

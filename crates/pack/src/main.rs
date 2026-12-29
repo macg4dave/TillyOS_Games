@@ -6,7 +6,11 @@ mod launcher;
 use games::GAMES;
 use kit::{Demo, Exit, GameInfo, Kit, Saves};
 use macroquad::window::Conf;
-use std::process::ExitCode;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, ExitCode};
+
+/// How much sound PipeWire prepares at a time, for programs that do not say.
+const LATENCY: &str = "PIPEWIRE_LATENCY";
 
 const USAGE: &str = "Usage: tillyos-games [GAME] [--demo SECONDS] [--shot FILE.png]
 
@@ -77,6 +81,24 @@ async fn run(options: Options, saves: Saves) {
     }
 }
 
+/// Starts this program again with a setting that stops the sound from popping.
+///
+/// The sound library does not say how much to prepare at a time. PipeWire then
+/// settles for 3 ms, which the laptop often misses. The setting is only read
+/// from the environment, which a running program cannot safely change.
+fn steady_sound() {
+    if std::env::var_os(LATENCY).is_some() {
+        return;
+    }
+    if let Ok(program) = std::env::current_exe() {
+        // This only returns if it fails, and then the games still play.
+        let _ = Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .env(LATENCY, "1024/44100")
+            .exec();
+    }
+}
+
 fn main() -> ExitCode {
     let options = match request(std::env::args().skip(1)) {
         Ok(Request::Play(options)) => options,
@@ -96,6 +118,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    steady_sound();
     let saves = Saves::open();
     let mut conf = Conf {
         window_title: "TillyOS Game Pack".to_owned(),
@@ -105,6 +128,8 @@ fn main() -> ExitCode {
         ..Default::default()
     };
     conf.platform.linux_wm_class = "tillyos-games";
+    // `kit` times the frames itself.
+    conf.platform.swap_interval = Some(0);
     macroquad::Window::from_config(conf, run(options, saves));
     ExitCode::SUCCESS
 }
@@ -112,6 +137,20 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_goes_round_without_a_gap() {
+        // The sound library fills blocks of this many samples, and leaves a hole
+        // in the last one when a tune ends part of the way through it.
+        const BLOCK: usize = 4096;
+        for tune in GAMES.iter().map(|game| game.music).chain([launcher::MUSIC]) {
+            let mut reader = audrey::Reader::new(std::io::Cursor::new(tune)).unwrap();
+            let about = reader.description();
+            assert_eq!((about.sample_rate(), about.channel_count()), (44_100, 2));
+            let samples = reader.samples::<f32>().count() / 2;
+            assert!(samples > 0 && samples.is_multiple_of(BLOCK), "{samples}");
+        }
+    }
 
     fn ask(line: &str) -> Result<Request, String> {
         request(line.split_whitespace().map(str::to_owned))

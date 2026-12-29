@@ -12,7 +12,7 @@ Everything here is in the public domain under [CC0 1.0](https://creativecommons.
 
 ### Music, by MintoDog
 
-The files in `assets/music`, made smaller but otherwise unchanged:
+The files in `assets/music`, made smaller, and slower or faster by less than a thousandth so that they repeat without a gap:
 
 | File | Tune |
 | --- | --- |
