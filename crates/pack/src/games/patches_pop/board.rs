@@ -37,13 +37,24 @@ pub enum Kind {
     Plain,
     /// Rings when it pops, which pops every ball around it too.
     Bell,
-    /// Matches nothing until a pop beside it makes it plain.
+    /// Tied up twice. It matches nothing, and a pop beside it unties it once.
+    Knotted,
+    /// Tied up once: one more pop beside it makes it plain.
     Tangled,
+    /// A tin of cat food. Nothing pops it, not even a bell, so it has to fall.
+    Tin,
+    /// Dyes the balls around it in its own colour when it pops.
+    Dye,
+    /// Swaps between two colours after every shot.
+    TwoTone,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Ball {
+    /// The colour it matches now. It means nothing for a tin.
     pub colour: usize,
+    /// The colour a two-tone ball swaps to. For the others, the same colour.
+    pub next: usize,
     pub kind: Kind,
 }
 
@@ -51,8 +62,14 @@ impl Ball {
     pub fn plain(colour: usize) -> Ball {
         Ball {
             colour,
+            next: colour,
             kind: Kind::Plain,
         }
+    }
+
+    fn matches(self, colour: usize) -> bool {
+        let tied = matches!(self.kind, Kind::Knotted | Kind::Tangled | Kind::Tin);
+        self.colour == colour && !tied
     }
 }
 
@@ -70,8 +87,9 @@ pub struct Outcome {
     /// The balls that match, then any that bells took with them. None when
     /// fewer than three match.
     pub popped: Vec<(Place, Ball)>,
-    /// Tangled balls that came loose and stay on the board.
+    /// Balls that lost a knot, and that were dyed, and stay on the board.
     pub loosened: Vec<Place>,
+    pub dyed: Vec<Place>,
     /// Balls that nothing holds up any more.
     pub dropped: Vec<(Place, Ball)>,
     /// How many match, itself included.
@@ -152,8 +170,7 @@ impl Board {
     pub fn put(&mut self, place: Place, colour: usize) -> Outcome {
         self.cells[place.0][place.1] = Some(Ball::plain(colour));
         let mut popped = self.joined(vec![place], |near| {
-            self.get(near)
-                .is_some_and(|ball| ball.colour == colour && ball.kind != Kind::Tangled)
+            self.get(near).is_some_and(|ball| ball.matches(colour))
         });
         let matching = popped.len();
         if matching < 3 {
@@ -161,12 +178,15 @@ impl Board {
         }
         self.ring(&mut popped);
         let mut loosened = self.loosen(&popped);
+        let mut dyed = self.dye(&popped);
         let popped = self.take(&popped);
         let dropped = self.take(&self.loose());
         loosened.retain(|place| self.get(*place).is_some());
+        dyed.retain(|place| self.get(*place).is_some());
         Outcome {
             popped,
             loosened,
+            dyed,
             dropped,
             matching,
         }
@@ -179,7 +199,8 @@ impl Board {
             next += 1;
             if self.get(place).is_some_and(|ball| ball.kind == Kind::Bell) {
                 for near in self.neighbours(place) {
-                    if self.get(near).is_some() && !popped.contains(&near) {
+                    let there = self.get(near).is_some_and(|ball| ball.kind != Kind::Tin);
+                    if there && !popped.contains(&near) {
                         popped.push(near);
                     }
                 }
@@ -187,23 +208,58 @@ impl Board {
         }
     }
 
-    /// Untangles the balls beside those that pop.
+    /// Takes one knot out of the balls beside those that pop.
     fn loosen(&mut self, popped: &[Place]) -> Vec<Place> {
         let mut loosened = Vec::new();
-        for place in self.places().filter(|place| !popped.contains(place)) {
-            let tangled = self
-                .get(place)
-                .is_some_and(|ball| ball.kind == Kind::Tangled);
-            if tangled && self.neighbours(place).any(|near| popped.contains(&near)) {
+        for place in self.beside(popped) {
+            if let Some(ball) = &mut self.cells[place.0][place.1] {
+                ball.kind = match ball.kind {
+                    Kind::Knotted => Kind::Tangled,
+                    Kind::Tangled => Kind::Plain,
+                    _ => continue,
+                };
                 loosened.push(place);
             }
         }
-        for (row, column) in &loosened {
-            if let Some(ball) = &mut self.cells[*row][*column] {
-                ball.kind = Kind::Plain;
+        loosened
+    }
+
+    /// Spreads the colour of any dye that pops to the balls left around it.
+    fn dye(&mut self, popped: &[Place]) -> Vec<Place> {
+        let mut dyed = Vec::new();
+        for place in popped {
+            let Some(dye) = self.get(*place).filter(|ball| ball.kind == Kind::Dye) else {
+                continue;
+            };
+            let around: Vec<Place> = self.neighbours(*place).collect();
+            for near in around.into_iter().filter(|near| !popped.contains(near)) {
+                if let Some(ball) = &mut self.cells[near.0][near.1]
+                    && ball.kind != Kind::Tin
+                {
+                    (ball.colour, ball.next) = (dye.colour, dye.colour);
+                    if ball.kind == Kind::TwoTone {
+                        ball.kind = Kind::Plain;
+                    }
+                    dyed.push(near);
+                }
             }
         }
-        loosened
+        dyed
+    }
+
+    /// The balls that touch any of these but are not among them.
+    fn beside(&self, places: &[Place]) -> Vec<Place> {
+        self.places()
+            .filter(|place| self.get(*place).is_some() && !places.contains(place))
+            .filter(|place| self.neighbours(*place).any(|near| places.contains(&near)))
+            .collect()
+    }
+
+    /// Swaps the colours of the two-tone balls, once a shot is over.
+    pub fn swap_tones(&mut self) {
+        for ball in self.cells.iter_mut().flatten().flatten() {
+            std::mem::swap(&mut ball.colour, &mut ball.next);
+        }
     }
 
     /// Takes these balls off the board.
@@ -221,8 +277,12 @@ impl Board {
             .collect()
     }
 
+    /// Every colour that can match, now or after a shot.
     pub fn colours(&self) -> Vec<usize> {
-        let mut colours: Vec<usize> = self.balls().map(|(_, ball)| ball.colour).collect();
+        let wool = self.balls().filter(|(_, ball)| ball.kind != Kind::Tin);
+        let mut colours: Vec<usize> = wool
+            .flat_map(|(_, ball)| [ball.colour, ball.next])
+            .collect();
         colours.sort_unstable();
         colours.dedup();
         colours

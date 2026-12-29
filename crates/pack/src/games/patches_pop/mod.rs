@@ -42,7 +42,7 @@ pub const INFO: GameInfo = GameInfo {
         Badge {
             id: "win",
             name: "Cosy catnap",
-            how: "Clear all 24 boards",
+            how: "Clear all 30 boards",
         },
     ],
     start: |start| Box::new(PatchesPop::new(start)),
@@ -53,6 +53,7 @@ const STRIPE: Color = Color::from_hex(0x9A80BB);
 const BOX: Color = Color::from_hex(0x4B3D70);
 const FAINT: Color = Color::from_hex(0x7A6AA3);
 const TWINE: Color = Color::from_hex(0xE9DDF3);
+const TIN: Color = Color::from_hex(0xA9B4C4);
 
 /// As wide as a ball is drawn: the picture has a little space around it.
 const BALL: f32 = R * 2.0 + 2.0;
@@ -161,6 +162,10 @@ impl PatchesPop {
             Event::Loosen { at } => {
                 kit.bursts.throw(at, 6, 160.0, TWINE);
                 kit.sounds.play(Sound::Rustle);
+            }
+            Event::Dye { at, colour } => {
+                kit.bursts.throw(at, 8, 200.0, yarn(colour));
+                kit.sounds.play(Sound::Spring);
             }
             Event::Scored { at, points, skill } => {
                 self.points.add_score(at, points);
@@ -317,34 +322,60 @@ impl PatchesPop {
         let lines = [
             (Kind::Bell, "Pops all", "around it", "but not if it falls"),
             (
-                Kind::Tangled,
+                Kind::Knotted,
                 "Pop beside",
-                "it to free it",
-                "or let it fall",
+                "it twice",
+                "or ring a bell by it",
+            ),
+            (Kind::Tin, "Never pops", "so drop it", "bells cannot help"),
+            (
+                Kind::Dye,
+                "Pop it to dye",
+                "all around it",
+                "but not if it falls",
+            ),
+            (
+                Kind::TwoTone,
+                "Swaps colour",
+                "every shot",
+                "small label is next",
             ),
         ];
-        let here = |kind| self.sim.board.balls().any(|(_, ball)| ball.kind == kind);
+        let here = |kind| {
+            let mut balls = self.sim.board.balls();
+            balls.any(|(_, ball)| {
+                ball.kind == kind || (kind == Kind::Knotted && ball.kind == Kind::Tangled)
+            })
+        };
         let lines = lines.into_iter().filter(|(kind, ..)| here(*kind));
-        for ((kind, first, second, third), y) in lines.zip([24.0, 148.0]) {
-            let at = vec2(middle - 74.0, y + 55.0);
-            let ball = Ball { colour: 0, kind };
+        for ((kind, first, second, third), y) in lines.zip([24.0, 130.0, 236.0]) {
+            let ball = Ball {
+                kind,
+                next: usize::from(kind == Kind::TwoTone),
+                ..Ball::plain(0)
+            };
+            let balls = [(vec2(middle - 78.0, y + 48.0), 0.0, ball)];
             kit.screen.opaque(|| {
-                draw::panel(
-                    Rect::new(middle - 114.0, y, 228.0, 110.0),
-                    20.0,
-                    palette::INK,
-                );
+                let area = Rect::new(middle - 116.0, y, 232.0, 98.0);
+                draw::panel(area, 20.0, palette::INK);
             });
-            self.wool.draw(0.0, at, BALL, yarn(ball.colour));
-            kit.screen.opaque(|| draw_marks(&[(at, 0.0, ball)]));
+            self.draw_wool(&balls);
+            kit.screen.opaque(|| draw_marks(&balls));
             for (text, y, size) in [
-                (first, y + 38.0, 24.0),
-                (second, y + 64.0, 24.0),
-                (third, y + 90.0, 18.0),
+                (first, y + 34.0, 23.0),
+                (second, y + 59.0, 23.0),
+                (third, y + 83.0, 17.0),
             ] {
-                kit.screen
-                    .text(text, middle + 36.0, y, size, palette::PAPER, Align::Centre);
+                let x = middle + 32.0;
+                let colour = palette::PAPER;
+                kit.screen.text(text, x, y, size, colour, Align::Centre);
             }
+        }
+    }
+
+    fn draw_wool(&self, balls: &[(Vec2, f32, Ball)]) {
+        for (at, spin, ball) in balls.iter().filter(|(.., ball)| ball.kind != Kind::Tin) {
+            self.wool.draw(*spin, *at, BALL, yarn(ball.colour));
         }
     }
 
@@ -450,9 +481,7 @@ impl Game for PatchesPop {
         kit.screen.opaque(|| self.draw_guide());
         // All the wool, then all the badges, so each goes to the GPU in one go.
         let balls = self.balls();
-        for (at, spin, ball) in &balls {
-            self.wool.draw(*spin, *at, BALL, yarn(ball.colour));
-        }
+        self.draw_wool(&balls);
         kit.screen.opaque(|| {
             draw_marks(&balls);
             // The top of the box hides wool that is still sliding in.
@@ -497,21 +526,66 @@ fn yarn(colour: usize) -> Color {
     palette::yarn([0, 2, 5, 3, 1, 6][colour % 6])
 }
 
-/// What tells one ball from another: string if it is tangled, the label for its
-/// colour, and a bell if it holds one.
+/// What tells one ball from another: the label for its colour, and string, a
+/// bell, a drop of dye or a second label for what is special about it.
 fn draw_marks(balls: &[(Vec2, f32, Ball)]) {
     for (at, _, ball) in balls {
-        if ball.kind == Kind::Tangled {
-            draw_string(*at);
+        match ball.kind {
+            Kind::Tin => {
+                draw_tin(*at);
+                continue;
+            }
+            Kind::Knotted => {
+                // The second string goes round the edge.
+                for (size, thick, colour) in [(21.0, 7.0, palette::INK), (22.5, 4.0, TWINE)] {
+                    draw_poly_lines(at.x, at.y, 24, size, 0.0, thick, colour);
+                }
+                draw_string(*at);
+            }
+            Kind::Tangled => draw_string(*at),
+            _ => {}
         }
-        draw_badge(*at, ball.colour);
+        draw_badge(*at, ball.colour, 1.0);
     }
     // Last, as they hang over the balls beside them.
     for (at, _, ball) in balls {
-        if ball.kind == Kind::Bell {
-            draw_bell(*at + vec2(15.0, 12.0));
+        match ball.kind {
+            Kind::Bell => draw_bell(*at + vec2(15.0, 12.0)),
+            Kind::Dye => draw_drop(*at + vec2(15.0, 13.0), yarn(ball.colour)),
+            Kind::TwoTone => {
+                let at = *at + vec2(14.0, 14.0);
+                draw_poly(at.x, at.y, 20, 13.0, 0.0, palette::INK);
+                draw_poly(at.x, at.y, 20, 11.0, 0.0, yarn(ball.next));
+                draw_badge(at, ball.next, 0.6);
+            }
+            _ => {}
         }
     }
+}
+
+/// A tin of cat food, seen from above.
+fn draw_tin(at: Vec2) {
+    let Vec2 { x, y } = at;
+    let ink = palette::INK;
+    for (size, colour) in [(24.5, ink), (22.0, TIN), (17.0, ink), (15.5, TWINE)] {
+        draw_poly(x, y, 24, size, 0.0, colour);
+    }
+    draw_ellipse(x - 2.0, y, 8.5, 5.0, 0.0, ink);
+    let tail = [vec2(4.0, 0.0), vec2(11.0, -5.5), vec2(11.0, 5.5)];
+    draw_triangle(at + tail[0], at + tail[1], at + tail[2], ink);
+    draw_poly(x - 6.0, y - 1.0, 8, 1.4, 0.0, palette::PAPER);
+}
+
+/// A drop of dye with a dark outline.
+fn draw_drop(at: Vec2, dye: Color) {
+    let Vec2 { x, y } = at;
+    for (grow, colour) in [(3.0, palette::INK), (0.0, dye)] {
+        let side = 7.0 + grow;
+        draw_poly(x, y + 2.0, 16, 7.5 + grow, 0.0, colour);
+        let tip = vec2(x, y - 13.0 - grow * 1.6);
+        draw_triangle(tip, vec2(x - side, y), vec2(x + side, y), colour);
+    }
+    draw_poly(x - 2.5, y + 2.0, 8, 2.0, 0.0, palette::PAPER);
 }
 
 /// String tied around a ball like a parcel.
@@ -542,30 +616,43 @@ fn draw_bell(at: Vec2) {
 }
 
 /// A label with a shape for each colour, to tell the wool apart without it.
-fn draw_badge(at: Vec2, colour: usize) {
+fn draw_badge(at: Vec2, colour: usize, scale: f32) {
     let Vec2 { x, y } = at;
     let ink = palette::INK;
-    draw_poly(x, y, 20, 14.0, 0.0, ink);
-    draw_poly(x, y, 20, 12.0, 0.0, palette::PAPER);
+    let dot = |dx: f32, dy: f32, size: f32, colour: Color| {
+        draw_poly(
+            x + dx * scale,
+            y + dy * scale,
+            20,
+            size * scale,
+            0.0,
+            colour,
+        );
+    };
+    dot(0.0, 0.0, 14.0, ink);
+    dot(0.0, 0.0, 12.0, palette::PAPER);
     match colour {
-        0 => draw::heart(x, y - 1.0, 8.0, ink),
+        0 => draw::heart(x, y - scale, 8.0 * scale, ink),
         1 => {
             for i in 0..5_u8 {
-                let way = Vec2::from_angle((f32::from(i) * 72.0 - 90.0).to_radians());
+                let way = Vec2::from_angle((f32::from(i) * 72.0 - 90.0).to_radians()) * scale;
                 let side = way.perp() * 4.0;
                 draw_triangle(at + way * 10.0, at + side, at - side, ink);
             }
         }
         2 => {
-            draw_poly(x - 1.0, y, 20, 9.0, 0.0, ink);
-            draw_poly(x + 3.5, y - 2.0, 20, 7.5, 0.0, palette::PAPER);
+            dot(-1.0, 0.0, 9.0, ink);
+            dot(3.5, -2.0, 7.5, palette::PAPER);
         }
-        3 => draw_poly(x, y + 1.5, 3, 10.0, -90.0, ink),
-        4 => draw_rectangle(x - 6.5, y - 6.5, 13.0, 13.0, ink),
+        3 => draw_poly(x, y + 1.5 * scale, 3, 10.0 * scale, -90.0, ink),
+        4 => {
+            let half = 6.5 * scale;
+            draw_rectangle(x - half, y - half, half * 2.0, half * 2.0, ink);
+        }
         _ => {
-            draw_ellipse(x, y + 3.5, 5.5, 4.5, 0.0, ink);
+            draw_ellipse(x, y + 3.5 * scale, 5.5 * scale, 4.5 * scale, 0.0, ink);
             for (dx, dy) in [(-7.0, -1.0), (-2.7, -5.5), (2.7, -5.5), (7.0, -1.0)] {
-                draw_poly(x + dx, y + dy, 10, 2.4, 0.0, ink);
+                dot(dx, dy, 2.4, ink);
             }
         }
     }

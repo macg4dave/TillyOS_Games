@@ -8,6 +8,7 @@ use super::levels::{BOARDS, LEVELS, Level, lay_out};
 use kit::{STEP, Start};
 use macroquad::math::Vec2;
 use macroquad::rand::RandGenerator;
+use std::collections::VecDeque;
 
 /// The furthest aim from straight up, in radians. Flatter shots take too long.
 const WIDEST: f32 = 1.4;
@@ -74,9 +75,14 @@ pub enum Event {
         at: Vec2,
         ball: Ball,
     },
-    /// A tangled ball came loose.
+    /// A tangled ball lost a knot.
     Loosen {
         at: Vec2,
+    },
+    /// A ball was dyed.
+    Dye {
+        at: Vec2,
+        colour: usize,
     },
     /// Points for a shot, after its pops and drops.
     Scored {
@@ -116,6 +122,8 @@ pub struct Sim {
     /// The colours ready to fire now and after.
     pub loaded: usize,
     pub next: usize,
+    /// The balls a drawn board wants dealt after those.
+    coming: VecDeque<usize>,
     /// The ball in the air and its colour.
     pub flying: Option<(Flight, usize)>,
     /// Seconds until another row comes down.
@@ -158,6 +166,7 @@ impl Sim {
             turning: 0.0,
             loaded: 0,
             next: 0,
+            coming: VecDeque::new(),
             flying: None,
             clock: 0.0,
             streak: 0,
@@ -219,19 +228,27 @@ impl Sim {
     /// Fills a new board using the level's puzzle pattern.
     fn lay_out(&mut self) {
         let level = self.level();
-        let (board, first) = lay_out(level, &self.rng);
+        let (board, balls) = lay_out(level, &self.rng);
         self.board = board;
         self.clock = level.seconds;
-        if first.is_some() {
-            // Lessons are drawn around a first shot straight up.
+        if !balls.is_empty() {
+            // Boards are drawn around a first shot straight up.
             self.angle = 0.0;
         }
-        (self.loaded, self.next) = first.unwrap_or_else(|| (self.deal(), self.deal()));
+        self.coming = balls.into();
+        self.loaded = self.deal();
+        self.next = self.deal();
     }
 
-    /// A colour that is still on the board, so every ball is of use.
-    fn deal(&self) -> usize {
+    /// The next ball a drawn board asks for, or else any colour. It is always
+    /// one that is still on the board, so every ball is of use.
+    fn deal(&mut self) -> usize {
         let colours = self.board.colours();
+        while let Some(colour) = self.coming.pop_front() {
+            if colours.contains(&colour) {
+                return colour;
+            }
+        }
         match colours.len() {
             0 => 0,
             count => colours[self.chance(count)],
@@ -361,6 +378,7 @@ impl Sim {
         } else {
             self.pop(at, &outcome);
         }
+        self.board.swap_tones();
 
         if self.board.balls().next().is_none() {
             let seconds = if self.relaxed { 0 } else { self.clock as u32 };
@@ -398,6 +416,12 @@ impl Sim {
         for place in &outcome.loosened {
             let at = self.board.middle(*place);
             self.events.push(Event::Loosen { at });
+        }
+        for place in &outcome.dyed {
+            if let Some(ball) = self.board.get(*place) {
+                let (at, colour) = (self.board.middle(*place), ball.colour);
+                self.events.push(Event::Dye { at, colour });
+            }
         }
         let tight_gap = self.brushed_y.is_some_and(|y| y - at.y >= 2.0 * R);
         let skill = if self.bounces >= 3 {
@@ -656,44 +680,118 @@ mod tests {
     }
 
     #[test]
-    fn new_kinds_arrive_in_turn() {
+    fn a_double_knot_takes_two_pops() {
+        let mut board = game(&["11.2.11......"]).board;
+        board.cells[0][3].as_mut().unwrap().kind = Kind::Knotted;
+        for (column, kind) in [(2, Kind::Tangled), (4, Kind::Plain)] {
+            let outcome = board.put((0, column), 1);
+            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (3, 1));
+            assert_eq!(board.get((0, 3)).unwrap().kind, kind);
+        }
+    }
+
+    #[test]
+    fn a_tin_only_falls() {
+        // The bell rings beside the tin, which still hangs from the 2.
+        let mut board = game(&["11..........", "..........."]).board;
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
+        board.cells[0][3] = Some(Ball::plain(2));
+        board.cells[1][1] = Some(Ball {
+            kind: Kind::Tin,
+            ..Ball::plain(0)
+        });
+        board.cells[1][2] = Some(Ball::plain(2));
+        assert_eq!(board.colours(), [1, 2]);
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 0));
+        // Without the 2s, it falls.
+        let outcome = board.put((0, 2), 2);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (3, 1));
+    }
+
+    #[test]
+    fn dye_colours_what_is_left_around_it() {
+        let mut board = game(&["11.23........"]).board;
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
+        board.cells[1][1] = Some(Ball::plain(3));
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dyed.len()), (3, 0));
+
+        let mut board = game(&["1123........."]).board;
+        board.cells[0][1].as_mut().unwrap().kind = Kind::Dye;
+        let outcome = board.put((1, 0), 1);
+        assert_eq!((outcome.popped.len(), outcome.dyed), (3, vec![(0, 2)]));
+        assert_eq!(board.get((0, 2)), Some(Ball::plain(1)));
+        assert_eq!(board.get((0, 3)), Some(Ball::plain(3)));
+    }
+
+    #[test]
+    fn two_tone_wool_swaps_after_every_shot() {
+        let mut sim = game(&["0...........0"]);
+        let ball = Ball {
+            colour: 1,
+            next: 2,
+            kind: Kind::TwoTone,
+        };
+        sim.board.cells[0][0] = Some(ball);
+        assert_eq!(sim.board.colours(), [0, 1, 2]);
+        for colour in [2, 1] {
+            sim.loaded = 0;
+            shoot(&mut sim, Input::default());
+            assert_eq!(sim.board.get((0, 0)).unwrap().colour, colour);
+        }
+    }
+
+    #[test]
+    fn new_kinds_arrive_in_turn_and_never_more_than_three_at_once() {
+        let kinds = [
+            (Kind::Bell, 2),
+            (Kind::Knotted, 6),
+            (Kind::Tin, 11),
+            (Kind::Dye, 15),
+            (Kind::TwoTone, 20),
+        ];
         for number in 0..BOARDS {
-            for seed in 0..5 {
-                let sim = Sim::new(Start {
-                    board: number,
-                    ..from_seed(seed)
-                });
-                let has = |kind| sim.board.balls().any(|(_, ball)| ball.kind == kind);
-                let wanted = ((2..6).contains(&number) || number >= 11, number >= 6);
-                assert_eq!((has(Kind::Bell), has(Kind::Tangled)), wanted, "{number}");
+            let sim = Sim::new(Start {
+                board: number,
+                ..from_seed(1)
+            });
+            let has = |kind| sim.board.balls().any(|(_, ball)| ball.kind == kind);
+            let here = kinds.iter().filter(|(kind, _)| has(*kind));
+            assert!(here.clone().count() <= 3, "board {number}");
+            for (kind, first) in here {
+                assert!(number >= *first, "{kind:?} on board {number}");
+            }
+            for (kind, first) in kinds {
+                assert!(number != first || has(kind), "no {kind:?} on {number}");
             }
         }
     }
 
-    /// Plays the first shot of a lesson, straight up as it is aimed.
-    fn first_shot(board: usize) -> (Sim, usize) {
-        let mut sim = Sim::new(Start {
-            board,
-            ..from_seed(1)
-        });
-        let before = count(&sim);
-        shoot(&mut sim, Input::default());
-        let gone = before + 1 - count(&sim);
-        (sim, gone)
-    }
-
     #[test]
-    fn the_first_shot_of_a_lesson_shows_what_is_new() {
-        // Both bells ring, and the whole middle goes.
-        assert_eq!(first_shot(2).1, 8);
-        // The string comes off, and the next ball pops all it held.
-        let (mut sim, gone) = first_shot(6);
-        assert_eq!(gone, 3);
-        let before = count(&sim);
-        shoot(&mut sim, Input::default());
-        assert_eq!(before + 1 - count(&sim), 6);
-        // Four bells ring each other, right through the string.
-        assert_eq!(first_shot(11).1, 12);
+    fn the_first_shots_of_a_lesson_show_what_is_new() {
+        // The board, and how many balls go with each shot straight up.
+        let lessons: [(usize, &[usize]); 6] = [
+            (2, &[8]),
+            (6, &[3, 3, 3]),
+            (9, &[12]),
+            (11, &[11]),
+            (15, &[3, 6]),
+            (20, &[3, 6]),
+        ];
+        for (board, shots) in lessons {
+            for seed in 0..5 {
+                let mut sim = Sim::new(Start {
+                    board,
+                    ..from_seed(seed)
+                });
+                for gone in shots {
+                    let before = count(&sim) + 1;
+                    shoot(&mut sim, Input::default());
+                    assert_eq!(before - count(&sim), *gone, "board {board}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -783,7 +881,7 @@ mod tests {
         }
         let boards = LEVELS
             .iter()
-            .filter(|level| !matches!(level.pattern, Pattern::Lesson(_)));
+            .filter(|level| !matches!(level.pattern, Pattern::Drawn(_)));
         let rows: Vec<usize> = boards.map(|level| level.rows).collect();
         assert!(rows.is_sorted());
     }
