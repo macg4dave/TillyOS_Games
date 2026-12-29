@@ -49,7 +49,7 @@ async fn run(options: Options, saves: Saves) {
         Ok(kit) => kit,
         Err(error) => {
             eprintln!("tillyos-games: could not start: {error}");
-            return;
+            std::process::exit(1);
         }
     };
     let mut next = options.game;
