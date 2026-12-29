@@ -7,6 +7,8 @@ use resvg::tiny_skia::{
 
 /// The colour of outlines in the house style.
 const LINE: [f32; 3] = [14.0, 8.0, 16.0];
+/// Half the widest gap in an outline that still holds the background back.
+const GAP: usize = 4;
 
 /// Removes the background, trims the edges and shrinks to a width.
 pub fn cut(picture: &Pixmap, width: u32) -> Result<Pixmap, Failure> {
@@ -57,6 +59,17 @@ fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
         rows.flat_map(move |y| columns.clone().map(move |x| y * wide + x))
     };
 
+    let open: Vec<bool> = compared
+        .iter()
+        .map(|(shade, off)| *shade > 0.5 && *off < 45.0)
+        .collect();
+    // Spread only where there is room, as outlines can have small gaps.
+    let mut roomy = open.clone();
+    for _ in 0..GAP {
+        roomy = (0..roomy.len())
+            .map(|at| around(at).all(|near| roomy[near]))
+            .collect();
+    }
     let mut gone = vec![false; pixels.len()];
     let mut next: Vec<usize> = (0..pixels.len())
         .filter(|at| {
@@ -67,11 +80,16 @@ fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
         })
         .collect();
     while let Some(at) = next.pop() {
-        let (shade, off) = compared[at];
-        if !gone[at] && shade > 0.5 && off < 45.0 {
+        if !gone[at] && roomy[at] {
             gone[at] = true;
             next.extend(around(at));
         }
+    }
+    // Then fill the corners that were too narrow, but go no further.
+    for _ in 0..=GAP {
+        gone = (0..gone.len())
+            .map(|at| gone[at] || (open[at] && around(at).any(|near| gone[near])))
+            .collect();
     }
 
     let mut result = picture.clone();
@@ -141,13 +159,14 @@ mod tests {
     use crate::paint;
 
     #[test]
-    fn keeps_pale_fur_and_loses_the_background_and_shadow() {
+    fn keeps_pale_fur_behind_a_gap_and_loses_the_background_and_shadow() {
         for back in ["#ffffff", "#00ff00"] {
             let svg = format!(
                 r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
                 <rect width="100" height="100" fill="{back}"/>
                 <ellipse cx="50" cy="80" rx="40" ry="8" fill="#000" fill-opacity="0.12"/>
                 <circle cx="50" cy="50" r="30" fill="#fff3e6" stroke="#0e0810" stroke-width="4"/>
+                <rect x="49" y="17" width="1.5" height="6" fill="{back}"/>
                 </svg>"##
             );
             let picture = cut(&paint(&svg, (100.0, 100.0), 400).unwrap(), 100).unwrap();

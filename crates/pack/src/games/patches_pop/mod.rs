@@ -59,7 +59,7 @@ const TIN: Color = Color::from_hex(0xA9B4C4);
 const BALL: f32 = R * 2.0 + 2.0;
 /// Where the next ball waits.
 const NEXT: Vec2 = vec2(PAW.x + 130.0, 640.0);
-const PATCHES_FEET: Vec2 = vec2(PAW.x - 112.0, 732.0);
+const PATCHES_FEET: Vec2 = vec2(PAW.x - 112.0, 712.0);
 /// Seconds for a new row or board to slide in.
 const SLIDE: f32 = 0.25;
 /// Seconds between the pops of one group.
@@ -83,7 +83,7 @@ struct PatchesPop {
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
     wool: Wool,
-    /// Placeholder sprite until Patches' own sheet is drawn.
+    /// Placeholder: one still picture until art/todo/1-patches-pop.txt is done.
     patches: Texture2D,
     ruby: Ruby,
     trophy: Texture2D,
@@ -112,7 +112,7 @@ impl PatchesPop {
             input: Input::default(),
             pointer: None,
             wool: Wool::load(),
-            patches: draw::picture(include_bytes!("../../../../../assets/pictures/dusty.png")),
+            patches: draw::picture(include_bytes!("../../../../../assets/pictures/patches.png")),
             ruby: Ruby::load(),
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             loose: Vec::new(),
@@ -302,26 +302,23 @@ impl PatchesPop {
     }
 
     fn draw_patches(&self) {
-        // She reaches out to bat the ball, then sits back, or crouches and
-        // shivers when the wool comes near. Patches is smaller than Dusty.
-        let worried = self.sim.danger();
-        let frame = match (self.fired < 0.22, worried) {
-            (true, _) => 7,
-            (false, true) => 6,
-            (false, false) => 4,
-        };
-        let shiver = if worried {
-            (self.clock * 45.0).sin() * 1.5
+        // She leans in to bat the ball, then sits back, or crouches and
+        // shivers when the wool comes near.
+        let (lean, squash, shiver) = if self.fired < 0.22 {
+            (0.14, 0.97, 0.0)
+        } else if self.sim.danger() {
+            (0.0, 1.07, (self.clock * 45.0).sin() * 1.5)
         } else {
-            0.0
+            (0.0, 1.0, 0.0)
         };
-        let breath = 1.0 + (self.clock * 2.5).sin() * 0.008;
+        let breath = (self.clock * 2.5).sin() * 0.008;
         let pose = draw::Pose {
-            squash: breath,
+            squash: squash + breath,
+            tilt: lean,
             ..Default::default()
         };
-        let feet = PATCHES_FEET + vec2(shiver, 0.0);
-        draw::standing_frame(&self.patches, frame, 9, feet, 176.0, pose);
+        let feet = PATCHES_FEET + vec2(shiver + lean * 60.0, 0.0);
+        draw::standing(&self.patches, feet, 132.0, pose);
     }
 
     /// Says what the special wool on this board does.

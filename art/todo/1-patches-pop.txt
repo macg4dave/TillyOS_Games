@@ -1,8 +1,8 @@
 PATCHES IN PATCHES POP: THREE POSES
 
 Why
-  Patches is the star of Patches Pop, but the game shows Dusty until she has
-  pictures of her own.
+  Patches is the star of Patches Pop, but the game has only one still picture
+  of her, cut from My_Mascots, which it leans and squashes.
 
 References (My_Mascots)
   patches/CHARACTER.md, patches/patches-360.jpg, patches/patches-sitting.jpg
@@ -44,9 +44,10 @@ Files
               same line, and nothing touching a frame's edge.
 
 In the game
-  crates/pack/src/games/patches_pop/mod.rs loads dusty.png as `patches`, and
-  `draw_patches` picks frames 4, 7 and 6 of 9. Load patches.png, use frames
-  0, 1 and 2 of 3, and remove the placeholder comment. Adjust the width and
-  PATCHES_FEET by eye. Keep dusty.png: the other games use it.
-  Name Patches in the artwork notices in CREDITS.md, README.md and
-  crates/pack/linux/copyright, and add art/patches there.
+  crates/pack/src/games/patches_pop/mod.rs loads patches.png as one still
+  picture, and `draw_patches` leans and squashes it. Replace the picture with
+  the sheet and draw it with `draw::standing_frame`, 0 for sit, 1 for bat and 2
+  for worried, of 3. Then remove the lean and the `Placeholder:` comment, and
+  adjust the width and PATCHES_FEET by eye.
+  Add art/patches to the artwork notices in CREDITS.md, README.md and
+  crates/pack/linux/copyright.

@@ -15,9 +15,9 @@ description: Make or change artwork for the TillyOS Game Pack - Dusty, Patches a
 
 For Dusty, always give the generator the approved `art/dusty/run-3.png` as a reference. For anyone else, use only the references their brief or character sheet names. Reject any frame where the face or proportions have changed, because it shows as flicker.
 
-New art is new. Study the reference pictures for style and details, but do not cut up, trace, warp or paint over them. Do not imitate a living artist, a studio or a character from elsewhere.
+Finished art is new. Study the reference pictures for style and details, but do not cut up, trace, warp or paint over them. Do not imitate a living artist, a studio or a character from elsewhere. Only a placeholder may be cut from a picture in My_Mascots.
 
-Briefs for pictures still to make are in `art/todo`. If you need one that you cannot make, add a brief there.
+For a picture that does not exist yet, follow the `request-art` skill. Never use an image generator without asking the owner first.
 
 ## House style
 
