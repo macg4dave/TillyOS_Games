@@ -503,8 +503,7 @@ pub fn staging(spot: Spot) {
         } else {
             palette::TEAL
         };
-        props::pot(x, shelf, 25.0, 42.0, palette::INK);
-        props::pot(x, shelf - 3.0, 21.0, 36.0, colour);
+        props::pot(x, shelf, 25.0, 42.0, colour);
     }
     boxed(left + 6.0, shelf, wide - 12.0, 14.0, 0.0, STEEL);
     boxed(left, top, wide, 24.0, 2.0, palette::WOOD);

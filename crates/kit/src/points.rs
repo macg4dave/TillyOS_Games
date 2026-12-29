@@ -2,7 +2,7 @@
 
 use crate::{Align, Screen, palette};
 use macroquad::color::Color;
-use macroquad::math::Vec2;
+use macroquad::math::{Vec2, vec2};
 use macroquad::rand;
 use std::fmt::Display;
 
@@ -64,12 +64,26 @@ pub struct Points {
     won: Vec<Won>,
 }
 
+impl Won {
+    /// How far it has floated up.
+    fn lift(&self) -> f32 {
+        (1.0 - self.left) * (50.0 + self.energy * 32.0)
+    }
+
+    /// Whether another one that starts at `at` would cover it, or be covered.
+    fn meets(&self, other: &Won) -> bool {
+        // About half as wide as tall for each letter.
+        let half = |won: &Won| won.text.chars().count() as f32 * won.size / 4.0;
+        let apart = other.at - (self.at - vec2(0.0, self.lift()));
+        apart.x.abs() < half(self) + half(other) && apart.y.abs() < self.size.max(other.size)
+    }
+}
+
 impl Points {
     pub fn add(&mut self, at: Vec2, won: impl Display) {
-        let text = format!("+{won}");
-        self.won.push(Won {
+        self.show(Won {
             at,
-            text,
+            text: format!("+{won}"),
             size: 44.0,
             colour: palette::GOLD,
             angle: 0.0,
@@ -88,17 +102,25 @@ impl Points {
             800..1600 => (64.0, VIVID, 0.80),
             _ => (76.0, ELECTRIC, 1.0),
         };
-        let colour = choices[rand::gen_range(0, choices.len())];
-        let angle = rand::gen_range(-0.22, 0.22);
-        self.won.push(Won {
+        self.show(Won {
             at,
             text: format!("+{points}"),
             size,
-            colour,
-            angle,
+            colour: choices[rand::gen_range(0, choices.len())],
+            angle: rand::gen_range(-0.22, 0.22),
             energy,
             left: 1.0,
         });
+    }
+
+    /// Two can be won in one place at once, so a new one starts below any that
+    /// it would cover. The spare pixel means rounding cannot leave them touching,
+    /// which would look for a place for ever.
+    fn show(&mut self, mut new: Won) {
+        while let Some(old) = self.won.iter().find(|old| old.meets(&new)) {
+            new.at.y = old.at.y - old.lift() + old.size.max(new.size) + 1.0;
+        }
+        self.won.push(new);
     }
 
     pub fn step(&mut self, seconds: f32) {
@@ -114,7 +136,7 @@ impl Points {
             // Damped wave: lively at pop-in, settling smoothly as it rises.
             let fade = won.left;
             let wave = (age * (12.0 + won.energy * 14.0)).sin() * fade;
-            let lift = age * (50.0 + won.energy * 32.0);
+            let lift = won.lift();
             let sway = wave * won.energy * 12.0;
             let bounce = 1.0 + (age * 16.0).sin().abs() * fade * won.energy * 0.28;
             let size = won.size * bounce;
@@ -130,5 +152,42 @@ impl Points {
                 screen.text_angled(&won.text, x, y + shift, size, colour, Align::Centre, angle);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crowd_of_points_all_find_a_place() {
+        let mut points = Points::default();
+        for i in 0..60_u8 {
+            let at = vec2(
+                400.0 + f32::from(i % 7) * 9.3,
+                300.1 + f32::from(i % 5) * 7.7,
+            );
+            points.add_score(at, u32::from(i) * 40);
+            points.step(0.013);
+        }
+        assert_eq!(points.won.len(), 60);
+    }
+
+    #[test]
+    fn two_won_in_one_place_can_both_be_read() {
+        let mut points = Points::default();
+        let at = vec2(400.0, 300.0);
+        points.add(at, "1s");
+        points.add(at, "10s");
+        points.step(0.2);
+        points.add(at, "10s");
+        points.add(vec2(700.0, 300.0), 50);
+        while points.won.len() == 4 {
+            let height = |i: usize| points.won[i].at.y - points.won[i].lift();
+            assert!(height(1) - height(0) >= 44.0 && height(2) - height(1) >= 44.0);
+            points.step(0.05);
+        }
+        // One with room to itself stays where it was won.
+        assert!(points.won.iter().any(|won| won.at == vec2(700.0, 300.0)));
     }
 }

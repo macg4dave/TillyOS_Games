@@ -247,14 +247,19 @@ impl Screen {
     ) {
         let font_size = self.pixels(size);
         let font_scale = size / f32::from(font_size);
-        let x = match align {
-            Align::Left => x,
-            Align::Centre => x - self.text_width(text, size) / 2.0,
+        // It turns around where it starts, so a centred line starts further back
+        // along its own slope.
+        let start = match align {
+            Align::Left => vec2(x, y),
+            Align::Centre => {
+                let half = self.text_width(text, size) / 2.0;
+                vec2(x, y) - Vec2::from_angle(rotation) * half
+            }
         };
         draw_text_ex(
             text,
-            x,
-            y,
+            start.x,
+            start.y,
             TextParams {
                 font: Some(&self.font),
                 font_size,

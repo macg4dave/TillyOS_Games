@@ -3,6 +3,7 @@
 
 mod bursts;
 pub mod cast;
+mod cat_clock;
 mod demo;
 pub mod draw;
 pub mod input;
@@ -21,6 +22,7 @@ mod shell;
 mod sounds;
 
 pub use bursts::Bursts;
+pub use cat_clock::cat_clock;
 pub use demo::Demo;
 pub use menu::Menu;
 pub use points::Points;

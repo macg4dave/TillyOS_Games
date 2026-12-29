@@ -10,8 +10,8 @@ use kit::cast::{self, Actor, Clip, Patches, Trophy};
 use kit::draw::{Bend, Spinner};
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
-    palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH,
+    cat_clock, draw, palette,
 };
 use levels::BOARDS;
 use macroquad::prelude::*;
@@ -450,7 +450,7 @@ impl PatchesPop {
         kit.screen.opaque(|| {
             draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
             draw::panel(Rect::new(34.0, 158.0, 228.0, 92.0), 20.0, palette::INK);
-            props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
+            cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
         });
         let best = kit.best(sim.score);
         write(&sim.score.to_string(), middle, 82.0, 52.0, palette::PAPER);

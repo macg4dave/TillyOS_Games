@@ -8,8 +8,8 @@ use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, Side, UP
 use kit::cast::{self, Actor, Dusty, Trophy};
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
-    palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH,
+    cat_clock, draw, palette, props,
 };
 use macroquad::prelude::*;
 use sim::{Event, FUSES, Input, QUEUE, Sim};
@@ -429,7 +429,7 @@ impl CableTangle {
                     _ => pieces::tile(waiting(i), 56.0, *tile, pieces::PLATE),
                 }
             }
-            props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
+            cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
         });
         let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
             kit.screen.text(text, x, y, size, colour, Align::Centre);
