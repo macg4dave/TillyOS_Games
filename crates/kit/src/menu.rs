@@ -99,7 +99,7 @@ impl Menu {
             };
             draw::panel(row, 16.0, back);
             if chosen {
-                draw_poly(
+                draw::poly(
                     row.x + 26.0,
                     row.y + row.h / 2.0,
                     3,

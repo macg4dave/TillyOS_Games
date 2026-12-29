@@ -1,8 +1,8 @@
 //! Draws props for the games, and makes the mascots' poses.
 //!
-//! `cargo run -p artist -- target/art` writes the wool, the ball, the trophies, the
-//! big fish and the app icon to `assets`, and larger check pictures to the folder
-//! given.
+//! `cargo run -p artist -- target/art` writes the wool, the ball, Dusty's trophy, the
+//! big fish, the cat clock, the props and the app icon to `assets`, and larger check
+//! pictures to the folder given.
 //!
 //! `cargo run -p artist -- cast ../My_Mascots` makes every pose of the cats, listed
 //! in `cast.rs`, from the originals, and `art/cast.png`, which shows them all.
@@ -14,6 +14,7 @@ mod ball;
 mod canvas;
 mod cast;
 mod cut;
+mod household;
 mod icon;
 mod prizes;
 mod spinner;
@@ -39,6 +40,10 @@ fn repository(path: &str) -> PathBuf {
         .join(path)
 }
 
+fn stills() -> impl Iterator<Item = canvas::Still> {
+    prizes::ALL.into_iter().chain(household::ALL)
+}
+
 /// Every picture drawn from code, with where it goes in `assets/pictures`.
 fn props() -> Result<Vec<(String, Pixmap)>, Failure> {
     let mut props = Vec::new();
@@ -46,8 +51,8 @@ fn props() -> Result<Vec<(String, Pixmap)>, Failure> {
         let frames = spinner::frames(draw, SPINNER_FRAME)?;
         props.push((format!("{name}.png"), sheet(&[frames], Color::TRANSPARENT)?));
     }
-    for prize in prizes::ALL {
-        props.push((prize.file.to_owned(), prize.paint()?));
+    for still in stills() {
+        props.push((still.file.to_owned(), still.paint()?));
     }
     Ok(props)
 }
@@ -97,8 +102,8 @@ mod tests {
     #[test]
     fn nothing_touches_the_edge_of_a_frame() {
         let spinners = spinner::ALL.map(|(name, draw)| (name, spinner::frames(draw, 100).unwrap()));
-        let prizes = prizes::ALL.map(|prize| (prize.file, vec![prize.paint().unwrap()]));
-        for (name, frames) in spinners.into_iter().chain(prizes) {
+        let stills = stills().map(|still| (still.file, vec![still.paint().unwrap()]));
+        for (name, frames) in spinners.into_iter().chain(stills) {
             for (i, picture) in frames.iter().enumerate() {
                 let (wide, tall) = (picture.width(), picture.height());
                 let clear = |x, y| picture.pixel(x, y).is_some_and(|pixel| pixel.alpha() == 0);

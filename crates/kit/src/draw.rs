@@ -103,19 +103,194 @@ impl Spinner {
     }
 }
 
+/// How wide the edge of a shape fades out: about one pixel of the canvas. The
+/// graphics chip could smooth edges itself, but takes four times as long over
+/// a frame on the laptop.
+const FADE: f32 = 0.8;
+
+/// Which way is out at each corner of a shape, and how far to go there for its
+/// sides to move out by one.
+fn outward(points: &[Vec2]) -> Vec<Vec2> {
+    let count = points.len();
+    let next = |at: usize| points[(at + 1) % count];
+    let area: f32 = (0..count).map(|at| points[at].perp_dot(next(at))).sum();
+    let side = |at: usize| (next(at) - points[at]).normalize_or_zero().perp() * -area.signum();
+    (0..count)
+        .map(|at| {
+            let (before, after) = (side((at + count - 1) % count), side(at));
+            let middle = (before + after).normalize_or_zero();
+            // Sharp tips would otherwise reach far out.
+            middle / middle.dot(after).max(0.4)
+        })
+        .collect()
+}
+
+/// Draws triangles between points, each as solid as it says.
+fn mesh(points: impl Iterator<Item = (Vec2, f32)>, indices: Vec<u16>, colour: Color) {
+    let vertices = points
+        .map(|(at, solid)| {
+            let colour = colour.with_alpha(colour.a * solid);
+            Vertex::new(at.x, at.y, 0.0, 0.0, 0.0, colour)
+        })
+        .collect();
+    draw_mesh(&Mesh {
+        vertices,
+        indices,
+        texture: None,
+    });
+}
+
+/// Draws a shape without dents and with smooth edges, from the points around
+/// it. The edges are only smooth outside `Screen::opaque`.
+pub fn shape(points: &[Vec2], colour: Color) {
+    let out = outward(points);
+    let edge = |far: f32, solid: f32| {
+        let pairs = points.iter().zip(&out);
+        pairs.map(move |(point, out)| (*point + *out * far, solid))
+    };
+    let count = points.len() as u16;
+    let fan = (2..count).flat_map(|at| [0, at - 1, at]);
+    let rim = (0..count).flat_map(|at| {
+        let next = (at + 1) % count;
+        [at, next, at + count, next, next + count, at + count]
+    });
+    let indices = fan.chain(rim).collect();
+    let all = edge(-FADE / 2.0, 1.0).chain(edge(FADE / 2.0, 0.0));
+    mesh(all, indices, colour);
+}
+
+/// Draws a band from its left and right edge at each point along it. Its sides
+/// are smooth, and its ends are cut off square, to meet the next band.
+pub fn band(edges: &[(Vec2, Vec2)], colour: Color) {
+    let points = edges.iter().flat_map(|(left, right)| {
+        let out = (*right - *left).normalize_or_zero() * FADE / 2.0;
+        [
+            (*left - out, 0.0),
+            (*left + out, 1.0),
+            (*right - out, 1.0),
+            (*right + out, 0.0),
+        ]
+    });
+    let parts = 0..(edges.len() as u16).saturating_sub(1);
+    let indices = parts.flat_map(|part| {
+        (0..3).flat_map(move |across| {
+            let at = part * 4 + across;
+            [at, at + 1, at + 4, at + 1, at + 5, at + 4]
+        })
+    });
+    mesh(points, indices.collect(), colour);
+}
+
+/// A straight line with smooth sides.
+pub fn line(x1: f32, y1: f32, x2: f32, y2: f32, thick: f32, colour: Color) {
+    let (from, to) = (vec2(x1, y1), vec2(x2, y2));
+    let side = (to - from).normalize_or_zero().perp() * thick / 2.0;
+    band(
+        &[(from - side, from + side), (to - side, to + side)],
+        colour,
+    );
+}
+
+fn around(sides: u16, turn: f32) -> impl Iterator<Item = Vec2> {
+    let each = std::f32::consts::TAU / f32::from(sides);
+    (0..sides).map(move |side| Vec2::from_angle(turn + f32::from(side) * each))
+}
+
+/// Enough sides to look round at this size.
+fn round(radius: f32) -> u16 {
+    (radius * 1.2).clamp(12.0, 72.0) as u16
+}
+
+/// A shape with equal sides. `rotation` is in degrees.
+pub fn poly(x: f32, y: f32, sides: u16, radius: f32, rotation: f32, colour: Color) {
+    let points = around(sides, rotation.to_radians()).map(|way| vec2(x, y) + way * radius);
+    shape(&points.collect::<Vec<_>>(), colour);
+}
+
+pub fn disc(x: f32, y: f32, radius: f32, colour: Color) {
+    poly(x, y, round(radius), radius, 0.0, colour);
+}
+
+/// An oval, `wide` and `tall` from its middle. `rotation` is in degrees.
+pub fn oval(x: f32, y: f32, wide: f32, tall: f32, rotation: f32, colour: Color) {
+    let turn = Vec2::from_angle(rotation.to_radians());
+    let points = around(round(wide.max(tall)), 0.0);
+    let points = points.map(|way| vec2(x, y) + turn.rotate(way * vec2(wide, tall)));
+    shape(&points.collect::<Vec<_>>(), colour);
+}
+
+/// A ring `thick` wide around a hole of this `radius`.
+pub fn ring(x: f32, y: f32, radius: f32, thick: f32, colour: Color) {
+    let ways: Vec<_> = around(round(radius + thick), 0.0).collect();
+    let all = ways.iter().chain(ways.first());
+    let edges = all.map(|way| {
+        let middle = vec2(x, y);
+        (middle + *way * radius, middle + *way * (radius + thick))
+    });
+    band(&edges.collect::<Vec<_>>(), colour);
+}
+
+/// A solid mix of two colours, `amount` of the way from the first.
+pub fn mix(a: Color, b: Color, amount: f32) -> Color {
+    let part = |a: f32, b: f32| a + (b - a) * amount;
+    Color::new(part(a.r, b.r), part(a.g, b.g), part(a.b, b.b), 1.0)
+}
+
+/// Fills a shape with four corners, the first two in one colour and the others
+/// in another, blending in between. Goes round from the top left.
+pub fn blend(corners: [Vec2; 4], top: Color, bottom: Color) {
+    let vertices = corners
+        .into_iter()
+        .zip([top, top, bottom, bottom])
+        .map(|(at, colour)| Vertex::new(at.x, at.y, 0.0, 0.0, 0.0, colour))
+        .collect();
+    draw_mesh(&Mesh {
+        vertices,
+        indices: vec![0, 1, 2, 0, 2, 3],
+        texture: None,
+    });
+}
+
+/// How big and dark a shadow still is, for someone this far above the ground.
+fn nearness(height: f32) -> f32 {
+    1.0 / (1.0 + height.max(0.0) / 130.0)
+}
+
+/// A soft shadow on the ground at `feet`, for someone `height` above it. Draw
+/// it first. It is see-through, so it must stay small.
+pub fn shadow(feet: Vec2, wide: f32, height: f32) {
+    const SIDES: u16 = 28;
+    let near = nearness(height);
+    let reach = vec2(wide / 2.0, wide * 0.075) * near;
+    let rim = |share: f32, solid: f32| {
+        around(SIDES, 0.0).map(move |way| (feet + way * reach * share, solid))
+    };
+    let indices = (0..SIDES).flat_map(|at| {
+        let next = (at + 1) % SIDES;
+        let (inner, outer) = (at + 1, at + 1 + SIDES);
+        let (inner_next, outer_next) = (next + 1, next + 1 + SIDES);
+        [
+            0, inner, inner_next, inner, outer, inner_next, inner_next, outer, outer_next,
+        ]
+    });
+    let points = [(feet, 1.0)].into_iter();
+    let points = points.chain(rim(0.6, 0.8)).chain(rim(1.0, 0.0));
+    mesh(
+        points,
+        indices.collect(),
+        palette::INK.with_alpha(0.42 * near),
+    );
+}
+
 /// A heart about twice `size` wide.
 pub fn heart(x: f32, y: f32, size: f32, colour: Color) {
     let bump = size * 0.5;
     for side in [-1.0, 1.0] {
-        draw_circle(x + side * bump * 0.9, y - bump * 0.4, bump * 1.05, colour);
+        disc(x + side * bump * 0.9, y - bump * 0.4, bump * 1.05, colour);
     }
     let low = std::f32::consts::FRAC_PI_4.sin() * size;
-    draw_triangle(
-        vec2(x - size * 0.92, y),
-        vec2(x + size * 0.92, y),
-        vec2(x, y + low * 1.25),
-        colour,
-    );
+    let (left, right) = (vec2(x - size * 0.92, y), vec2(x + size * 0.92, y));
+    shape(&[left, right, vec2(x, y + low * 1.25)], colour);
 }
 
 /// A speech bubble. Its tail points `way`: right, or down.
@@ -131,7 +306,7 @@ pub fn bubble(area: Rect, way: Vec2) {
         panel(outline, 24.0 + grow, colour);
         let side = way.perp() * (14.0 + grow);
         let tip = root + way * (24.0 + grow * 1.6);
-        draw_triangle(root - side, root + side, tip, colour);
+        shape(&[root - side, root + side, tip], colour);
     }
 }
 
@@ -142,15 +317,57 @@ pub fn panel(area: Rect, radius: f32, colour: Color) {
         draw_rectangle(x, y, w, h, colour);
         return;
     }
-    draw_rectangle(x + radius, y, w - radius * 2.0, h, colour);
-    draw_rectangle(x, y + radius, radius, h - radius * 2.0, colour);
-    draw_rectangle(x + w - radius, y + radius, radius, h - radius * 2.0, colour);
-    for (x, y) in [
-        (x + radius, y + radius),
-        (x + w - radius, y + radius),
-        (x + radius, y + h - radius),
-        (x + w - radius, y + h - radius),
-    ] {
-        draw_poly(x, y, 12, radius, 0.0, colour);
+    const PARTS: u8 = 8;
+    let middle = area.center();
+    let inside = area.size() / 2.0 - radius;
+    let corners = [
+        vec2(1.0, 1.0),
+        vec2(-1.0, 1.0),
+        vec2(-1.0, -1.0),
+        vec2(1.0, -1.0),
+    ];
+    let points = (0_u8..).zip(corners).flat_map(|(corner, way)| {
+        (0..=PARTS).map(move |part| {
+            let turn = f32::from(corner) + f32::from(part) / f32::from(PARTS);
+            let out = Vec2::from_angle(turn * std::f32::consts::FRAC_PI_2);
+            middle + way * inside + out * radius
+        })
+    });
+    shape(&points.collect::<Vec<_>>(), colour);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edges_fade_outward_whichever_way_round_the_points_go() {
+        let square = [
+            vec2(0.0, 0.0),
+            vec2(9.0, 0.0),
+            vec2(9.0, 9.0),
+            vec2(0.0, 9.0),
+        ];
+        let mut other = square;
+        other.reverse();
+        for points in [square, other] {
+            for (point, out) in points.iter().zip(outward(&points)) {
+                let far = (*point - vec2(4.5, 4.5)).signum();
+                assert!(out.distance(far) < 1e-4, "{point} goes {out}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sharp_tip_does_not_grow_a_spike() {
+        let thorn = [vec2(0.0, 0.0), vec2(2.0, 0.0), vec2(1.0, 60.0)];
+        assert!(outward(&thorn).iter().all(|out| out.length() <= 2.51));
+    }
+
+    #[test]
+    fn a_shadow_shrinks_as_she_jumps_and_never_grows_as_she_falls() {
+        assert_eq!(nearness(0.0), 1.0);
+        assert!(nearness(200.0) < nearness(100.0) && nearness(200.0) > 0.0);
+        assert_eq!(nearness(-50.0), 1.0);
     }
 }

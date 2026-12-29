@@ -5,11 +5,12 @@ mod pieces;
 mod sim;
 
 use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, Side, UP};
-use kit::cast::{self, Actor, Dusty, Trophy};
+use kit::cast::{self, Actor, Dusty, Prop, Trophy};
 use kit::input::{Action, held, pressed};
+use kit::props::Props;
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH,
-    cat_clock, draw, palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
+    palette,
 };
 use macroquad::prelude::*;
 use sim::{Event, FUSES, Input, QUEUE, Sim};
@@ -128,6 +129,7 @@ struct CableTangle {
     /// The cursor follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
     dusty: Actor<Dusty>,
+    props: Props,
     ruby: Ruby,
     points: Points,
     clock: f32,
@@ -155,6 +157,7 @@ impl CableTangle {
             input: Input::default(),
             pointer: None,
             dusty: Actor::load(),
+            props: Props::load(),
             ruby: Ruby::new(cast::Ruby::Treats, 230.0),
             points: Points::default(),
             clock: 0.0,
@@ -302,7 +305,7 @@ impl CableTangle {
                 if along < head {
                     let spark =
                         pieces::along_run(middle(leg.place), SIZE, (leg.from, leg.to), along);
-                    draw_poly(spark.x, spark.y, 8, 6.0, 0.0, WHITE);
+                    draw::poly(spark.x, spark.y, 8, 6.0, 0.0, WHITE);
                 }
                 if head < 1.0 {
                     let tip = pieces::along_run(middle(leg.place), SIZE, (leg.from, leg.to), head);
@@ -336,9 +339,13 @@ impl CableTangle {
             let foot = middle(place) + vec2(0.0, SIZE / 2.0 - 6.0);
             match cell {
                 Cell::Block(0) => {}
-                Cell::Block(look) if look % 3 == 1 => props::plant(foot.x, foot.y + 4.0),
-                Cell::Block(look) if look % 3 == 2 => props::books(foot.x, foot.y - 10.0),
-                Cell::Block(_) => props::mug(foot.x, foot.y - 10.0),
+                Cell::Block(look) if look % 3 == 1 => {
+                    self.props.draw(Prop::Plant, foot.x, foot.y + 4.0)
+                }
+                Cell::Block(look) if look % 3 == 2 => {
+                    self.props.draw(Prop::Books, foot.x, foot.y - 10.0)
+                }
+                Cell::Block(_) => self.props.draw(Prop::Mug, foot.x, foot.y - 10.0),
                 _ => {}
             }
         }
@@ -401,6 +408,7 @@ impl CableTangle {
                 squash: draw::breath(self.clock),
                 ..Default::default()
             };
+            draw::shadow(feet - vec2(0.0, 5.0), 84.0, 0.0);
             let pose = Dusty::resting(self.clock);
             self.dusty.draw(pose, feet, 120.0, bend);
         }
@@ -414,7 +422,7 @@ impl CableTangle {
             draw::panel(area, 20.0, palette::INK);
         };
         let waiting = |i: usize| vec2(RIGHT_X + (i as f32 - 2.0) * 64.0, 244.0);
-        kit.screen.opaque(|| {
+        {
             side(LEFT_X, 24.0, 118.0);
             side(LEFT_X, 154.0, 104.0);
             side(LEFT_X, 612.0, 90.0);
@@ -429,8 +437,9 @@ impl CableTangle {
                     _ => pieces::tile(waiting(i), 56.0, *tile, pieces::PLATE),
                 }
             }
-            cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
-        });
+        }
+        kit.clock
+            .draw(dial, sim.time_left(), sim.hurry(), self.swing);
         let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
             kit.screen.text(text, x, y, size, colour, Align::Centre);
         };
@@ -528,12 +537,10 @@ impl Game for CableTangle {
     }
 
     fn draw(&self, kit: &Kit) {
-        kit.screen.opaque(|| {
-            self.draw_desk();
-            self.draw_tiles();
-            self.draw_ends();
-            self.draw_prizes();
-        });
+        kit.screen.opaque(|| self.draw_desk());
+        self.draw_tiles();
+        self.draw_ends();
+        self.draw_prizes();
         self.draw_dusty();
         kit.screen.opaque(|| {
             self.draw_cursor();

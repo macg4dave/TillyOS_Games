@@ -10,7 +10,7 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 | Need | Way |
 | --- | --- |
 | A character | An image generator, with the prompt and references in its brief |
-| The wool, ball, trophies, big fish or app icon | Change the code in `crates/artist`, then run `cargo run -p artist -- target/art`. It writes to `assets`, and larger check pictures to `target/art` |
+| The wool, ball, Dusty's trophy, big fish, cat clock, plant, mug, books or app icon | Change the code in `crates/artist`, then run `cargo run -p artist -- target/art`. It writes to `assets`, and larger check pictures to `target/art` |
 | Another prop, or a simple background | Shapes drawn by the game, or by `crates/artist` if it spins or moves. Use greys if the game chooses the colour |
 
 ## Style and characters

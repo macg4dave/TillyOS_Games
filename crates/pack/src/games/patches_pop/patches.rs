@@ -130,6 +130,8 @@ impl Moves {
 
     pub fn draw(&self, patches: &Actor<Patches>, danger: bool, aim: f32) {
         let Stance { pose, shift, bend } = self.stance(danger, aim);
+        let ground = FEET + vec2(shift.x, -3.0);
+        draw::shadow(ground, 124.0, -shift.y);
         patches.draw(pose, FEET + shift, 170.0, bend);
     }
 }

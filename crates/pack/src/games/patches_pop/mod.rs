@@ -316,7 +316,7 @@ impl PatchesPop {
         // The dots creep forward, to show which way it goes.
         let first = 8 + (self.clock * 12.0) as usize % 6;
         for dot in self.sim.guide().iter().skip(first).step_by(6) {
-            draw_poly(dot.x, dot.y, 8, 4.0, 0.0, yarn(self.sim.loaded));
+            draw::poly(dot.x, dot.y, 8, 4.0, 0.0, yarn(self.sim.loaded));
         }
     }
 }
@@ -387,12 +387,12 @@ impl Game for PatchesPop {
         let aim = self.sim.angle + std::f32::consts::FRAC_PI_2;
         self.moves.draw(&self.patches, self.sim.danger(), aim);
         // Over Patches, who would hide a shot to the left.
-        kit.screen.opaque(|| self.draw_guide());
+        self.draw_guide();
         // All the wool, then all the badges, so each goes to the GPU in one go.
         let balls = self.balls();
         wool::draw_wool(&self.wool, &balls);
+        wool::draw_marks(&balls);
         kit.screen.opaque(|| {
-            wool::draw_marks(&balls);
             // The top of the box hides wool that is still sliding in.
             if self.slide > 0.0 {
                 draw_lid();

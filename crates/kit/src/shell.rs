@@ -6,7 +6,7 @@ use crate::input::{self, Action, pressed};
 use crate::mode::Mode;
 use crate::pace::Pace;
 use crate::pages::{Next, Stage};
-use crate::{Align, Bursts, STEP, Saves, Screen, Sound, Sounds, WIDTH, draw, palette};
+use crate::{Align, Bursts, CatClock, STEP, Saves, Screen, Sound, Sounds, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use std::collections::VecDeque;
 
@@ -19,6 +19,7 @@ pub struct Kit {
     /// For a lost game.
     pub(crate) nap: Texture2D,
     pub(crate) trophies: Actor<Trophy>,
+    pub clock: CatClock,
     /// What the score of this game is saved under.
     pub(crate) playing: String,
     /// Badges just won, shown one after another, and seconds left to show each.
@@ -107,6 +108,7 @@ impl Kit {
             bursts: Bursts::default(),
             nap: draw::picture(include_bytes!("../../../assets/pictures/nap-time.png")),
             trophies: Actor::load(),
+            clock: CatClock::load(),
             playing: String::new(),
             news: VecDeque::new(),
             demo: demo.map(Run::new),

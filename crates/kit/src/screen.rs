@@ -36,7 +36,8 @@ varying lowp vec2 uv;
 varying lowp vec4 color;
 uniform sampler2D Texture;
 void main() {
-    gl_FragColor = color * texture2D(Texture, uv);
+    // Always solid, or the desktop could show through the window.
+    gl_FragColor = vec4(color.rgb * texture2D(Texture, uv).rgb, 1.0);
 }";
 
 #[derive(Clone, Copy)]
@@ -199,9 +200,13 @@ impl Screen {
         });
     }
 
-    /// The canvas as last presented.
+    /// The canvas as last presented, which is solid whatever was drawn on it.
     pub(crate) fn picture(&self) -> Image {
-        self.canvas.texture.get_texture_data()
+        let mut picture = self.canvas.texture.get_texture_data();
+        for pixel in picture.get_image_data_mut() {
+            pixel[3] = 255;
+        }
+        picture
     }
 
     /// Shakes the picture by up to this many pixels, fading quickly.

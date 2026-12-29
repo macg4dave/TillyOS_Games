@@ -4,7 +4,7 @@ Pictures the games would like, most wanted first. Agents look after this list by
 
 | Brief | What | Pictures | In the game now | State |
 | --- | --- | --- | --- | --- |
-| [patches-trophy.txt](patches-trophy.txt) | A trophy for winning Patches Pop | 1 | A simple one, drawn from code | Blocked 2026-12-29: picture server busy (error 503) |
+| | Nothing is waiting | | | |
 
 | State | Means |
 | --- | --- |

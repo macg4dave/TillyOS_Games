@@ -70,11 +70,25 @@ poses! {
 }
 
 poses! {
-    /// What a winner gets. Placeholder: `Patches`, until
-    /// art/todo/patches-trophy.txt is done.
+    /// What a winner gets.
     Trophy in "trophy":
     Dusty "dusty",
     Patches "patches",
+}
+
+poses! {
+    /// Things that stand about. Draw them with `props::Props`.
+    Prop in "props":
+    Plant "plant",
+    Mug "mug",
+    Books "books",
+}
+
+poses! {
+    /// How the cat clock looks.
+    ClockFace in "clock":
+    Calm "calm",
+    Hurry "hurry",
 }
 
 impl Dusty {

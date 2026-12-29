@@ -46,13 +46,9 @@ fn strip(at: Vec2, size: f32, run: Run, (start, end): (f32, f32), wide: f32, col
         (point - side, point + side)
     };
     let parts = if bend.is_some() { 10_u8 } else { 1 };
-    let mut last = edges(start);
-    for part in 1..=parts {
-        let next = edges(start + (end - start) * f32::from(part) / f32::from(parts));
-        draw_triangle(last.0, last.1, next.0, colour);
-        draw_triangle(last.1, next.0, next.1, colour);
-        last = next;
-    }
+    let along = |part: u8| start + (end - start) * f32::from(part) / f32::from(parts);
+    let edges: Vec<_> = (0..=parts).map(|part| edges(along(part))).collect();
+    draw::band(&edges, colour);
 }
 
 /// The dark line around a cable, over the middle `share` of it.
@@ -80,10 +76,10 @@ pub fn tile(at: Vec2, size: f32, tile: Tile, plate: Color) {
     if tile.fixed {
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let screw = at + vec2(x, y) * size * 0.37;
-            draw_poly(screw.x, screw.y, 12, size * 0.065, 0.0, palette::INK);
+            draw::poly(screw.x, screw.y, 12, size * 0.065, 0.0, palette::INK);
             let slot = vec2(size * 0.04, size * 0.04);
             let (a, b) = (screw - slot, screw + slot);
-            draw_line(a.x, a.y, b.x, b.y, 2.0, plate);
+            draw::line(a.x, a.y, b.x, b.y, 2.0, plate);
         }
     }
     // Upright first, so that the level cable goes over it at a crossing.
@@ -99,9 +95,9 @@ pub fn spark(at: Vec2, size: f32, colour: Color) {
     for i in 0..4_u8 {
         let way = Vec2::from_angle(f32::from(i) * std::f32::consts::FRAC_PI_2);
         let side = way.perp() * size * 0.34;
-        draw_triangle(at + way * size, at + side, at - side, colour);
+        draw::shape(&[at + way * size, at + side, at - side], colour);
     }
-    draw_poly(at.x, at.y, 8, size * 0.5, 0.0, colour);
+    draw::poly(at.x, at.y, 8, size * 0.5, 0.0, colour);
 }
 
 /// A wall socket with three holes and a switch.
@@ -145,9 +141,9 @@ pub fn pc(at: Vec2, lit: bool) {
     }
     for side in [-1.0, 1.0] {
         let eye = at + vec2(side * 11.0, -8.0);
-        draw_line(eye.x - 6.0, eye.y, eye.x + 6.0, eye.y, 3.0, face);
+        draw::line(eye.x - 6.0, eye.y, eye.x + 6.0, eye.y, 3.0, face);
     }
-    draw_line(at.x - 4.0, at.y + 2.0, at.x + 4.0, at.y + 2.0, 3.0, face);
+    draw::line(at.x - 4.0, at.y + 2.0, at.x + 4.0, at.y + 2.0, 3.0, face);
 }
 
 /// A glass fuse with its wire whole, or blown apart.
@@ -158,10 +154,10 @@ pub fn fuse(at: Vec2, whole: bool) {
         draw_rectangle(at.x + x, at.y - 11.0, 9.0, 22.0, OFF);
     }
     if whole {
-        draw_line(at.x - 14.0, at.y, at.x + 14.0, at.y, 4.0, palette::CORAL);
+        draw::line(at.x - 14.0, at.y, at.x + 14.0, at.y, 4.0, palette::CORAL);
     } else {
-        draw_line(at.x - 14.0, at.y, at.x - 6.0, at.y + 5.0, 3.0, OFF);
-        draw_line(at.x + 14.0, at.y, at.x + 6.0, at.y - 5.0, 3.0, OFF);
+        draw::line(at.x - 14.0, at.y, at.x - 6.0, at.y + 5.0, 3.0, OFF);
+        draw::line(at.x + 14.0, at.y, at.x + 6.0, at.y - 5.0, 3.0, OFF);
     }
 }
 
@@ -170,16 +166,13 @@ pub fn fish(at: Vec2, size: f32) {
     for (grow, colour) in [(3.0, palette::INK), (0.0, palette::GOLD)] {
         let tail = at + vec2(14.0 * size, 0.0);
         let (long, tall) = (15.0 * size + grow * 1.6, 13.0 * size + grow);
-        draw_triangle(
-            tail - vec2(6.0 * size + grow, 0.0),
-            tail + vec2(long, -tall),
-            tail + vec2(long, tall),
-            colour,
-        );
+        let root = tail - vec2(6.0 * size + grow, 0.0);
+        let ends = [root, tail + vec2(long, -tall), tail + vec2(long, tall)];
+        draw::shape(&ends, colour);
         let (long, tall) = (20.0 * size + grow, 13.0 * size + grow);
-        draw_ellipse(at.x - 5.0 * size, at.y, long, tall, 0.0, colour);
+        draw::oval(at.x - 5.0 * size, at.y, long, tall, 0.0, colour);
     }
-    draw_poly(
+    draw::poly(
         at.x - 15.0 * size,
         at.y - 3.0 * size,
         10,
@@ -193,11 +186,11 @@ pub fn fish(at: Vec2, size: f32) {
 pub fn alarm(at: Vec2, size: f32) {
     let ink = palette::INK;
     let circle = |x: f32, y: f32, radius: f32, colour: Color| {
-        draw_poly(at.x + x * size, at.y + y * size, 28, radius, 0.0, colour);
+        draw::poly(at.x + x * size, at.y + y * size, 28, radius, 0.0, colour);
     };
     for side in [-1.0, 1.0] {
         let foot = at + vec2(side * 15.0, 25.0) * size;
-        draw_line(at.x, at.y, foot.x, foot.y, 7.0 * size, ink);
+        draw::line(at.x, at.y, foot.x, foot.y, 7.0 * size, ink);
         circle(side * 14.0, -18.0, 8.0 * size + 3.0, ink);
         circle(side * 14.0, -18.0, 8.0 * size, palette::CORAL);
     }
@@ -207,6 +200,6 @@ pub fn alarm(at: Vec2, size: f32) {
     let middle = at + vec2(0.0, 2.0) * size;
     for hand in [vec2(0.0, -11.0), vec2(8.0, 0.0)] {
         let tip = middle + hand * size;
-        draw_line(middle.x, middle.y, tip.x, tip.y, 3.5 * size, ink);
+        draw::line(middle.x, middle.y, tip.x, tip.y, 3.5 * size, ink);
     }
 }

@@ -48,7 +48,7 @@ pub fn draw_marks(balls: &[Seen]) {
             Kind::Knotted => {
                 // The second string goes round the edge.
                 for (size, thick, colour) in [(21.0, 7.0, palette::INK), (22.5, 4.0, TWINE)] {
-                    draw_poly_lines(at.x, at.y, 24, size, 0.0, thick, colour);
+                    draw::ring(at.x, at.y, size, thick, colour);
                 }
                 draw_string(*at);
             }
@@ -65,8 +65,8 @@ pub fn draw_marks(balls: &[Seen]) {
             Kind::Dye => draw_drop(*at + vec2(15.0, 13.0), yarn(ball.colour)),
             Kind::TwoTone => {
                 let at = *at + vec2(14.0, 14.0);
-                draw_poly(at.x, at.y, 20, 13.0, 0.0, palette::INK);
-                draw_poly(at.x, at.y, 20, 11.0, 0.0, yarn(ball.next));
+                draw::poly(at.x, at.y, 20, 13.0, 0.0, palette::INK);
+                draw::poly(at.x, at.y, 20, 11.0, 0.0, yarn(ball.next));
                 draw_badge(at, ball.next, 0.6);
             }
             _ => {}
@@ -77,20 +77,20 @@ pub fn draw_marks(balls: &[Seen]) {
 /// A pale rim, to show against the dark box, and an arrow, as it can only fall.
 fn draw_black_mark(at: Vec2) {
     let Vec2 { x, y } = at;
-    draw_poly_lines(x, y, 24, 22.5, 0.0, 2.5, TWINE);
+    draw::ring(x, y, 22.5, 2.5, TWINE);
     draw_rectangle(x - 3.5, y - 11.0, 7.0, 12.0, palette::PAPER);
     let (left, right) = (vec2(x - 10.0, y), vec2(x + 10.0, y));
-    draw_triangle(left, right, vec2(x, y + 12.0), palette::PAPER);
+    draw::shape(&[left, right, vec2(x, y + 12.0)], palette::PAPER);
 }
 
 /// A little clock with a dark outline.
 fn draw_clock(at: Vec2) {
     let Vec2 { x, y } = at;
     let ink = palette::INK;
-    draw_poly(x, y, 20, 12.5, 0.0, ink);
-    draw_poly(x, y, 20, 9.5, 0.0, palette::GOLD);
-    draw_line(x, y, x, y - 6.0, 2.5, ink);
-    draw_line(x, y, x + 4.5, y + 2.0, 2.5, ink);
+    draw::poly(x, y, 20, 12.5, 0.0, ink);
+    draw::poly(x, y, 20, 9.5, 0.0, palette::GOLD);
+    draw::line(x, y, x, y - 6.0, 2.5, ink);
+    draw::line(x, y, x + 4.5, y + 2.0, 2.5, ink);
 }
 
 /// A drop of dye with a dark outline.
@@ -98,11 +98,11 @@ fn draw_drop(at: Vec2, dye: Color) {
     let Vec2 { x, y } = at;
     for (grow, colour) in [(3.0, palette::INK), (0.0, dye)] {
         let side = 7.0 + grow;
-        draw_poly(x, y + 2.0, 16, 7.5 + grow, 0.0, colour);
+        draw::poly(x, y + 2.0, 16, 7.5 + grow, 0.0, colour);
         let tip = vec2(x, y - 13.0 - grow * 1.6);
-        draw_triangle(tip, vec2(x - side, y), vec2(x + side, y), colour);
+        draw::shape(&[tip, vec2(x - side, y), vec2(x + side, y)], colour);
     }
-    draw_poly(x - 2.5, y + 2.0, 8, 2.0, 0.0, palette::PAPER);
+    draw::poly(x - 2.5, y + 2.0, 8, 2.0, 0.0, palette::PAPER);
 }
 
 /// String tied around a ball like a parcel.
@@ -112,7 +112,7 @@ fn draw_string(at: Vec2) {
             let out = Vec2::from_angle(f32::from(turn) * std::f32::consts::FRAC_PI_2 + 0.35);
             let (middle, along) = (at + out * 11.0, out.perp() * 22.0);
             let (a, b) = (middle - along, middle + along);
-            draw_line(a.x, a.y, b.x, b.y, thick, colour);
+            draw::line(a.x, a.y, b.x, b.y, thick, colour);
         }
     }
 }
@@ -121,13 +121,12 @@ fn draw_string(at: Vec2) {
 fn draw_bell(at: Vec2) {
     let Vec2 { x, y } = at;
     for (grow, colour) in [(2.5, palette::INK), (0.0, palette::GOLD)] {
-        draw_poly(x, y + 9.0, 10, 3.5 + grow, 0.0, colour);
-        draw_poly(x, y - 3.0, 16, 7.5 + grow, 0.0, colour);
+        draw::poly(x, y + 9.0, 10, 3.5 + grow, 0.0, colour);
+        draw::poly(x, y - 3.0, 16, 7.5 + grow, 0.0, colour);
         let (top, low) = (7.5 + grow, 11.0 + grow);
         let (a, b) = (vec2(x - top, y - 3.0), vec2(x + top, y - 3.0));
         let (c, d) = (vec2(x + low, y + 7.0 + grow), vec2(x - low, y + 7.0 + grow));
-        draw_triangle(a, b, c, colour);
-        draw_triangle(a, c, d, colour);
+        draw::shape(&[a, b, c, d], colour);
     }
     draw_rectangle(x - 9.0, y + 3.0, 18.0, 1.5, palette::INK);
 }
@@ -137,7 +136,7 @@ fn draw_badge(at: Vec2, colour: usize, scale: f32) {
     let Vec2 { x, y } = at;
     let ink = palette::INK;
     let dot = |dx: f32, dy: f32, size: f32, colour: Color| {
-        draw_poly(
+        draw::poly(
             x + dx * scale,
             y + dy * scale,
             20,
@@ -154,20 +153,20 @@ fn draw_badge(at: Vec2, colour: usize, scale: f32) {
             for i in 0..5_u8 {
                 let way = Vec2::from_angle((f32::from(i) * 72.0 - 90.0).to_radians()) * scale;
                 let side = way.perp() * 4.0;
-                draw_triangle(at + way * 10.0, at + side, at - side, ink);
+                draw::shape(&[at + way * 10.0, at + side, at - side], ink);
             }
         }
         2 => {
             dot(-1.0, 0.0, 9.0, ink);
             dot(3.5, -2.0, 7.5, palette::PAPER);
         }
-        3 => draw_poly(x, y + 1.5 * scale, 3, 10.0 * scale, -90.0, ink),
+        3 => draw::poly(x, y + 1.5 * scale, 3, 10.0 * scale, -90.0, ink),
         4 => {
             let half = 6.5 * scale;
             draw_rectangle(x - half, y - half, half * 2.0, half * 2.0, ink);
         }
         _ => {
-            draw_ellipse(x, y + 3.5 * scale, 5.5 * scale, 4.5 * scale, 0.0, ink);
+            draw::oval(x, y + 3.5 * scale, 5.5 * scale, 4.5 * scale, 0.0, ink);
             for (dx, dy) in [(-7.0, -1.0), (-2.7, -5.5), (2.7, -5.5), (7.0, -1.0)] {
                 dot(dx, dy, 2.4, ink);
             }

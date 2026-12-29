@@ -5,7 +5,7 @@ use super::levels::BOARDS;
 use super::sim::Sim;
 use super::wool::{self, Seen};
 use kit::draw::Spinner;
-use kit::{Align, Kit, WIDTH, cat_clock, draw, palette};
+use kit::{Align, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
 
 /// The middle of the wall on each side of the box.
@@ -62,12 +62,11 @@ pub fn draw_key(kit: &Kit, board: &Board, wool: &Spinner) {
             spin: 0.0,
             ball,
         }];
-        kit.screen.opaque(|| {
-            let area = Rect::new(RIGHT_WALL - 116.0, y, 232.0, 98.0);
-            draw::panel(area, 20.0, palette::INK);
-        });
+        let area = Rect::new(RIGHT_WALL - 116.0, y, 232.0, 98.0);
+        draw::panel(area, 20.0, palette::INK);
+
         wool::draw_wool(wool, &balls);
-        kit.screen.opaque(|| wool::draw_marks(&balls));
+        wool::draw_marks(&balls);
         let places = [(34.0, 23.0), (59.0, 23.0), (83.0, 17.0)];
         for (text, (down, size)) in lines.into_iter().zip(places) {
             let x = RIGHT_WALL + 32.0;
@@ -85,11 +84,9 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
         kit.screen.text(text, x, y, size, colour, Align::Centre);
     };
-    kit.screen.opaque(|| {
-        draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
-        draw::panel(Rect::new(34.0, 158.0, 228.0, 92.0), 20.0, palette::INK);
-        cat_clock(dial, sim.time_left(), sim.hurry(), swing);
-    });
+    draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
+    draw::panel(Rect::new(34.0, 158.0, 228.0, 92.0), 20.0, palette::INK);
+    kit.clock.draw(dial, sim.time_left(), sim.hurry(), swing);
     let best = kit.best(sim.score);
     write(&sim.score.to_string(), middle, 82.0, 52.0, palette::PAPER);
     write(&format!("Best {best}"), middle, 122.0, 28.0, palette::GOLD);

@@ -22,7 +22,7 @@ mod shell;
 mod sounds;
 
 pub use bursts::Bursts;
-pub use cat_clock::cat_clock;
+pub use cat_clock::CatClock;
 pub use demo::Demo;
 pub use menu::Menu;
 pub use points::Points;

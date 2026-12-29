@@ -4,6 +4,23 @@ use crate::Failure;
 use resvg::tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 
+/// A picture that is drawn from code and has only one frame.
+pub struct Still {
+    /// Where it goes in `assets/pictures`.
+    pub file: &'static str,
+    /// The size it is designed at.
+    pub size: (f32, f32),
+    /// Its width in pixels.
+    pub width: u32,
+    pub svg: fn() -> String,
+}
+
+impl Still {
+    pub fn paint(&self) -> Result<Pixmap, Failure> {
+        paint(&(self.svg)(), self.size, self.width)
+    }
+}
+
 /// Frames side by side in a sheet.
 pub const COLUMNS: usize = 8;
 /// Behind pictures that are only for looking at, like a wall in the games.

@@ -301,6 +301,16 @@ impl Sim {
         self.level.desk_at(self.travelled)
     }
 
+    /// How high the nearest thing below her is, or nothing over a gap.
+    pub fn floor(&self) -> Option<f32> {
+        let surfaces = self.level.surfaces.iter();
+        surfaces
+            .filter(|surface| surface.holds(self.travelled))
+            .map(|surface| surface.top)
+            .filter(|top| *top >= self.y)
+            .min_by(f32::total_cmp)
+    }
+
     /// The score for the next big fish. Skips any it has passed, so only one
     /// comes at a time.
     fn treat_due(&self) -> u32 {
@@ -622,6 +632,28 @@ mod tests {
         }
         // Huge ones turn up, but not often.
         assert!(huge > 0 && huge * 2 < gaps, "{huge} of {gaps}");
+    }
+
+    #[test]
+    fn her_shadow_falls_on_the_nearest_thing_below_her() {
+        let surface = |start, end, top, shelf| Surface {
+            start,
+            end,
+            top,
+            shelf,
+        };
+        let mut sim = Sim::new(from_seed(1));
+        sim.level = Level::of(vec![
+            surface(0.0, 500.0, 600.0, false),
+            surface(0.0, 500.0, 400.0, true),
+        ]);
+        sim.travelled = 250.0;
+        for (y, floor) in [(300.0, 400.0), (400.0, 400.0), (450.0, 600.0)] {
+            sim.y = y;
+            assert_eq!(sim.floor(), Some(floor), "from {y}");
+        }
+        sim.travelled = 900.0;
+        assert_eq!(sim.floor(), None, "over a gap");
     }
 
     #[test]

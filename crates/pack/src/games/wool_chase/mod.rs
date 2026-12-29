@@ -1,21 +1,26 @@
 //! Dusty's Wool Chase: an endless run over desks and shelves.
 
+mod dusty;
 mod furniture;
 mod level;
+mod panels;
 mod rooms;
 mod sim;
+mod things;
 
+use dusty::Spring;
 use kit::cast::{Actor, Dusty, Ruby, Trophy};
-use kit::draw::{Bend, Spinner};
+use kit::draw::Bend;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw, palette, props,
+    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw, palette,
 };
-use level::{Kind, Surface, Thing};
+use level::{Kind, Surface};
 use macroquad::prelude::*;
 use rooms::Rooms;
-use sim::{DUSTY_X, Event, Input, Sim, TOPSY, TURN, ZOOMIES};
+use sim::{DUSTY_X, Event, Input, Sim, TOPSY, TURN};
 use std::f32::consts::PI;
+use things::{LEMON, Pictures};
 
 pub const INFO: GameInfo = GameInfo {
     id: "wool-chase",
@@ -49,32 +54,21 @@ pub const INFO: GameInfo = GameInfo {
     start: |start| Box::new(WoolChase::new(start)),
 };
 
-const EMPTY: Color = Color::from_hex(0x6A5B78);
 const FRAME: Color = Color::from_hex(0xE9DDF3);
-const LEMON: Color = Color::from_hex(0xFFE96B);
 /// How long Ruby stays, and how long she takes to pop up or down.
 const RUBY_STAYS: f32 = 3.0;
 const RUBY_POPS: f32 = 0.25;
-/// How wide Dusty's poses are drawn, and how far her paws reach below where the
-/// rules have her, so that she stands on things.
-const DUSTY: f32 = 196.0;
-const PAWS: f32 = 11.5;
-/// Seconds for a ball of wool to turn once.
-const WOOL_TURN: f32 = 1.4;
 
 struct WoolChase {
     sim: Sim,
     rooms: Rooms,
     input: Input,
     dusty: Actor<Dusty>,
-    wool: Spinner,
-    fish: Texture2D,
+    pictures: Pictures,
     ruby: Actor<Ruby>,
-    /// Seconds played, which keeps the wool turning.
+    /// Seconds played. All that moves goes by this, so a pause stops it.
     clock: f32,
-    /// Seconds since the last landing or jump, for squash and stretch.
-    landed: f32,
-    jumped: f32,
+    spring: Spring,
     /// Seconds until Ruby is gone again.
     ruby_left: f32,
 }
@@ -86,14 +80,10 @@ impl WoolChase {
             rooms: Rooms::new(start.seed),
             input: Input::default(),
             dusty: Actor::load(),
-            wool: Spinner::wool(),
-            fish: draw::picture(include_bytes!(
-                "../../../../../assets/pictures/big-fish.png"
-            )),
+            pictures: Pictures::load(),
             ruby: Actor::load(),
             clock: 0.0,
-            landed: 1.0,
-            jumped: 1.0,
+            spring: Spring::new(),
             ruby_left: 0.0,
         }
     }
@@ -117,55 +107,11 @@ impl WoolChase {
                 wide: end - from,
                 fabric: palette::WOOD,
                 shade: palette::DARK_WOOD,
+                clock: self.clock,
             });
         } else {
-            self.rooms.furnish(start, from, end, top);
+            self.rooms.furnish(start, from, end, top, self.clock);
         }
-    }
-
-    fn draw_dusty(&self) {
-        let sim = &self.sim;
-        // She blinks while a bump cannot hurt her, but not during zoomies.
-        if sim.zoomies <= 0.0 && sim.safe > 0.0 && (sim.safe * 12.0) as u32 % 2 == 1 {
-            return;
-        }
-        let pose = if sim.grounded {
-            Dusty::running(sim.travelled / 48.0)
-        } else if sim.rise < -220.0 {
-            Dusty::Leap
-        } else if sim.rise <= 220.0 {
-            Dusty::Glide
-        } else {
-            Dusty::Run4
-        };
-        let tilt = if sim.grounded {
-            0.0
-        } else {
-            (-sim.rise / 3600.0).clamp(-0.18, 0.18)
-        };
-        let settle = |since: f32, amount: f32| amount * (1.0 - since / 0.18).max(0.0);
-        let squash = 1.0 + settle(self.landed, 0.14) - settle(self.jumped, 0.12);
-        let feet = vec2(DUSTY_X, sim.y + PAWS);
-        if sim.zoomies > 0.0 {
-            for (i, colour) in [palette::GOLD, palette::MULBERRY].into_iter().enumerate() {
-                let back = vec2(46.0 * (i + 1) as f32, 0.0);
-                let tint = colour.with_alpha(0.5);
-                let bend = Bend {
-                    squash,
-                    tilt,
-                    tint,
-                    ..Default::default()
-                };
-                self.dusty.draw(pose, feet - back, DUSTY, bend);
-            }
-        }
-        let bend = Bend {
-            squash,
-            tilt,
-            tint: WHITE,
-            ..Default::default()
-        };
-        self.dusty.draw(pose, feet, DUSTY, bend);
     }
 
     /// Which way up the world is, for `Screen::tumble`.
@@ -192,59 +138,6 @@ impl WoolChase {
         let Vec2 { x, y } = bubble.center();
         kit.screen
             .text("Treats", x, y + 15.0, 46.0, palette::INK, Align::Centre);
-    }
-
-    fn draw_status(&self, kit: &Kit) {
-        let sim = &self.sim;
-        for i in 0..sim.hearts {
-            let colour = if i < sim.lives {
-                palette::MULBERRY
-            } else {
-                EMPTY
-            };
-            let x = 50.0 + i as f32 * 48.0;
-            draw::heart(x, 46.0, 23.0, palette::INK);
-            draw::heart(x, 46.0, 18.0, colour);
-        }
-        // On a dark plate, to stay readable in every room.
-        draw::panel(
-            Rect::new(WIDTH - 204.0, 14.0, 190.0, 94.0),
-            20.0,
-            palette::INK,
-        );
-        let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
-            kit.screen.text(text, x, y, size, colour, Align::Centre);
-        };
-        let best = kit.best(sim.score());
-        let right = WIDTH - 109.0;
-        write(&sim.score().to_string(), right, 64.0, 52.0, palette::PAPER);
-        write(&format!("Best {best}"), right, 95.0, 26.0, palette::GOLD);
-
-        let middle = WIDTH / 2.0;
-        let mood = if sim.zoomies > 0.0 {
-            Some(("ZOOMIES!", sim.zoomies / ZOOMIES, palette::GOLD))
-        } else if sim.topsy > 0.0 {
-            Some(("YUCK! LEMON!", sim.topsy / TOPSY, LEMON))
-        } else {
-            None
-        };
-        if let Some((text, left, colour)) = mood {
-            draw::panel(
-                Rect::new(middle - 176.0, 14.0, 352.0, 78.0),
-                20.0,
-                palette::INK,
-            );
-            write(text, middle, 58.0, 42.0, colour);
-            draw_rectangle(middle - 160.0, 70.0, 320.0 * left, 12.0, colour);
-        } else if sim.multiplier() > 1 {
-            draw::panel(
-                Rect::new(middle - 96.0, 14.0, 192.0, 58.0),
-                20.0,
-                palette::INK,
-            );
-            let text = format!("Wool x{}", sim.multiplier());
-            write(&text, middle, 55.0, 38.0, palette::PAPER);
-        }
     }
 }
 
@@ -276,8 +169,7 @@ impl Game for WoolChase {
         self.clock += STEP;
         let start = self.sim.travelled - DUSTY_X;
         self.rooms.step(STEP, start, start + WIDTH);
-        self.landed += STEP;
-        self.jumped += STEP;
+        self.spring.step(STEP);
         self.ruby_left = (self.ruby_left - STEP).max(0.0);
         kit.bursts.step(STEP, self.sim.travelled - before);
 
@@ -285,22 +177,22 @@ impl Game for WoolChase {
         for event in std::mem::take(&mut self.sim.events) {
             match event {
                 Event::Jump => {
-                    self.jumped = 0.0;
+                    self.spring.jump();
                     kit.sounds.play(Sound::Jump);
                     kit.bursts.throw(paws, 6, 160.0, FRAME);
                 }
                 Event::AirJump => {
-                    self.jumped = 0.0;
+                    self.spring.jump();
                     kit.sounds.play(Sound::AirJump);
                     kit.bursts.throw(paws, 12, 220.0, palette::GOLD);
                 }
                 Event::Land => {
-                    self.landed = 0.0;
+                    self.spring.land();
                     kit.sounds.play(Sound::Land);
                     kit.bursts.throw(paws, 5, 130.0, FRAME);
                 }
                 Event::Rebound => {
-                    self.landed = 0.0;
+                    self.spring.land();
                     kit.sounds.play(Sound::Spring);
                     kit.bursts.throw(paws, 8, 180.0, FRAME);
                 }
@@ -352,27 +244,26 @@ impl Game for WoolChase {
         let start = self.sim.travelled - DUSTY_X;
         // The status stays the right way up.
         kit.screen.tumble(self.tall(), || {
-            kit.screen.opaque(|| {
-                self.rooms.draw(kit, start, self.clock);
-                for surface in &self.sim.level.surfaces {
-                    let left = self.on_screen(surface.start);
-                    if left < WIDTH + 40.0 {
-                        self.draw_surface(surface, start);
-                    }
+            self.rooms.draw(kit, start, self.clock);
+            for surface in &self.sim.level.surfaces {
+                let left = self.on_screen(surface.start);
+                if left < WIDTH + 40.0 {
+                    self.draw_surface(surface, start);
                 }
-            });
+            }
+
             for thing in &self.sim.level.things {
                 let x = self.on_screen(thing.x);
                 let reach = thing.kind.size().0 / 2.0 + 60.0;
                 if (-reach..WIDTH + reach).contains(&x) {
-                    draw_thing(thing, x, &self.wool, &self.fish, self.clock);
+                    things::draw(thing, x, &self.pictures, self.clock);
                 }
             }
-            self.draw_dusty();
+            dusty::draw(&self.dusty, &self.sim, &self.spring);
             kit.screen.opaque(|| kit.bursts.draw());
         });
         self.draw_ruby(kit);
-        self.draw_status(kit);
+        panels::draw_status(kit, &self.sim);
     }
 
     fn score(&self) -> u32 {
@@ -402,63 +293,5 @@ fn knock(kind: Kind) -> Sound {
         Kind::Mug => Sound::Clink,
         Kind::Plant => Sound::Rustle,
         _ => Sound::Thump,
-    }
-}
-
-/// Draws an obstacle or treat standing at `x`, outlined like the mascots.
-fn draw_thing(thing: &Thing, x: f32, wool: &Spinner, fish: &Texture2D, clock: f32) {
-    let y = thing.y;
-    match thing.kind {
-        Kind::Wool => {
-            // Each ball starts its turn at a different point.
-            let turn = clock / WOOL_TURN + (thing.look % 97) as f32 / 97.0;
-            let colour = palette::yarn(thing.look as usize);
-            wool.draw(turn, vec2(x, y - 17.0), 50.0, colour);
-        }
-        Kind::Catnip => {
-            let middle = y - 23.0 + (get_time() as f32 * 4.0).sin() * 5.0;
-            draw_circle(x, middle, 32.0, palette::INK);
-            draw_circle(x, middle, 28.0, palette::GOLD);
-            for turn in [-0.9_f32, 0.0, 0.9] {
-                let tip = vec2(x + turn.sin() * 22.0, middle + 8.0 - turn.cos() * 24.0);
-                props::leaf(vec2(x, middle + 14.0), tip, 8.0);
-            }
-        }
-        Kind::Lemon => {
-            let middle = y - 23.0 + (get_time() as f32 * 4.0).sin() * 5.0;
-            draw_lemon(x, middle);
-        }
-        Kind::Fish => {
-            let bob = (get_time() as f32 * 4.0).sin() * 5.0;
-            draw::standing(fish, vec2(x, y + bob), 480.0, Bend::default());
-        }
-        Kind::Plant => props::plant(x, y),
-        Kind::Mug => props::mug(x, y),
-        Kind::Books => props::books(x, y),
-    }
-}
-
-/// A sulky lemon on a spiky badge, so it never looks like a treat.
-fn draw_lemon(x: f32, y: f32) {
-    let middle = vec2(x, y);
-    for (size, colour) in [(40.0, palette::INK), (34.0, palette::MULBERRY)] {
-        for i in 0..10_u8 {
-            let way = Vec2::from_angle(f32::from(i) * PI / 5.0 + 0.3);
-            let side = way.perp() * size * 0.3;
-            let base = middle + way * size * 0.6;
-            draw_triangle(middle + way * size, base + side, base - side, colour);
-        }
-        draw_circle(x, y, size * 0.72, colour);
-    }
-    for (grow, colour) in [(3.0, palette::INK), (0.0, LEMON)] {
-        for side in [-1.0, 1.0] {
-            draw_circle(x + side * 19.0, y - side * 5.0, 4.0 + grow, colour);
-        }
-        draw_ellipse(x, y, 18.0 + grow, 13.0 + grow, -15.0, colour);
-    }
-    for side in [-1.0, 1.0] {
-        draw_circle(x + side * 6.0, y - 3.0, 2.2, palette::INK);
-        // Mouth corners turned down.
-        draw_line(x, y + 4.0, x + side * 5.0, y + 7.0, 2.5, palette::INK);
     }
 }

@@ -5,7 +5,7 @@
 use kit::{HEIGHT, draw, palette, props};
 use macroquad::prelude::*;
 
-/// Where one piece goes: its top edge, and the room's fabric colours.
+/// Where one piece goes: its top edge, the room's fabric colours and the time.
 #[derive(Clone, Copy)]
 pub struct Spot {
     pub left: f32,
@@ -13,6 +13,8 @@ pub struct Spot {
     pub wide: f32,
     pub fabric: Color,
     pub shade: Color,
+    /// Seconds of play, for what moves.
+    pub clock: f32,
 }
 
 pub struct Piece {
@@ -36,16 +38,6 @@ const SHINE: Color = Color::from_hex(0xCB8C5C);
 const STEEL: Color = Color::from_hex(0xC9D3DE);
 const DARK_STEEL: Color = Color::from_hex(0x8593A6);
 const CREAM: Color = Color::from_hex(0xF6EBDD);
-
-/// Blends `a` toward `b` by `amount`, so highlights stay opaque.
-fn mix(a: Color, b: Color, amount: f32) -> Color {
-    Color::new(
-        a.r + (b.r - a.r) * amount,
-        a.g + (b.g - a.g) * amount,
-        a.b + (b.b - a.b) * amount,
-        1.0,
-    )
-}
 
 /// An outlined box with rounded corners.
 fn boxed(x: f32, y: f32, wide: f32, tall: f32, radius: f32, colour: Color) {
@@ -83,7 +75,7 @@ pub fn shelf(spot: Spot) {
     for x in [spot.left + 40.0, spot.left + spot.wide - 52.0] {
         let y = spot.top + 14.0;
         let (a, b, c) = (vec2(x, y), vec2(x + 12.0, y), vec2(x + 6.0, y + 34.0));
-        draw_triangle(a, b, c, palette::INK);
+        draw::shape(&[a, b, c], palette::INK);
     }
     wooden_top(spot, 18.0);
 }
@@ -96,6 +88,7 @@ pub fn sofa(spot: Spot) {
         wide,
         fabric,
         shade,
+        ..
     } = spot;
     boxed(left, top, wide, DOWN - top, 20.0, fabric);
     draw_rectangle(
@@ -103,13 +96,13 @@ pub fn sofa(spot: Spot) {
         top + 5.0,
         wide - 40.0,
         7.0,
-        mix(fabric, CREAM, 0.45),
+        draw::mix(fabric, CREAM, 0.45),
     );
     let (cushions, each) = parts(left + 48.0, wide - 96.0, 190.0);
     for x in cushions {
         // A buttoned back cushion over a seat cushion.
         boxed(x + 4.0, top + 34.0, each - 8.0, 90.0, 18.0, fabric);
-        draw_circle(x + each / 2.0, top + 78.0, 6.0, shade);
+        draw::disc(x + each / 2.0, top + 78.0, 6.0, shade);
         boxed(x + 2.0, top + 116.0, each - 4.0, 46.0, 16.0, shade);
     }
     boxed(
@@ -122,7 +115,7 @@ pub fn sofa(spot: Spot) {
     );
     for x in [left, left + wide - 54.0] {
         boxed(x, top + 78.0, 54.0, DOWN - top, 24.0, fabric);
-        draw_circle(x + 27.0, top + 106.0, 13.0, shade);
+        draw::disc(x + 27.0, top + 106.0, 13.0, shade);
     }
 }
 
@@ -140,7 +133,7 @@ pub fn bed(spot: Spot) {
     boxed(left + 4.0, top + 84.0, wide - 8.0, 40.0, 6.0, palette::WOOD);
     boxed(left, top, wide, 92.0, 18.0, CREAM);
     for x in parts(left, wide, 60.0).0.skip(1) {
-        draw_circle(x, top + 74.0, 4.0, Color::from_hex(0xD9C7B4));
+        draw::disc(x, top + 74.0, 4.0, Color::from_hex(0xD9C7B4));
     }
     // The pillow is level with the covers, so nothing sticks up in her way.
     boxed(left + 10.0, top, 120.0, 46.0, 20.0, palette::PAPER);
@@ -149,8 +142,8 @@ pub fn bed(spot: Spot) {
     boxed(covers, top, across, 60.0, 14.0, fabric);
     let (folds, each) = parts(covers, across, 56.0);
     for x in folds {
-        draw_circle(x + each / 2.0, top + 58.0, each / 2.0 + LINE, palette::INK);
-        draw_circle(x + each / 2.0, top + 58.0, each / 2.0, fabric);
+        draw::disc(x + each / 2.0, top + 58.0, each / 2.0 + LINE, palette::INK);
+        draw::disc(x + each / 2.0, top + 58.0, each / 2.0, fabric);
     }
     draw_rectangle(covers, top + 8.0, across, 50.0, fabric);
     for x in parts(covers, across, 90.0).0 {
@@ -180,8 +173,8 @@ pub fn drawers(spot: Spot) {
             let y = top + 40.0 + f32::from(row) * 72.0;
             boxed(x + 8.0, y, each - 16.0, 56.0, 6.0, palette::WOOD);
             draw_rectangle(x + 14.0, y + 5.0, each - 28.0, 4.0, SHINE);
-            draw_circle(x + each / 2.0, y + 30.0, 10.0, palette::INK);
-            draw_circle(x + each / 2.0, y + 30.0, 7.0, fabric);
+            draw::disc(x + each / 2.0, y + 30.0, 10.0, palette::INK);
+            draw::disc(x + each / 2.0, y + 30.0, 7.0, fabric);
         }
     }
     wooden_top(spot, 22.0);
@@ -291,6 +284,7 @@ pub fn counter(spot: Spot) {
         wide,
         fabric,
         shade,
+        ..
     } = spot;
     boxed(left + 6.0, top + 20.0, wide - 12.0, DOWN - top, 0.0, shade);
     let (doors, each) = parts(left + 12.0, wide - 24.0, 150.0);
@@ -321,8 +315,8 @@ pub fn cooker(spot: Spot) {
     for x in ovens {
         for knob in 0..4_u8 {
             let at = x + each * (f32::from(knob) + 1.0) / 5.0;
-            draw_circle(at, top + 48.0, 14.0, palette::INK);
-            draw_circle(at, top + 48.0, 10.0, fabric);
+            draw::disc(at, top + 48.0, 14.0, palette::INK);
+            draw::disc(at, top + 48.0, 10.0, fabric);
             draw_rectangle(at - 2.0, top + 38.0, 4.0, 11.0, palette::PAPER);
         }
         boxed(x + 22.0, top + 88.0, each - 44.0, 10.0, 5.0, DARK_STEEL);
@@ -340,7 +334,7 @@ pub fn cooker(spot: Spot) {
             10.0,
             Color::from_hex(0xE88A4A),
         );
-        draw_circle(x + each / 2.0, top + 190.0, 26.0, Color::from_hex(0xF7C98A));
+        draw::disc(x + each / 2.0, top + 190.0, 26.0, Color::from_hex(0xF7C98A));
         draw_rectangle(
             x + 36.0,
             top + 194.0,
@@ -372,7 +366,7 @@ pub fn washer(spot: Spot) {
         );
         boxed(x + 18.0, top + 40.0, 64.0, 20.0, 4.0, STEEL);
         for light in 0..3_u8 {
-            draw_circle(
+            draw::disc(
                 x + each - 34.0 - f32::from(light) * 20.0,
                 top + 50.0,
                 6.0,
@@ -380,17 +374,17 @@ pub fn washer(spot: Spot) {
             );
         }
         let middle = vec2(x + each / 2.0, top + 142.0);
-        draw_circle(middle.x, middle.y, 66.0, palette::INK);
-        draw_circle(middle.x, middle.y, 61.0, STEEL);
-        draw_circle(middle.x, middle.y, 46.0, palette::INK);
-        draw_circle(middle.x, middle.y, 42.0, Color::from_hex(0x8FD0E8));
-        let turn = get_time() as f32 * 3.0;
+        draw::disc(middle.x, middle.y, 66.0, palette::INK);
+        draw::disc(middle.x, middle.y, 61.0, STEEL);
+        draw::disc(middle.x, middle.y, 46.0, palette::INK);
+        draw::disc(middle.x, middle.y, 42.0, Color::from_hex(0x8FD0E8));
+        let turn = spot.clock * 3.0;
         for (i, colour) in [palette::CORAL, palette::MULBERRY, palette::GOLD]
             .into_iter()
             .enumerate()
         {
             let at = middle + Vec2::from_angle(turn + i as f32 * 2.1) * 20.0;
-            draw_circle(at.x, at.y, 14.0, colour);
+            draw::disc(at.x, at.y, 14.0, colour);
         }
     }
     worktop(spot);
@@ -424,7 +418,7 @@ pub fn workbench(spot: Spot) {
     boxed(left + 30.0, top + 142.0, wide - 60.0, 16.0, 0.0, STEEL);
     wooden_top(spot, 40.0);
     for x in parts(left, wide, 130.0).0.skip(1) {
-        draw_circle(x, top + 28.0, 4.0, palette::INK);
+        draw::disc(x, top + 28.0, 4.0, palette::INK);
     }
 }
 
@@ -435,6 +429,7 @@ pub fn flight_case(spot: Spot) {
         wide,
         fabric,
         shade,
+        ..
     } = spot;
     boxed(left, top, wide, DOWN - top, 8.0, fabric);
     let (cases, each) = parts(left, wide, 260.0);
@@ -466,6 +461,7 @@ pub fn garden_bench(spot: Spot) {
         wide,
         fabric,
         shade,
+        ..
     } = spot;
     for x in [left + 24.0, left + wide - 50.0] {
         boxed(x, top + 10.0, 26.0, DOWN, 0.0, shade);
@@ -478,7 +474,7 @@ pub fn garden_bench(spot: Spot) {
             y + 4.0,
             wide - 16.0,
             4.0,
-            mix(fabric, CREAM, 0.5),
+            draw::mix(fabric, CREAM, 0.5),
         );
     }
     boxed(left - 2.0, top + 128.0, wide + 4.0, 26.0, 8.0, fabric);
@@ -554,6 +550,7 @@ pub fn trunk(spot: Spot) {
         wide,
         fabric,
         shade,
+        ..
     } = spot;
     boxed(left, top, wide, DOWN - top, 16.0, fabric);
     draw_rectangle(left, top + 62.0, wide, 6.0, palette::INK);
@@ -586,7 +583,7 @@ pub fn trunk(spot: Spot) {
             6.0,
             palette::GOLD,
         );
-        draw_circle(x + each / 2.0, top + 66.0, 7.0, palette::INK);
+        draw::disc(x + each / 2.0, top + 66.0, 7.0, palette::INK);
         draw_rectangle(x + each / 2.0 - 3.0, top + 66.0, 6.0, 16.0, palette::INK);
     }
 }
