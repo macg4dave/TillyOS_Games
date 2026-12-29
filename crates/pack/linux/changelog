@@ -8,7 +8,7 @@ tillyos-games (0.9.0-1) trixie; urgency=medium
   * Add a manual page, a software centre entry and full licence details.
   * Add --version.
 
- -- TillyOS contributors <noreply@github.com>  Tue, 29 Dec 2026 02:18:12 +0000
+ -- TillyOS contributors <noreply@github.com>  Tue, 29 Dec 2026 03:00:02 +0000
 
 tillyos-games (0.1.0-1) trixie; urgency=medium
 

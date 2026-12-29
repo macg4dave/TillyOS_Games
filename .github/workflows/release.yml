@@ -99,7 +99,7 @@ jobs:
               uniq log
               exit 1
             fi
-            tail -n 1 log
+            grep 'frames at' log
             test -s "$shot"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
