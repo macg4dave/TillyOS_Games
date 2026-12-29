@@ -2,6 +2,7 @@
 
 use macroquad::input::{KeyCode, MouseButton, is_key_down, is_key_pressed};
 use macroquad::input::{is_mouse_button_down, is_mouse_button_pressed};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy)]
 pub enum Action {
@@ -46,14 +47,27 @@ impl Action {
     }
 }
 
+static IGNORED: AtomicBool = AtomicBool::new(false);
+
+/// From now on no key or button does anything, for demos.
+pub(crate) fn ignore_player() {
+    IGNORED.store(true, Ordering::Relaxed);
+}
+
+fn listening() -> bool {
+    !IGNORED.load(Ordering::Relaxed)
+}
+
 /// Whether the action started this frame.
 pub fn pressed(action: Action) -> bool {
-    action.keys().iter().any(|key| is_key_pressed(*key))
-        || action.button().is_some_and(is_mouse_button_pressed)
+    listening()
+        && (action.keys().iter().any(|key| is_key_pressed(*key))
+            || action.button().is_some_and(is_mouse_button_pressed))
 }
 
 /// Whether the action is being held.
 pub fn held(action: Action) -> bool {
-    action.keys().iter().any(|key| is_key_down(*key))
-        || action.button().is_some_and(is_mouse_button_down)
+    listening()
+        && (action.keys().iter().any(|key| is_key_down(*key))
+            || action.button().is_some_and(is_mouse_button_down))
 }

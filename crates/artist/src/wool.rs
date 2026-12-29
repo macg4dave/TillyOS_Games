@@ -1,17 +1,11 @@
 //! A ball of wool spinning on the spot, wound from strands in 3D.
 //!
-//! It is drawn in greys: the game multiplies them by any colour.
+//! See `spinner.rs` for how it turns.
 
+use crate::spinner::{self, FRAME, LINE, MIDDLE, Point, RADIUS, seen};
 use std::f32::consts::TAU;
 use std::fmt::Write;
 
-/// The size a frame is designed at.
-pub const FRAME: f32 = 100.0;
-pub const FRAMES: usize = 24;
-
-const LINE: &str = "#0E0810";
-const MIDDLE: f32 = 50.0;
-const RADIUS: f32 = 43.0;
 /// Radians we look down on it, so the strands curve.
 const LOOK_DOWN: f32 = 0.3;
 const STRAND: f32 = 0.2;
@@ -27,8 +21,6 @@ const WINDINGS: [([f32; 3], i8); 7] = [
     ([0.75, -0.6, 0.55], 2),
 ];
 
-type Point = [f32; 3];
-
 fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -40,18 +32,6 @@ fn cross(a: Point, b: Point) -> Point {
 fn unit(a: Point) -> Point {
     let length = a.iter().map(|part| part * part).sum::<f32>().sqrt();
     a.map(|part| part / length)
-}
-
-/// Turns a point on the ball and tips it towards us. The last part is depth.
-fn seen([x, y, z]: Point, turn: f32) -> Point {
-    let (sin, cos) = turn.sin_cos();
-    let (x, z) = (x * cos + z * sin, z * cos - x * sin);
-    let (sin, cos) = LOOK_DOWN.sin_cos();
-    [
-        MIDDLE + x * RADIUS,
-        MIDDLE + (y * cos + z * sin) * RADIUS,
-        z * cos - y * sin,
-    ]
 }
 
 fn line(points: &[Point]) -> String {
@@ -72,7 +52,7 @@ fn strand(axis: Point, offset: f32, turn: f32) -> String {
         .map(|i| {
             let (sin, cos) = (i as f32 / POINTS as f32 * TAU).sin_cos();
             let at = [0, 1, 2].map(|k| axis[k] * offset + (side[k] * cos + up[k] * sin) * radius);
-            seen(at, turn)
+            seen(at, turn, LOOK_DOWN)
         })
         .collect();
     // Start just after a hidden point, so the visible part stays in one piece.
@@ -86,7 +66,7 @@ fn strand(axis: Point, offset: f32, turn: f32) -> String {
 
 /// Writes the SVG for one frame.
 pub fn draw(frame: usize) -> String {
-    let turn = frame as f32 / FRAMES as f32 * TAU;
+    let turn = spinner::turn(frame);
     let mut svg =
         format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{FRAME}" height="{FRAME}">"##);
     let stroke = |svg: &mut String, path: &str, colour: &str, width: f32| {

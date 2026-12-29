@@ -2,12 +2,44 @@
 //!
 //! Light comes from the upper left, so highlights are never mirrored.
 
-/// The sizes the pictures are designed at, which are also their sizes in pixels.
-pub const TROPHY: (f32, f32) = (480.0, 570.0);
-pub const FISH: (f32, f32) = (720.0, 400.0);
+use crate::Failure;
+use crate::canvas::paint;
+use resvg::tiny_skia::Pixmap;
+
+pub struct Prize {
+    /// Where it goes in `assets/pictures`.
+    pub file: &'static str,
+    /// The size it is designed at, which is also its size in pixels.
+    size: (f32, f32),
+    svg: fn() -> String,
+}
+
+pub const ALL: [Prize; 3] = [
+    Prize {
+        file: "trophy/dusty.png",
+        size: (480.0, 570.0),
+        svg: || trophy(&DUSTY),
+    },
+    Prize {
+        file: "trophy/patches.png",
+        size: (480.0, 570.0),
+        svg: || trophy(&PATCHES),
+    },
+    Prize {
+        file: "big-fish.png",
+        size: (720.0, 400.0),
+        svg: fish,
+    },
+];
+
+impl Prize {
+    pub fn paint(&self) -> Result<Pixmap, Failure> {
+        paint(&(self.svg)(), self.size, self.size.0 as u32)
+    }
+}
 
 /// What makes a trophy look like one cat and not the other.
-pub struct Face {
+struct Face {
     /// The dark and bright ends of the colour of her eyes.
     iris: [&'static str; 2],
     /// Drawn over the gold of her head, inside its outline.
@@ -20,7 +52,7 @@ pub struct Face {
     neck: &'static str,
 }
 
-pub const DUSTY: Face = Face {
+const DUSTY: Face = Face {
     iris: ["#5A1078", "#E95BE2"],
     fur: "",
     ear: "#F2B845",
@@ -29,7 +61,7 @@ pub const DUSTY: Face = Face {
 };
 
 /// Placeholder: drawn from code until art/todo/patches-trophy.txt is done.
-pub const PATCHES: Face = Face {
+const PATCHES: Face = Face {
     iris: ["#B5651D", "#FFD659"],
     fur: r##"<path d="M250 90C262 130 250 170 262 214C280 262 330 262 372 236L380 90Z" fill="#8A5A2B"/>"##,
     ear: "#8A5A2B",
@@ -37,7 +69,7 @@ pub const PATCHES: Face = Face {
     neck: r##"<rect x="190" y="366" width="100" height="26" rx="13" fill="#D92B2B" stroke="#0E0810" stroke-width="8"/><circle cx="240" cy="396" r="18" fill="#F7C43A" stroke="#0E0810" stroke-width="7"/><path d="M225 394H255M240 402V408" stroke="#0E0810" stroke-width="5" stroke-linecap="round"/>"##,
 };
 
-pub fn trophy(face: &Face) -> String {
+fn trophy(face: &Face) -> String {
     let Face {
         iris: [dark, bright],
         fur,
@@ -106,7 +138,7 @@ pub fn trophy(face: &Face) -> String {
     )
 }
 
-pub fn fish() -> String {
+fn fish() -> String {
     const BODY: &str = "M34 214C66 112 184 62 304 66C408 70 492 122 562 196C494 288 402 344 290 344C168 344 68 298 34 214Z";
     const TAIL: &str = "M524 198C572 132 622 76 676 56Q698 50 692 74C684 104 654 118 662 142Q644 150 640 198Q646 244 664 256C656 282 684 296 692 326Q698 350 674 342C620 320 570 262 524 198Z";
     const BACK_FIN: &str = "M206 92C232 44 300 22 372 32Q362 44 370 54Q404 52 424 72Q416 80 424 90Q448 98 466 128L300 130Z";

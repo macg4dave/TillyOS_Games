@@ -785,8 +785,7 @@ impl Sounds {
         self.music_level = music;
         self.effects_level = effects;
         self.set_music_volume();
-        saves.set(MUSIC, music);
-        saves.set(EFFECTS, effects);
+        saves.set_all(&[(MUSIC, music), (EFFECTS, effects)]);
     }
 
     fn music_volume(&self) -> f32 {

@@ -179,7 +179,7 @@ pub fn shrink(mut picture: Pixmap, width: u32) -> Result<Pixmap, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::paint;
+    use crate::canvas::paint;
 
     #[test]
     fn keeps_pale_fur_behind_a_gap_and_loses_the_background_and_shadow() {

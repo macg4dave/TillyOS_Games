@@ -1,6 +1,7 @@
 //! Settings and best scores, as `name value` lines in one small file.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::{env, fs, io};
 
@@ -78,6 +79,14 @@ impl Saves {
         self.set(name, u32::from(on));
     }
 
+    pub(crate) fn has_badge(&self, game: &str, badge: &str) -> bool {
+        self.flag(&badge_name(game, badge), false)
+    }
+
+    pub(crate) fn give_badge(&mut self, game: &str, badge: &str) {
+        self.set_flag(&badge_name(game, badge), true);
+    }
+
     /// The best score of a game, or of one way to play it.
     pub fn best(&self, game: &str) -> u32 {
         self.number(&format!("best.{game}")).unwrap_or(0)
@@ -103,8 +112,10 @@ impl Saves {
     pub(crate) fn reach(&mut self, game: &str, reached: (usize, u32)) {
         let further = |saves: &Saves| saves.progress(game).unwrap_or((0, 0)) < reached;
         if reached.0 > 0 && self.still(further) {
-            self.set(&format!("carried.{game}"), reached.1);
-            self.set(&format!("board.{game}"), reached.0 as u32);
+            self.set_all(&[
+                (&format!("carried.{game}"), reached.1),
+                (&format!("board.{game}"), reached.0 as u32),
+            ]);
         }
     }
 
@@ -117,8 +128,7 @@ impl Saves {
     pub(crate) fn begin_day(&mut self, game: &str, day: u32) {
         let name = format!("day.{game}");
         if self.still(|saves| saves.number(&name) != Some(day)) {
-            self.set(&name, day);
-            self.set(&format!("best.{game}"), 0);
+            self.set_all(&[(&name, day), (&format!("best.{game}"), 0)]);
         }
     }
 
@@ -129,19 +139,29 @@ impl Saves {
         holds(self) && (self.refresh().is_err() || holds(self))
     }
 
-    pub(crate) fn set(&mut self, name: &str, value: u32) {
-        if self.number(name) == Some(value) {
+    fn set(&mut self, name: &str, value: u32) {
+        self.set_all(&[(name, value)]);
+    }
+
+    /// Saves these together, so a crash can never leave only some of them.
+    pub(crate) fn set_all(&mut self, changes: &[(&str, u32)]) {
+        let new = |(name, value): &&(&str, u32)| self.number(name) != Some(*value);
+        let new: Vec<_> = changes.iter().filter(new).collect();
+        if new.is_empty() {
             return;
         }
-        self.values.insert(name.to_owned(), value);
-        self.unsaved.insert(name.to_owned(), value);
+        for (name, value) in new {
+            self.values.insert((*name).to_owned(), *value);
+            self.unsaved.insert((*name).to_owned(), *value);
+        }
         match self.write() {
             Ok(()) => self.unsaved.clear(),
             Err(error) => eprintln!("tillyos-games: could not save: {error}"),
         }
     }
 
-    /// Replaces the file in one move, so a crash cannot leave half of it.
+    /// Replaces the file in one move, once the new one is safely on the disk, so
+    /// neither a crash nor a flat battery can leave half of it.
     fn write(&mut self) -> io::Result<()> {
         self.refresh()?;
         let Some(path) = &self.path else {
@@ -156,9 +176,15 @@ impl Saves {
             .map(|(name, value)| format!("{name} {value}\n"))
             .collect();
         let draft = path.with_extension("part");
-        fs::write(&draft, text)?;
+        let mut file = fs::File::create(&draft)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
         fs::rename(draft, path)
     }
+}
+
+fn badge_name(game: &str, badge: &str) -> String {
+    format!("badge.{game}.{badge}")
 }
 
 #[cfg(test)]
@@ -234,6 +260,32 @@ mod tests {
         saves.finish("chase", 900);
         assert_eq!(Saves::at(path).best("chase"), 40);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn what_belongs_together_is_saved_together() {
+        let (folder, path) = place("together");
+        // In the way of the draft, so nothing can be saved.
+        let draft = path.with_extension("part");
+        fs::create_dir_all(&draft).unwrap();
+        let mut saves = Saves::at(path.clone());
+        saves.begin_day("pop.daily", 10);
+        saves.finish("pop.daily", 300);
+        saves.reach("pop", (3, 900));
+        assert!(!path.exists());
+        // The next thing saved brings all of it along.
+        fs::remove_dir(&draft).unwrap();
+        saves.give_badge("pop", "win");
+        let saves = Saves::at(path);
+        assert_eq!(saves.best("pop.daily"), 300);
+        assert_eq!(saves.progress("pop"), Some((3, 900)));
+        assert!(saves.has_badge("pop", "win") && !saves.has_badge("pop", "shot"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn badges_are_never_saved_under_another_name() {
+        assert_eq!(badge_name("wool-chase", "far"), "badge.wool-chase.far");
     }
 
     #[test]

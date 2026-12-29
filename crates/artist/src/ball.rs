@@ -1,53 +1,34 @@
 //! A glossy bouncy ball spinning on the spot, for Patches Pop.
 //!
-//! It is drawn in neutral greys and whites so the game can recolour it.
+//! See `spinner.rs` for how it turns.
 
+use crate::spinner::{self, FRAME, LINE, MIDDLE, RADIUS, seen};
 use std::f32::consts::TAU;
 use std::fmt::Write;
 
-use crate::wool::{FRAME, FRAMES};
-
-const LINE: &str = "#0E0810";
-const MIDDLE: f32 = 50.0;
-const RADIUS: f32 = 43.0;
 /// Slight tilt so the spinning band curves nicely.
 const TILT: f32 = 0.35;
 
-type Point = [f32; 3];
-
-fn seen([x, y, z]: Point, turn: f32) -> Point {
-    let (sin, cos) = turn.sin_cos();
-    let (x, z) = (x * cos + z * sin, z * cos - x * sin);
-    let (sin, cos) = TILT.sin_cos();
-    [
-        MIDDLE + x * RADIUS,
-        MIDDLE + (y * cos + z * sin) * RADIUS,
-        z * cos - y * sin,
-    ]
-}
-
-fn meridian(offset: f32, turn: f32) -> String {
+/// The side that faces us of a ring from top to bottom of the ball.
+fn meridian(turn: f32) -> String {
     const POINTS: usize = 64;
     let mut path = String::new();
     let mut started = false;
     for i in 0..=POINTS {
-        let theta = i as f32 / POINTS as f32 * TAU;
-        let (sin, cos) = theta.sin_cos();
-        let pt = seen([cos * (1.0 - offset * offset).sqrt(), sin, offset], turn);
-        if pt[2] > 0.0 {
-            let cmd = if started { "L" } else { "M" };
-            let _ = write!(path, "{cmd}{:.2} {:.2}", pt[0], pt[1]);
-            started = true;
-        } else {
-            started = false;
+        let (sin, cos) = (i as f32 / POINTS as f32 * TAU).sin_cos();
+        let [x, y, depth] = seen([cos, sin, 0.0], turn, TILT);
+        let facing = depth > 0.0;
+        if facing {
+            let _ = write!(path, "{}{x:.2} {y:.2}", if started { "L" } else { "M" });
         }
+        started = facing;
     }
     path
 }
 
 /// Writes the SVG for one frame of the glossy ball.
 pub fn draw(frame: usize) -> String {
-    let turn = frame as f32 / FRAMES as f32 * TAU;
+    let turn = spinner::turn(frame);
     let mut svg =
         format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{FRAME}" height="{FRAME}">"##);
     svg.push_str(&format!(
@@ -70,7 +51,7 @@ pub fn draw(frame: usize) -> String {
 
     // Two subtle curved bands so spin is visible without cluttering the badge.
     for (angle, width, opacity) in [(0.0, 7.0, 0.16), (TAU / 4.0, 4.0, 0.12)] {
-        let p = meridian(0.0, turn + angle);
+        let p = meridian(turn + angle);
         if !p.is_empty() {
             let _ = write!(
                 svg,

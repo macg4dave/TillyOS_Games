@@ -3,9 +3,10 @@
 //! Every pose of a cat has the same size of head and stands on the same line,
 //! so a game can change from one to another without the cat growing or jumping.
 
+use crate::Failure;
+use crate::canvas::{paint, place, sheet, wall};
 use crate::cut::{shrink, trim};
-use crate::{Failure, paint, sheet};
-use resvg::tiny_skia::{Color, FilterQuality, Pixmap, PixmapPaint, Transform};
+use resvg::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use std::path::Path;
 
 /// Every pose is a square this wide and high.
@@ -190,26 +191,12 @@ fn pose(
             let picture = shrink(picture, width)?;
             let x = MIDDLE - (middle - left as f32) * scale - 1.0;
             let y = GROUND + 1.0 - picture.height() as f32;
-            result.draw_pixmap(
-                x.round() as i32,
-                y.round() as i32,
-                picture.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+            place(&mut result, &picture, x.round() as i32, y.round() as i32);
         }
-        Strip(place) => {
+        Strip(number) => {
             let strip = Pixmap::load_png(mascots.join("games/pictures/dusty.png"))?;
-            let left = -place * CELL as i32;
-            result.draw_pixmap(
-                left,
-                STRIP_DROP,
-                strip.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+            let left = -number * CELL as i32;
+            place(&mut result, &strip, left, STRIP_DROP);
         }
         StandIn {
             like,
@@ -230,14 +217,7 @@ fn pose(
                 r##"<svg xmlns="http://www.w3.org/2000/svg" width="{CELL}" height="{CELL}">{over}</svg>"##
             );
             let over = paint(&svg, (CELL as f32, CELL as f32), CELL)?;
-            result.draw_pixmap(
-                0,
-                0,
-                over.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+            place(&mut result, &over, 0, 0);
         }
     }
     Ok(result)
@@ -292,10 +272,9 @@ pub fn make(mascots: &Path, pictures: &Path, overview: &Path) -> Result<(), Fail
             shown.push(small(&picture, placeholder)?);
             made.push((name, picture));
         }
-        all.extend(shown.chunks(crate::COLUMNS).map(<[Pixmap]>::to_vec));
+        all.push(shown);
     }
-    let back = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
-    Ok(sheet(&all, back)?.save_png(overview)?)
+    Ok(sheet(&all, wall())?.save_png(overview)?)
 }
 
 #[cfg(test)]
