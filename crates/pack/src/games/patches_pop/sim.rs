@@ -650,6 +650,18 @@ mod tests {
     }
 
     #[test]
+    fn a_bell_cuts_straight_through_string() {
+        for kind in [Kind::Knotted, Kind::Tangled] {
+            let mut board = game(&["1123........."]).board;
+            board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
+            board.cells[0][2].as_mut().unwrap().kind = kind;
+            let outcome = board.put((1, 0), 1);
+            assert_eq!((outcome.popped.len(), outcome.loosened.len()), (4, 0));
+            assert_eq!(board.get((0, 2)), None);
+        }
+    }
+
+    #[test]
     fn tangled_wool_matches_only_after_a_pop_beside_it() {
         let mut board = three_with(Kind::Tangled);
         let outcome = board.put((0, 1), 1);
