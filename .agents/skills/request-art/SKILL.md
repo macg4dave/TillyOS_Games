@@ -5,19 +5,30 @@ description: Handle artwork the TillyOS Game Pack is missing - use a placeholder
 
 # Request art
 
-The owner says what they want in the game, in their own words. Noticing that it needs art, and handling that, is your job. Never expect a special phrase or make them manage the queue.
+The owner says what they want in the game, in their own words. Noticing that it needs art, and handling that, is your job. Never expect a special phrase, or make them manage the queue.
 
-1. **Finish the job with a placeholder.** Use a picture from `assets/pictures` or [My_Mascots](https://github.com/macg4dave/My_Mascots) (usually at `../My_Mascots`) of the right character, never another one. Code can move, lean and squash a still picture with `draw::Pose`. To cut one out of a plain background:
-   ```sh
-   mkdir -p target/art
-   ffmpeg -i ../My_Mascots/patches/patches-sitting.jpg -pix_fmt rgba target/art/in.png
-   cargo run -p artist -- cut target/art/in.png assets/pictures/patches.png 210
-   ```
-   The number is the width, about 1.5 times how wide it is drawn. Where the game loads it, add a comment starting `Placeholder:` that names the brief.
-2. **Queue the finished picture.** If new art would be plainly better, add a brief and a row to `art/todo`, or improve the one there. Ask for as few pictures as will do.
-3. **Read the My_Mascots rules before asking**, as they change: `AGENTS.md`, `STYLE.md`, `USAGE.md` and the `CHARACTER.md` of everyone in the picture. Correct the brief to match. If they disagree with this repository about a character, they win.
+## Until there is a picture
+
+1. **Finish the job with a placeholder.** Use a picture from `assets/pictures` or `../My_Mascots` of the right character, never another one. `draw::Pose` can lean and squash a still picture, and code can move it. The `make-art` skill says how to cut one out. Where the game loads it, add a comment starting `Placeholder:` that names the brief.
+2. **Queue the finished picture** in [art/todo](../../../art/todo/README.md), if new art would be plainly better: a brief like the others, and a row. Ask for as few pictures as will do, and three at most.
+3. **Match the brief to the My_Mascots rules**, which may have changed: `AGENTS.md`, `STYLE.md`, `USAGE.md` and the `CHARACTER.md` of everyone in it.
 4. **Ask once, when the job is done.** Say what is in the game now, what new art would improve, and how many pictures it takes:
    > Patches is in, using a picture you already have. Proper art would let her really bat the ball. Shall I ask Antigravity for 2 pictures?
 
-   Pictures use up a small allowance, so nothing is generated without a yes, retries included. A yes covers only the pictures named. After a no or no answer, leave it in the queue and carry on; do not keep asking.
-5. **After a yes**, follow `art/todo/README.md`, including what to do when no picture can be made.
+   Pictures use up a small allowance. Without a yes, make none, retries included, and leave it in the queue without asking again. A yes covers only the pictures named. Do not ask while another request is **Agreed** or **To review**.
+
+## After a yes
+
+1. Set the row to **Agreed**. If you cannot make pictures yourself, give the owner this to paste into Antigravity, with the names filled in:
+   > Follow the request-art skill and make the "bat" picture in art/todo/patches-pop.txt. I agree to 1 picture.
+2. Make one picture, with one or two references attached. If more poses were agreed, show the first before making the others.
+3. Open it, go through the brief's checks, and set the row to **To review**. Show the owner and say what fails. They decide: keep it, or agree to another try.
+4. Save the approved original in My_Mascots, where the brief says. That is the only master copy.
+5. Make the game's copy, put it in as the brief describes, and finish with `make-art` and `run-checks`.
+6. Delete the brief, its row and the `Placeholder:` comment.
+
+## When a picture cannot be made
+
+It worked only if there is a new picture file and you have opened it. "Done" proves nothing.
+
+If not, try no more. Keep the placeholder, set the row to **Blocked** with the date and the error, tell the owner in a sentence, and carry on. Do not investigate why, or check allowances and limits. If the server was busy, offer another go a few hours later.

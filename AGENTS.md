@@ -9,6 +9,8 @@ A small pack of 2D games for TillyOS, starring Ruby and her cats Dusty and Patch
 - **No licence means no copying.** A public repository without a licence is ideas only.
 - **Change, update, remove.** See the next section.
 - **Shared code goes in `crates/kit`.** Games never import from each other.
+- **Ask before generating a picture.** Use a placeholder first: see the `request-art` skill.
+- **The mascots stay themselves.** Ruby, Dusty and Patches belong to [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository. Keep them friendly and suitable for families, and out of the TillyOS logo.
 
 ## Change, update, remove
 
@@ -33,7 +35,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/artist` | Draws the wool, trophy, big fish and app icon from code, and cuts characters out of plain backgrounds. Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences and changelog |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
-| `art` | Full-size originals of Dusty. New originals go in My_Mascots. `art/todo` is the queue of pictures still to make |
+| `art/todo` | The queue of pictures still to make. Finished originals live in My_Mascots |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games
@@ -62,23 +64,30 @@ Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-
 - Comments explain why, not what. Plain British English in text and comments.
 - Test rules and fairness (for example, that a generated level can be finished), not drawing.
 
-## Working here
+## Released games
 
-- The project is small enough to build and test on the Chromebook. Use the `run-checks` skill once a change is complete, not after every edit.
-- After a visible change, run the game and look at it: `run-checks` explains how to take a screenshot. A successful build does not show that a game looks right.
-- Do not change the neighbouring TillyOS repository from here unless the owner asks.
-- Do not commit, push, tag, publish or install packages unless the owner asks. A `v*` tag publishes a release to everyone.
-- When a game needs art that is missing, use a placeholder, queue the finished picture and then ask the owner, as the `request-art` skill describes. Never generate a picture without a yes.
-- Follow the `make-art` skill before touching any picture. The mascots come from [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository. Keep them friendly and family-suitable, and do not put them in the TillyOS logo.
+People install these games and keep their scores, so:
+
+- **Never lose a player's saves.** Do not rename or reuse a game or badge `id`, or anything else `kit` saves under. If a saved value must change its meaning, read the old one too.
+- Keep the command line options working. Add new ones to `--help` and the manual page.
+- Tell players about changes they will notice in `crates/pack/linux/changelog`, in their words.
+- A `v*` tag publishes a release to everyone. Only the owner decides when. The steps are under *Release it* in `README.md`. Before one, run `git grep Placeholder:` and tell the owner which pictures are still temporary.
+
+## Working with the owner
+
+- They write short, informal messages. Work out what they mean, do it, and say in a line how you took it if it could mean something else.
+- Reply in plain words: what changed, what they need to do, and what was not checked.
+- Ask before anything that costs them money or allowance, or that others will see. Decide the rest yourself.
+- Do not commit, push, tag, publish or install packages unless they ask. Leave the neighbouring TillyOS repository alone unless they ask.
 
 ## Skills
 
-Edit the copy in `.agents/skills`. The files in `.claude/skills` only point to it.
+Follow the one that fits. Edit the copy in `.agents/skills`: the files in `.claude/skills` only point to it, and repeat its name and description.
 
-| Skill | Use it to |
+| Skill | When |
 | --- | --- |
-| `borrow-code` | find, judge and credit existing code before writing something new |
-| `add-game` | add a game to the pack |
-| `make-art` | draw or change characters, animation frames, props and icons in the house style |
-| `request-art` | handle art a game is missing: a placeholder now, a queue for the rest, and one question to the owner |
-| `run-checks` | check a finished change, including a look at the running game |
+| `borrow-code` | Before writing a game, a mechanic, a shared feature or adding a dependency |
+| `add-game` | Adding a game to the pack |
+| `request-art` | A game needs a picture that is missing, temporary or could be better |
+| `make-art` | Before touching any picture |
+| `run-checks` | Once a change is complete, not after every edit. A build that works does not show that a game looks right |
