@@ -1,6 +1,6 @@
 ---
 name: make-art
-description: Make or change artwork for the TillyOS Game Pack - Dusty and Ruby, animation frames, props, backgrounds and icons - in the established style, and check it by eye. Use before drawing, generating or editing any picture.
+description: Make or change artwork for the TillyOS Game Pack - Dusty, Patches and Ruby, animation frames, props, backgrounds and icons - in the established style, and check it by eye. Use before drawing, generating or editing any picture.
 ---
 
 # Make artwork
@@ -13,9 +13,11 @@ description: Make or change artwork for the TillyOS Game Pack - Dusty and Ruby, 
 | A prop, icon or simple background | Vector shapes: `crates/artist` for a spinning or moving prop such as the wool, or drawn by the game. Draw it in greys if the game should choose its colour |
 | One detailed still picture | An image generator, if this session has one, following *Generated pictures* below |
 
-Give the generator the approved `art/dusty/run-3.png` as a reference every time, and reject any frame where her face or proportions have changed, because it shows as flicker.
+For Dusty, always give the generator the approved `art/dusty/run-3.png` as a reference. For anyone else, use only the references their brief or character sheet names. Reject any frame where the face or proportions have changed, because it shows as flicker.
 
 New art is new. Study the reference pictures for style and details, but do not cut up, trace, warp or paint over them. Do not imitate a living artist, a studio or a character from elsewhere.
+
+Briefs for pictures still to make are in `art/todo`. If you need one that you cannot make, add a brief there.
 
 ## House style
 
@@ -27,7 +29,7 @@ New art is new. Study the reference pictures for style and details, but do not c
 
 ## Dusty
 
-A small, fluffy black cat. "Black" is a warm aubergine, so that her lines and shading show. Reference: TillyOS `images/mascot/dusty/`.
+A small, fluffy black cat. "Black" is a warm aubergine, so that her lines and shading show. Reference: `dusty/` in [My_Mascots](https://github.com/macg4dave/My_Mascots).
 
 | Part | Must have | Colour |
 | --- | --- | --- |
@@ -42,6 +44,8 @@ A small, fluffy black cat. "Black" is a warm aubergine, so that her lines and sh
 | Paws | Round, with two short toe lines | |
 
 No collar, clothes, white patches, claws or human hands. Four legs, one tail.
+
+Patches is a smaller, sleeker, cream-and-black cat. Her character sheet and reference pictures are in [My_Mascots](https://github.com/macg4dave/My_Mascots/tree/main/patches).
 
 Ruby is an adult with long wavy mulberry hair in a high ponytail, red-brown eyes, hoop earrings, a purple top, blue jeans and purple trainers. Keep her clothed as in the reference, natural and friendly, never posed or framed to be suggestive.
 
@@ -66,7 +70,7 @@ Ruby is an adult with long wavy mulberry hair in a high ponytail, red-brown eyes
 
 ## Generated pictures
 
-1. Give the generator the house style, the character table and a reference picture from TillyOS. Ask for one subject, the whole figure in the frame, on a plain flat background.
+1. Give the generator the house style, the character table and a plain-background reference picture from My_Mascots. Ask for one subject, the whole figure in the frame, on a plain flat background.
 2. Say what to leave out: text, watermark, signature, extra limbs, extra tails, collar, background scenery.
 3. Reject and redo rather than patching a wrong anatomy or face.
 4. Record it in `CREDITS.md` as AI-generated, with the tool and date. Never describe it as hand-drawn.

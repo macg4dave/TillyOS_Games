@@ -1,0 +1,52 @@
+PATCHES IN PATCHES POP: THREE POSES
+
+Why
+  Patches is the star of Patches Pop, but the game shows Dusty until she has
+  pictures of her own.
+
+References (My_Mascots)
+  patches/CHARACTER.md, patches/patches-360.jpg, patches/patches-sitting.jpg
+
+Poses, all facing the viewer's right
+  Do not attach pictures of Dusty: her looks could creep in.
+
+  sit      Sitting calmly, front paws together, looking up to the right with a
+           gentle smile. On screen most of the time.
+  bat      Sitting up and batting forward to the right with one front paw,
+           playful. Shown for a moment when she fires a ball.
+  worried  Crouched low, ears back, wide worried eyes. Comic, not frightened.
+           Shown when the wool comes near the line.
+
+Prompt (once for each pose)
+  Patches, the cat in the reference pictures, in a brand-new pose: [POSE].
+  Clean 2D cel-shaded cartoon, bold near-black outlines (#0E0810), light from
+  the upper left. Small, sleek shorthair cat. Warm cream-white fur, dark
+  charcoal patch over her left eye and left ear (viewer's right), dark patch on
+  her upper back, dark tail tip. Large golden-amber eyes, pink inner ears,
+  small pink nose. Always her red collar with a round gold bell. Four legs, one
+  tail. Body turned to the viewer's right, face in three-quarter view. Whole
+  cat in frame with space all round, square picture, plain flat bright green
+  background. No shadow, text, props or scenery.
+
+  Make "sit" first. Once approved, attach it as a reference for the other two,
+  so that her face and size match.
+
+Check
+  - The same cat in all three: face, markings, collar and bell.
+  - The patch is on the viewer's right of her face, never the left.
+  - Her head is the same size in all three, so she does not jump about.
+  - She reads clearly at 176 pixels wide on dark purple (#4B3D70).
+
+Files
+  Originals   art/patches/sit.png, bat.png, worried.png (1024 x 1024 or larger)
+  Game copy   assets/pictures/patches.png, 768 x 256: three 256 x 256 frames in
+              the order sit, bat, worried. The same scale, with her feet on the
+              same line, and nothing touching a frame's edge.
+
+In the game
+  crates/pack/src/games/patches_pop/mod.rs loads dusty.png as `patches`, and
+  `draw_patches` picks frames 4, 7 and 6 of 9. Load patches.png, use frames
+  0, 1 and 2 of 3, and remove the placeholder comment. Adjust the width and
+  PATCHES_FEET by eye. Keep dusty.png: the other games use it.
+  Name Patches in the artwork notices in CREDITS.md, README.md and
+  crates/pack/linux/copyright, and add art/patches there.

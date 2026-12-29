@@ -18,7 +18,12 @@ Run these once the change is complete. For text-only changes, read the diff inst
    cargo run --release --locked -- wool-chase --demo 10 --shot target/shot.png
    ```
    Leave out the game name to see the launcher. The command prints the frame times, saves nothing to the player's scores and closes by itself.
-3. Look for leftovers: unused assets, dependencies, settings or docs, and borrowed work missing from `CREDITS.md`.
-4. Report what ran and what it showed. Say plainly what was not checked. Only a person can judge how a game feels and sounds.
+3. Anything in `crates/pack/linux` or the package settings: build the package and check it. Without `cargo-deb` or `lintian`, say so; CI runs both.
+   ```sh
+   cargo deb -p tillyos-games --locked
+   lintian --fail-on error,warning target/debian/*.deb
+   ```
+4. Look for leftovers: unused assets, dependencies, settings or docs, and borrowed work missing from `CREDITS.md`.
+5. Report what ran and what it showed. Say plainly what was not checked. Only a person can judge how a game feels and sounds.
 
 If linking fails with `cannot find -lasound`, the machine needs `libasound2-dev`. Ask the owner to install it.

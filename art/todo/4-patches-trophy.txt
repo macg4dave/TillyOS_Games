@@ -1,0 +1,32 @@
+A PATCHES TROPHY
+
+Why
+  Winning Patches Pop shows a gold trophy with Dusty's face. Patches should
+  have her own.
+
+References
+  assets/pictures/you-win.png (the trophy to match),
+  My_Mascots: patches/CHARACTER.md, patches/patches-360.jpg
+
+Prompt
+  A gold trophy cup shaped like the head of Patches, the cat in the reference
+  picture, as a companion to the trophy in the other reference: a smiling cat's
+  face for the cup, two round handles, a short stem and a purple base with a
+  gold paw print. Sleek and smooth-headed, with no fringe. A darker bronze
+  patch over her left eye and left ear (viewer's right), large golden-amber
+  eyes, pink inner ears, and a red collar with a round gold bell where the cup
+  meets the stem. Bold near-black outlines (#0E0810), flat cartoon shading,
+  light from the upper left. Whole trophy in frame with space all round, plain
+  flat bright green background. No shadow, text or scenery.
+
+Check
+  - Beside you-win.png, the two look like a pair: outlines, gold and base.
+  - It is plainly Patches: the patch, the amber eyes and the bell.
+
+Files
+  Original    art/patches/trophy.png (1024 pixels or more on the long side)
+  Game copy   assets/pictures/patches-win.png, 480 x 570
+
+In the game
+  crates/pack/src/games/patches_pop/mod.rs loads you-win.png as `trophy`. Load
+  this instead. Keep you-win.png: the other games use it.

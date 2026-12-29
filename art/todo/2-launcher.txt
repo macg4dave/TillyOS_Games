@@ -1,0 +1,41 @@
+THE FIRST SCREEN: RUBY, DUSTY AND PATCHES TOGETHER
+
+Why
+  The launcher shows Ruby and Dusty. Patches has a game too, so she belongs
+  there.
+
+References (My_Mascots)
+  The CHARACTER.md of all three, together/sitting.png (the picture used now),
+  patches/patches-sitting.jpg, dusty/dusty-360.jpg, ruby/ruby-360-styles.jpg.
+  together/board-game.jpg shows the three side by side, for their sizes only.
+
+Prompt
+  Ruby, Dusty and Patches, the characters in the reference pictures, in a
+  brand-new scene: Ruby sits cross-legged on the floor with an open laptop on
+  her lap, smiling at the cats. Dusty, the fluffy black cat, is on the right,
+  lively and reaching a paw towards the laptop. Patches, the cream-white cat
+  with dark patches and a red collar with a gold bell, sits calmly on the left,
+  watching. Patches is smaller and sleeker than Dusty. Ruby is an adult with
+  mulberry-purple hair in a high ponytail, red-brown eyes, light freckles and
+  hoop earrings, wearing a purple jumper, blue jeans and purple trainers.
+  Friendly and natural, for all ages. Clean 2D cel-shaded cartoon, bold
+  near-black outlines (#0E0810), light from the upper left. All three whole and
+  in frame with space all round, square picture, plain flat bright green
+  background. No shadow, text, logo, furniture or scenery.
+
+Check
+  - Ruby has five fingers on each hand. Each cat has four legs and one tail.
+  - Dusty has no collar and no white fur. Patches has her collar and bell.
+  - No writing or logo on the laptop.
+  - All three read clearly on lavender (#8054AD).
+
+Files
+  Original    art/together/launcher.png (1024 x 1024 or larger)
+  Game copy   assets/pictures/mascots-sitting.png, 900 x 900, everyone sitting
+              on the bottom edge with a few clear pixels below
+
+In the game
+  crates/pack/src/launcher.rs draws ruby-and-dusty-sitting.png 600 wide, with
+  its bottom middle at (930, 690). The menu ends at x = 550 and the title at
+  about x = 630, so nothing may reach further left than that. Load the new
+  picture and delete the old one.

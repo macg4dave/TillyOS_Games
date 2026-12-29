@@ -1,6 +1,6 @@
 # TillyOS Game Pack agent instructions
 
-A small pack of 2D games for TillyOS, starring Ruby and her cat Dusty. This file is the only copy of the project rules. Antigravity, Codex and Copilot read it directly; Claude Code reads it through `CLAUDE.md`. Do not copy these rules into other files.
+A small pack of 2D games for TillyOS, starring Ruby and her cats Dusty and Patches. This file is the only copy of the project rules. Antigravity, Codex and Copilot read it directly; Claude Code reads it through `CLAUDE.md`. Do not copy these rules into other files.
 
 ## Hard rules
 
@@ -33,6 +33,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/artist` | Draws the spinning wool sheet and the app icon from code. Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences and changelog |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
+| `art` | Full-size originals of generated pictures. `art/todo` has briefs for pictures still to make: read its `README.md` if you can generate images |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games
@@ -55,6 +56,7 @@ Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-
 ## Code
 
 - `cargo fmt`, Clippy with `-D warnings`, and the tests pass. Lints are in the root `Cargo.toml`; `unsafe` is forbidden.
+- Build with Debian 13's Rust (`rustc-web`, 1.96), as CI and TillyOS do. Do not use anything newer.
 - No `unwrap` or `expect` outside tests. A missing save file or sound device must never stop a game.
 - Few dependencies. Say why each one is there, in a comment beside it in `Cargo.toml`.
 - Comments explain why, not what. Plain British English in text and comments.
@@ -65,8 +67,8 @@ Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-
 - The project is small enough to build and test on the Chromebook. Use the `run-checks` skill once a change is complete, not after every edit.
 - After a visible change, run the game and look at it: `run-checks` explains how to take a screenshot. A successful build does not show that a game looks right.
 - Do not change the neighbouring TillyOS repository from here unless the owner asks.
-- Do not commit, push, publish or install packages unless the owner asks.
-- Follow the `make-art` skill before touching any picture. The mascots come from TillyOS `images/mascot`. Keep Ruby and Dusty friendly and family-suitable, and do not put them in the TillyOS logo.
+- Do not commit, push, tag, publish or install packages unless the owner asks. A `v*` tag publishes a release to everyone.
+- Follow the `make-art` skill before touching any picture. The mascots come from [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository. Keep them friendly and family-suitable, and do not put them in the TillyOS logo.
 
 ## Skills
 

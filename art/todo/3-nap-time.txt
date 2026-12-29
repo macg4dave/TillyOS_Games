@@ -1,0 +1,34 @@
+NAP TIME: THE CATS ASLEEP
+
+Why
+  Winning shows a trophy, but losing shows only the words "Nap time". A sleepy
+  picture would make losing kinder and explain the joke.
+
+References (My_Mascots)
+  dusty/CHARACTER.md, dusty/dusty-360.jpg, patches/CHARACTER.md,
+  patches/patches-360.jpg
+
+Prompt
+  Dusty and Patches, the two cats in the reference pictures, in a brand-new
+  pose: fast asleep, curled up together on a round purple cushion, eyes closed,
+  content little smiles. Dusty is a small fluffy aubergine-black cat with no
+  collar. Patches is smaller and sleeker: warm cream-white fur, dark charcoal
+  patch over her left eye and left ear (viewer's right), dark tail tip, red
+  collar with a round gold bell. Cosy and peaceful. Clean 2D cel-shaded
+  cartoon, bold near-black outlines (#0E0810), light from the upper left. Whole
+  cushion in frame with space all round, square picture, plain flat bright
+  green background. No shadow, text, letters Z or scenery.
+
+Check
+  - Plainly asleep and happy, never hurt or sad.
+  - Easy to see which tail and paws belong to which cat, with none left over.
+  - Reads clearly at 320 pixels wide on a dark background.
+
+Files
+  Original    art/together/nap-time.png (1024 x 1024 or larger)
+  Game copy   assets/pictures/nap-time.png, 480 pixels wide
+
+In the game
+  crates/kit/src/shell.rs draws the winning picture 320 wide beside the panel,
+  at (1085, 590), in Stage::Over. Draw this one in the same place when the game
+  is lost. It is the same for every game, so load it once, in kit.

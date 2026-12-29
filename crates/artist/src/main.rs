@@ -2,7 +2,11 @@
 //!
 //! `cargo run -p artist -- target/art` writes the wool, the trophy, the big fish and
 //! the app icon to `assets`, and larger check pictures to the folder given.
+//!
+//! `cargo run -p artist -- cut IN.png OUT.png WIDTH` cuts a character out of a
+//! generated picture. The background must be plain white or bright green.
 
+mod cut;
 mod icon;
 mod prizes;
 mod wool;

@@ -1,0 +1,162 @@
+//! Cuts a character out of a picture with a plain background.
+
+use crate::Failure;
+use resvg::tiny_skia::{
+    FilterQuality, IntRect, Pixmap, PixmapPaint, PremultipliedColorU8, Transform,
+};
+
+/// The colour of outlines in the house style.
+const LINE: [f32; 3] = [14.0, 8.0, 16.0];
+
+/// Removes the background, trims the edges and shrinks to a width.
+pub fn cut(picture: &Pixmap, width: u32) -> Result<Pixmap, Failure> {
+    let clear = clear(picture)?;
+    let trimmed = clear
+        .clone_rect(bounds(&clear).ok_or("nothing but background")?)
+        .ok_or("nothing but background")?;
+    if width >= trimmed.width() {
+        return Err(format!("the original is only {} wide", trimmed.width()).into());
+    }
+    shrink(trimmed, width)
+}
+
+/// How bright a pixel is compared with the background, and how far its colour
+/// is from a lighter or darker shade of it.
+fn compare(pixel: PremultipliedColorU8, back: [f32; 3]) -> (f32, f32) {
+    let pixel = [pixel.red(), pixel.green(), pixel.blue()].map(f32::from);
+    let along: f32 = pixel.iter().zip(back).map(|(a, b)| a * b).sum();
+    let shade = along / back.iter().map(|part| part * part).sum::<f32>();
+    let off: f32 = pixel
+        .iter()
+        .zip(back)
+        .map(|(a, b)| (a - b * shade).powi(2))
+        .sum();
+    (shade, off.sqrt())
+}
+
+/// Spreads in from the edges as far as the dark outline, so pale fur inside it
+/// stays, and a soft shadow on the ground goes.
+fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
+    let (wide, tall) = (picture.width() as usize, picture.height() as usize);
+    let corner = picture.pixel(0, 0).ok_or("an empty picture")?;
+    let back = [corner.red(), corner.green(), corner.blue()].map(f32::from);
+    let brightest = back.iter().copied().fold(0.0, f32::max);
+    let dullest = back.iter().copied().fold(255.0, f32::min);
+    if brightest < 128.0 {
+        return Err("the background must be bright".into());
+    }
+    // Nobody is bright green, so gaps between legs can go too. White gaps
+    // cannot be told from the whites of the eyes.
+    let screen = brightest - dullest > 128.0;
+    let pixels = picture.pixels();
+    let compared: Vec<_> = pixels.iter().map(|pixel| compare(*pixel, back)).collect();
+    let around = |at: usize| {
+        let (x, y) = (at % wide, at / wide);
+        let columns = x.saturating_sub(1)..(x + 2).min(wide);
+        let rows = y.saturating_sub(1)..(y + 2).min(tall);
+        rows.flat_map(move |y| columns.clone().map(move |x| y * wide + x))
+    };
+
+    let mut gone = vec![false; pixels.len()];
+    let mut next: Vec<usize> = (0..pixels.len())
+        .filter(|at| {
+            let (x, y) = (at % wide, at / wide);
+            let edge = x == 0 || y == 0 || x == wide - 1 || y == tall - 1;
+            let (shade, off) = compared[*at];
+            edge || (screen && (shade - 1.0).abs() < 0.1 && off < 30.0)
+        })
+        .collect();
+    while let Some(at) = next.pop() {
+        let (shade, off) = compared[at];
+        if !gone[at] && shade > 0.5 && off < 45.0 {
+            gone[at] = true;
+            next.extend(around(at));
+        }
+    }
+
+    let mut result = picture.clone();
+    for (at, pixel) in result.pixels_mut().iter_mut().enumerate() {
+        let edge = around(at).any(|near| gone[near] != gone[at]);
+        let (shade, off) = compared[at];
+        // The edge is outline mixed with background, so it becomes outline
+        // that is partly see-through.
+        let solid = match (gone[at], edge) {
+            (_, true) if off < 45.0 => ((0.85 - shade) / 0.7).clamp(0.0, 1.0),
+            (true, _) => 0.0,
+            (false, _) => continue,
+        };
+        let [red, green, blue] = LINE.map(|part| (part * solid) as u8);
+        let alpha = (solid * 255.0) as u8;
+        *pixel = PremultipliedColorU8::from_rgba(red, green, blue, alpha).ok_or("a bad colour")?;
+    }
+    Ok(result)
+}
+
+/// The smallest box around everything that can be seen.
+fn bounds(picture: &Pixmap) -> Option<IntRect> {
+    let wide = picture.width() as usize;
+    let seen = || {
+        let pixels = picture.pixels().iter().enumerate();
+        pixels
+            .filter(|(_, pixel)| pixel.alpha() > 40)
+            .map(|(at, _)| ((at % wide) as i32, (at / wide) as i32))
+    };
+    let (left, right) = (seen().map(|at| at.0).min()?, seen().map(|at| at.0).max()?);
+    let (top, bottom) = (seen().map(|at| at.1).min()?, seen().map(|at| at.1).max()?);
+    IntRect::from_ltrb(left, top, right + 1, bottom + 1)
+}
+
+/// Halves the picture until one last, smaller step is left, so no detail is
+/// skipped. Leaves a clear pixel all round.
+fn shrink(mut picture: Pixmap, width: u32) -> Result<Pixmap, Failure> {
+    loop {
+        let inside = (width - 2) as f32;
+        let scale = (inside / picture.width() as f32).max(0.5);
+        let last = scale > 0.5;
+        let margin = if last { 1.0 } else { 0.0 };
+        let size = |length: u32| (length as f32 * scale + margin * 2.0).ceil() as u32;
+        let mut smaller =
+            Pixmap::new(size(picture.width()), size(picture.height())).ok_or("too small")?;
+        smaller.draw_pixmap(
+            0,
+            0,
+            picture.as_ref(),
+            &PixmapPaint {
+                quality: FilterQuality::Bilinear,
+                ..Default::default()
+            },
+            Transform::from_row(scale, 0.0, 0.0, scale, margin, margin),
+            None,
+        );
+        picture = smaller;
+        if last {
+            return Ok(picture);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paint;
+
+    #[test]
+    fn keeps_pale_fur_and_loses_the_background_and_shadow() {
+        for back in ["#ffffff", "#00ff00"] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                <rect width="100" height="100" fill="{back}"/>
+                <ellipse cx="50" cy="80" rx="40" ry="8" fill="#000" fill-opacity="0.12"/>
+                <circle cx="50" cy="50" r="30" fill="#fff3e6" stroke="#0e0810" stroke-width="4"/>
+                </svg>"##
+            );
+            let picture = cut(&paint(&svg, (100.0, 100.0), 400).unwrap(), 100).unwrap();
+            let alpha = |x, y| picture.pixel(x, y).unwrap().alpha();
+            assert_eq!(picture.width(), 100, "{back}");
+            assert!(picture.height().abs_diff(100) <= 1, "{back}: the shadow stayed");
+            assert_eq!((alpha(50, 50), alpha(3, 3)), (255, 0), "{back}");
+            let fur = picture.pixel(50, 50).unwrap();
+            assert!(fur.red() > 250 && fur.green() > 235, "{back}: the fur changed");
+        }
+    }
+}

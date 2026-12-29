@@ -15,5 +15,5 @@ description: Add a new game to the TillyOS Game Pack, from finding prior art thr
 6. Give it music, three badges, a relaxed way to play, and its boards, if it has any, through `reached`. The `Start` it is given says where to begin.
 7. Give it a `demo` input, so it can play itself for tests and screenshots.
 8. Test the rules, and that generated levels are always fair.
-9. Update the game list in `README.md`, and `CREDITS.md` if anything was borrowed.
+9. Update the game list in `README.md`, in the description in `crates/pack/Cargo.toml` and in the `metainfo.xml` file in `crates/pack/linux`. Credit anything borrowed.
 10. Finish with the `run-checks` skill.
