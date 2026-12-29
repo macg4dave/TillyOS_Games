@@ -16,5 +16,5 @@ description: Add a new game to the TillyOS Game Pack, from finding prior art thr
 7. For characters and other pictures, follow the `request-art` skill. Do not wait for finished art.
 8. Give it a `demo` input, so it can play itself for tests and screenshots.
 9. Test the rules, and that generated levels are always fair.
-10. Update the game list in `README.md`, in the description in `crates/pack/Cargo.toml` and in the `metainfo.xml` file in `crates/pack/linux`. Credit anything borrowed.
+10. Update the game list in `README.md`, in the description in `crates/pack/Cargo.toml`, in the `metainfo.xml` file in `crates/pack/linux`, and in `.github/workflows/release.yml`, which plays each game before a release. Credit anything borrowed.
 11. Finish with the `run-checks` skill.
