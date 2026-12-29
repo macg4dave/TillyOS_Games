@@ -153,10 +153,16 @@ mod tests {
             let picture = cut(&paint(&svg, (100.0, 100.0), 400).unwrap(), 100).unwrap();
             let alpha = |x, y| picture.pixel(x, y).unwrap().alpha();
             assert_eq!(picture.width(), 100, "{back}");
-            assert!(picture.height().abs_diff(100) <= 1, "{back}: the shadow stayed");
+            assert!(
+                picture.height().abs_diff(100) <= 1,
+                "{back}: the shadow stayed"
+            );
             assert_eq!((alpha(50, 50), alpha(3, 3)), (255, 0), "{back}");
             let fur = picture.pixel(50, 50).unwrap();
-            assert!(fur.red() > 250 && fur.green() > 235, "{back}: the fur changed");
+            assert!(
+                fur.red() > 250 && fur.green() > 235,
+                "{back}: the fur changed"
+            );
         }
     }
 }

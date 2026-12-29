@@ -64,10 +64,17 @@ fn wool_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
 }
 
 fn main() -> Result<(), Failure> {
-    let folder = std::env::args()
-        .nth(1)
-        .ok_or("usage: artist CHECK-FOLDER")?;
-    let folder = Path::new(&folder);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let folder = match args[..] {
+        ["cut", from, to, width] => {
+            let picture = cut::cut(&Pixmap::load_png(from)?, width.parse()?)?;
+            println!("{to}: {} x {}", picture.width(), picture.height());
+            return Ok(picture.save_png(to)?);
+        }
+        [folder] => Path::new(folder),
+        _ => return Err("usage: artist CHECK-FOLDER, or artist cut IN.png OUT.png WIDTH".into()),
+    };
     std::fs::create_dir_all(folder)?;
     let light = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
     let check = |rows: &[Vec<Pixmap>], back, name: &str| -> Result<(), Failure> {
