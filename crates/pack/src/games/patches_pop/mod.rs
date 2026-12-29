@@ -42,7 +42,7 @@ pub const INFO: GameInfo = GameInfo {
         Badge {
             id: "win",
             name: "Cosy catnap",
-            how: "Clear all 20 boards",
+            how: "Clear all 24 boards",
         },
     ],
     start: |start| Box::new(PatchesPop::new(start)),
@@ -315,26 +315,35 @@ impl PatchesPop {
     fn draw_key(&self, kit: &Kit) {
         let middle = (RIGHT + 20.0 + WIDTH) / 2.0;
         let lines = [
-            (Kind::Bell, "Pops all", "around it"),
-            (Kind::Tangled, "Pop beside", "it to free it"),
+            (Kind::Bell, "Pops all", "around it", "but not if it falls"),
+            (
+                Kind::Tangled,
+                "Pop beside",
+                "it to free it",
+                "or let it fall",
+            ),
         ];
         let here = |kind| self.sim.board.balls().any(|(_, ball)| ball.kind == kind);
         let lines = lines.into_iter().filter(|(kind, ..)| here(*kind));
-        for ((kind, first, second), y) in lines.zip([24.0, 130.0]) {
-            let at = vec2(middle - 74.0, y + 46.0);
+        for ((kind, first, second, third), y) in lines.zip([24.0, 148.0]) {
+            let at = vec2(middle - 74.0, y + 55.0);
             let ball = Ball { colour: 0, kind };
             kit.screen.opaque(|| {
                 draw::panel(
-                    Rect::new(middle - 114.0, y, 228.0, 92.0),
+                    Rect::new(middle - 114.0, y, 228.0, 110.0),
                     20.0,
                     palette::INK,
                 );
             });
             self.wool.draw(0.0, at, BALL, yarn(ball.colour));
             kit.screen.opaque(|| draw_marks(&[(at, 0.0, ball)]));
-            for (text, y) in [(first, y + 40.0), (second, y + 68.0)] {
+            for (text, y, size) in [
+                (first, y + 38.0, 24.0),
+                (second, y + 64.0, 24.0),
+                (third, y + 90.0, 18.0),
+            ] {
                 kit.screen
-                    .text(text, middle + 36.0, y, 24.0, palette::PAPER, Align::Centre);
+                    .text(text, middle + 36.0, y, size, palette::PAPER, Align::Centre);
             }
         }
     }

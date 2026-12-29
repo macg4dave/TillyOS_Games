@@ -1,6 +1,6 @@
 //! The rules of Patches Pop: no drawing, no clock, seeded randomness.
 //!
-//! Grid geometry lives in [`super::board`] and the twenty puzzle layouts in
+//! Grid geometry lives in [`super::board`] and the puzzle layouts in
 //! [`super::levels`].
 
 use super::board::{Ball, Board, COLUMNS, Flight, HOP, LINE, LINE_Y, Outcome, PAW, Place, R};
@@ -219,10 +219,14 @@ impl Sim {
     /// Fills a new board using the level's puzzle pattern.
     fn lay_out(&mut self) {
         let level = self.level();
-        self.board = lay_out(level, &self.rng);
+        let (board, first) = lay_out(level, &self.rng);
+        self.board = board;
         self.clock = level.seconds;
-        self.loaded = self.deal();
-        self.next = self.deal();
+        if first.is_some() {
+            // Lessons are drawn around a first shot straight up.
+            self.angle = 0.0;
+        }
+        (self.loaded, self.next) = first.unwrap_or_else(|| (self.deal(), self.deal()));
     }
 
     /// A colour that is still on the board, so every ball is of use.
@@ -472,6 +476,7 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::super::board::{Kind, LEFT, RIGHT};
+    use super::super::levels::Pattern;
     use super::*;
     use macroquad::math::vec2;
 
@@ -651,23 +656,44 @@ mod tests {
     }
 
     #[test]
-    fn new_kinds_arrive_in_turn_and_the_top_row_stays_plain() {
-        for (number, level) in LEVELS.iter().enumerate() {
-            let sim = Sim::new(Start {
-                board: number,
-                ..from_seed(1)
-            });
-            let count_of = |kind| {
-                let balls = sim.board.balls();
-                balls.filter(|(_, ball)| ball.kind == kind).count()
-            };
-            let (bells, tangles) = (count_of(Kind::Bell), count_of(Kind::Tangled));
-            assert_eq!((bells, tangles), (level.bells * 2, level.tangles * 2));
-            assert_eq!(bells > 0, (5..10).contains(&number) || number >= 15);
-            assert_eq!(tangles > 0, number >= 10);
-            let top = sim.board.cells[0].iter().flatten();
-            assert!(top.clone().all(|ball| ball.kind == Kind::Plain));
+    fn new_kinds_arrive_in_turn() {
+        for number in 0..BOARDS {
+            for seed in 0..5 {
+                let sim = Sim::new(Start {
+                    board: number,
+                    ..from_seed(seed)
+                });
+                let has = |kind| sim.board.balls().any(|(_, ball)| ball.kind == kind);
+                let wanted = ((2..6).contains(&number) || number >= 11, number >= 6);
+                assert_eq!((has(Kind::Bell), has(Kind::Tangled)), wanted, "{number}");
+            }
         }
+    }
+
+    /// Plays the first shot of a lesson, straight up as it is aimed.
+    fn first_shot(board: usize) -> (Sim, usize) {
+        let mut sim = Sim::new(Start {
+            board,
+            ..from_seed(1)
+        });
+        let before = count(&sim);
+        shoot(&mut sim, Input::default());
+        let gone = before + 1 - count(&sim);
+        (sim, gone)
+    }
+
+    #[test]
+    fn the_first_shot_of_a_lesson_shows_what_is_new() {
+        // Both bells ring, and the whole middle goes.
+        assert_eq!(first_shot(2).1, 8);
+        // The string comes off, and the next ball pops all it held.
+        let (mut sim, gone) = first_shot(6);
+        assert_eq!(gone, 3);
+        let before = count(&sim);
+        shoot(&mut sim, Input::default());
+        assert_eq!(before + 1 - count(&sim), 6);
+        // Four bells ring each other, right through the string.
+        assert_eq!(first_shot(11).1, 12);
     }
 
     #[test]
@@ -752,9 +778,14 @@ mod tests {
     fn every_board_is_harder_than_the_last() {
         for pair in LEVELS.windows(2) {
             let (easy, hard) = (&pair[0], &pair[1]);
-            assert!(hard.rows >= easy.rows && hard.colours >= easy.colours);
+            assert!(hard.colours >= easy.colours);
             assert!(hard.seconds < easy.seconds && hard.guide < easy.guide);
         }
+        let boards = LEVELS
+            .iter()
+            .filter(|level| !matches!(level.pattern, Pattern::Lesson(_)));
+        let rows: Vec<usize> = boards.map(|level| level.rows).collect();
+        assert!(rows.is_sorted());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! The twenty puzzle boards of Patches Pop and their layout patterns.
+//! The puzzle boards of Patches Pop and their layout patterns.
 
 use super::board::{Ball, Board, Kind, Place};
 use macroquad::rand::RandGenerator;
@@ -17,6 +17,8 @@ pub enum Pattern {
     Chevrons,
     /// A central chandelier with side pendants on 2-ball anchors.
     Chandelier,
+    /// Drawn by hand, to teach something: see [`read`]. Both sides match.
+    Lesson(&'static [&'static str]),
 }
 
 pub struct Level {
@@ -44,6 +46,10 @@ const fn level(rows: usize, colours: usize, seconds: f32, guide: f32, pattern: P
     }
 }
 
+const fn lesson(colours: usize, seconds: f32, guide: f32, lines: &'static [&'static str]) -> Level {
+    level(lines.len(), colours, seconds, guide, Pattern::Lesson(lines))
+}
+
 impl Level {
     const fn with(self, bells: usize, tangles: usize) -> Level {
         Level {
@@ -54,35 +60,55 @@ impl Level {
     }
 }
 
-/// Twenty puzzle boards, each a little harder, with shapes that reward chains.
-/// Bells come in at board 6, tangles at board 11, and both from board 16.
-pub const LEVELS: [Level; 20] = [
+/// The first board with bells. Straight up, one shot rings both and clears the
+/// middle, whatever its colours: their strength. At the sides, each bell has no
+/// match, so it is quicker to pop the wool that holds it. It falls without
+/// ringing: their weakness.
+const MEET_BELLS: &[&str] = &["cbb..bcb..bbc", "bA..bAAb..Ab", "c...........c"];
+
+/// The first board with tangles. Straight up, one shot frees all the string
+/// around it, ready for the next ball to pop: their weakness. At the sides, no
+/// ball matches the string, so the wool that holds it has to go.
+const MEET_TANGLES: &[&str] = &["cc...222...cc", "4...2aa2...4", "44.........44"];
+
+/// The first board with both. Straight up, bells ring each other and go right
+/// through string. At the sides, string keeps a bell from its match.
+const MEET_BOTH: &[&str] = &["ed..42324..de", "C..3BAAB3..C", "33.........33"];
+
+/// The puzzle boards, with shapes that reward chains. Each is a little harder
+/// than the last, but for the small lessons that bring in something new.
+pub const LEVELS: [Level; 24] = [
     level(4, 3, 36.0, 310.0, Pattern::Clumps),
-    level(4, 3, 35.5, 300.0, Pattern::Pillars),
-    level(5, 3, 35.0, 290.0, Pattern::Arches),
-    level(5, 3, 34.5, 280.0, Pattern::Diamonds),
-    level(5, 4, 34.0, 270.0, Pattern::Chevrons),
-    level(5, 4, 33.5, 260.0, Pattern::Chandelier).with(1, 0),
-    level(6, 4, 33.0, 250.0, Pattern::Pillars).with(1, 0),
-    level(6, 4, 32.5, 240.0, Pattern::Arches).with(2, 0),
-    level(6, 4, 32.0, 230.0, Pattern::Diamonds).with(2, 0),
-    level(6, 5, 31.5, 220.0, Pattern::Chevrons).with(2, 0),
-    level(6, 5, 31.0, 210.0, Pattern::Chandelier).with(0, 1),
-    level(7, 5, 30.5, 200.0, Pattern::Diamonds).with(0, 2),
-    level(7, 5, 30.0, 190.0, Pattern::Pillars).with(0, 2),
-    level(7, 5, 29.5, 180.0, Pattern::Arches).with(0, 3),
-    level(7, 5, 29.0, 170.0, Pattern::Diamonds).with(0, 3),
-    level(7, 6, 28.5, 160.0, Pattern::Chevrons).with(1, 2),
-    level(7, 6, 28.0, 150.0, Pattern::Chandelier).with(1, 2),
-    level(8, 6, 27.5, 140.0, Pattern::Pillars).with(2, 3),
-    level(8, 6, 27.0, 130.0, Pattern::Arches).with(2, 3),
-    level(8, 6, 26.5, 120.0, Pattern::Chandelier).with(2, 4),
+    level(4, 3, 35.6, 302.0, Pattern::Pillars),
+    lesson(3, 35.2, 294.0, MEET_BELLS),
+    level(5, 3, 34.8, 286.0, Pattern::Arches).with(1, 0),
+    level(5, 3, 34.4, 278.0, Pattern::Diamonds).with(1, 0),
+    level(5, 4, 34.0, 270.0, Pattern::Chevrons).with(2, 0),
+    lesson(4, 33.6, 262.0, MEET_TANGLES),
+    level(5, 4, 33.2, 254.0, Pattern::Chandelier).with(0, 1),
+    level(6, 4, 32.8, 246.0, Pattern::Pillars).with(0, 2),
+    level(6, 4, 32.4, 238.0, Pattern::Arches).with(0, 2),
+    level(6, 4, 32.0, 230.0, Pattern::Diamonds).with(0, 3),
+    lesson(5, 31.6, 222.0, MEET_BOTH),
+    level(6, 5, 31.2, 214.0, Pattern::Chevrons).with(1, 2),
+    level(6, 5, 30.8, 206.0, Pattern::Chandelier).with(1, 2),
+    level(7, 5, 30.4, 198.0, Pattern::Pillars).with(1, 2),
+    level(7, 5, 30.0, 190.0, Pattern::Arches).with(1, 3),
+    level(7, 5, 29.6, 182.0, Pattern::Diamonds).with(1, 3),
+    level(7, 6, 29.2, 174.0, Pattern::Chevrons).with(2, 3),
+    level(7, 6, 28.8, 166.0, Pattern::Chandelier).with(2, 3),
+    level(7, 6, 28.4, 158.0, Pattern::Pillars).with(2, 4),
+    level(7, 6, 28.0, 150.0, Pattern::Diamonds).with(2, 4),
+    level(8, 6, 27.6, 142.0, Pattern::Arches).with(2, 4),
+    level(8, 6, 27.2, 134.0, Pattern::Chevrons).with(2, 4),
+    level(8, 6, 26.8, 126.0, Pattern::Chandelier).with(2, 5),
 ];
 
 pub const BOARDS: usize = LEVELS.len();
 
 /// Fills a fresh board using `level`'s puzzle pattern, mirrored side to side.
-pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
+/// A lesson also says which two balls come first.
+pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Option<(usize, usize)>) {
     let Level {
         rows,
         colours,
@@ -94,8 +120,9 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
     for row in 0..rows {
         let length = board.row_length(row);
         for column in 0..length.div_ceil(2) {
-            let colour = match pattern {
-                Pattern::Clumps => Some(clump(&board, (row, column), colours, rng)),
+            let ball = match pattern {
+                Pattern::Clumps => Some(Ball::plain(clump(&board, (row, column), colours, rng))),
+                Pattern::Lesson(lines) => read(lines[row], column, &palette),
                 Pattern::Pillars => {
                     // Columns of two with a gap between; top row is the anchor colour.
                     if column % 3 == 2 && row > 0 {
@@ -103,7 +130,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                     } else {
                         let group = column / 3;
                         let band = usize::from(row >= 2);
-                        Some(palette[(group * 2 + band) % colours])
+                        Some(Ball::plain(palette[(group * 2 + band) % colours]))
                     }
                 }
                 Pattern::Arches => {
@@ -113,7 +140,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                         None
                     } else {
                         let band = (row / 2 + column / 2) % colours;
-                        Some(palette[band])
+                        Some(Ball::plain(palette[band]))
                     }
                 }
                 Pattern::Diamonds => {
@@ -125,7 +152,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                     } else {
                         let cluster = usize::from(column >= 3);
                         let ring = usize::from(row >= 2);
-                        Some(palette[(cluster * 2 + ring) % colours])
+                        Some(Ball::plain(palette[(cluster * 2 + ring) % colours]))
                     }
                 }
                 Pattern::Chevrons => {
@@ -135,7 +162,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                         None
                     } else {
                         let vein = (column + row) / 2;
-                        Some(palette[vein % colours])
+                        Some(Ball::plain(palette[vein % colours]))
                     }
                 }
                 Pattern::Chandelier => {
@@ -146,13 +173,13 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
                     } else {
                         let side = usize::from(column >= 3);
                         let tier = row / 2;
-                        Some(palette[(side * 2 + tier) % colours])
+                        Some(Ball::plain(palette[(side * 2 + tier) % colours]))
                     }
                 }
             };
-            if let Some(colour) = colour {
-                board.cells[row][column] = Some(Ball::plain(colour));
-                board.cells[row][length - 1 - column] = Some(Ball::plain(colour));
+            if ball.is_some() {
+                board.cells[row][column] = ball;
+                board.cells[row][length - 1 - column] = ball;
             }
         }
     }
@@ -160,7 +187,22 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> Board {
     board.take(&board.loose());
     hide(&mut board, Kind::Bell, level.bells, rng);
     hide(&mut board, Kind::Tangled, level.tangles, rng);
-    board
+    let first = matches!(pattern, Pattern::Lesson(_)).then(|| (palette[0], palette[1]));
+    (board, first)
+}
+
+/// Reads a ball from a drawn board: a small letter is plain, a capital holds a
+/// bell, a number is tangled and a dot is a gap. "a", "A" and "1" match.
+fn read(line: &str, column: usize, palette: &[usize]) -> Option<Ball> {
+    let letter = *line.as_bytes().get(column)?;
+    let (kind, first) = match letter {
+        b'a'..=b'z' => (Kind::Plain, b'a'),
+        b'A'..=b'Z' => (Kind::Bell, b'A'),
+        b'1'..=b'9' => (Kind::Tangled, b'1'),
+        _ => return None,
+    };
+    let colour = *palette.get(usize::from(letter - first))?;
+    Some(Ball { colour, kind })
 }
 
 /// Turns `count` plain balls on each side into another kind. The top row stays

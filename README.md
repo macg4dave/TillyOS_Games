@@ -17,9 +17,13 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most. Bounces off the walls, tight gaps and big drops earn extra.
 
-Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear twenty puzzle boards to win, with more points for each second left on the clock. Each one has a faster clock and a shorter aiming guide than the last.
+Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear twenty-four puzzle boards to win, with more points for each second left on the clock. Each one has a faster clock and a shorter aiming guide than the last.
 
-From board 6, some balls hold a bell: pop one and it takes every ball around it too. From board 11, some are tangled in string and match nothing until you pop wool beside them. The last five boards have both.
+Some balls are special, and a small lesson board brings in each kind:
+
+- **Bells**, from board 3, take every ball around them when they pop, but not if they fall.
+- **Tangled wool**, from board 7, matches nothing until you pop wool beside it. You can also cut it loose, or ring a bell next to it.
+- **Both together**, from board 12.
 
 | Touchpad | Key | Does |
 | --- | --- | --- |
