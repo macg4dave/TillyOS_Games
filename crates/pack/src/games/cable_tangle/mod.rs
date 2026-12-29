@@ -1,17 +1,17 @@
 //! Cable Tangle: join Ruby's PC to the socket before the power comes on.
 
+mod board;
+mod pieces;
 mod sim;
 
+use board::{BOARDS, COLUMNS, Cell, DOWN, LEFT, Leg, Place, RIGHT, ROWS, UP};
 use kit::input::{Action, held, pressed};
 use kit::{
     Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
     palette, props,
 };
 use macroquad::prelude::*;
-use sim::{
-    BOARDS, COLUMNS, Cell, DOWN, Event, FUSES, Input, LEFT, Place, QUEUE, RIGHT, ROWS, Side, Sim,
-    Tile, UP, opposite,
-};
+use sim::{Event, FUSES, Input, QUEUE, Sim};
 
 pub const INFO: GameInfo = GameInfo {
     id: "cable-tangle",
@@ -49,13 +49,10 @@ const WALL: Color = Color::from_hex(0x7FB0AC);
 const STRIPE: Color = Color::from_hex(0x74A4A0);
 const DESK: Color = Color::from_hex(0x3A2F58);
 const SQUARE: Color = Color::from_hex(0x4B3D70);
-const PLATE: Color = Color::from_hex(0xD9CDE8);
 /// The tile in hand, shown where it would go.
 const GHOST: Color = Color::from_hex(0x6F609A);
 const SCREWED: Color = Color::from_hex(0xCB8C5C);
-const OFF: Color = Color::from_hex(0x8B7FA8);
 const JOINED: Color = Color::from_hex(0x4FD6CC);
-const DARK_SCREEN: Color = Color::from_hex(0x3D4460);
 
 /// The width of a square.
 const SIZE: f32 = 88.0;
@@ -130,7 +127,7 @@ impl CableTangle {
             Event::Move => {}
             Event::Put(place) => {
                 kit.sounds.play(Sound::Thump);
-                kit.bursts.throw(middle(place), 5, 120.0, PLATE);
+                kit.bursts.throw(middle(place), 5, 120.0, pieces::PLATE);
             }
             Event::Turn(_) => kit.sounds.play(Sound::Tick),
             Event::Time { place, seconds } => {
@@ -227,28 +224,27 @@ impl CableTangle {
         let sim = &self.sim;
         let empty = sim.board.get(sim.cursor) == Cell::Empty;
         if let Some(tile) = sim.queue.front().filter(|_| empty && !sim.resting()) {
-            draw_tile(middle(sim.cursor), SIZE * 0.86, *tile, GHOST);
+            pieces::tile(middle(sim.cursor), SIZE * 0.86, *tile, GHOST);
         }
         for (place, cell) in sim.board.cells() {
             if let Cell::Tile(tile) = cell {
-                let plate = if tile.fixed { SCREWED } else { PLATE };
-                draw_tile(middle(place), SIZE, tile, plate);
+                let plate = if tile.fixed { SCREWED } else { pieces::PLATE };
+                pieces::tile(middle(place), SIZE, tile, plate);
             }
         }
         // The cable from the socket: a light stripe along what is joined, and
         // sparks along what has power.
         let legs = sim.board.cable().legs;
-        for (i, leg) in legs.iter().enumerate() {
-            let at = middle(leg.place);
-            draw_run(at, SIZE, (leg.from, leg.to), 1.0, JOINED);
-            let power = if sim.live() {
-                sim.power - i as f32
-            } else {
-                0.0
-            };
-            if power > 0.0 {
-                draw_run(at, SIZE, (leg.from, leg.to), power.min(1.0), palette::GOLD);
+        let cable = |i: usize, leg: &Leg| {
+            let (at, run) = (middle(leg.place), (leg.from, leg.to));
+            pieces::run(at, SIZE, run, 1.0, JOINED);
+            let power = sim.power - i as f32;
+            if sim.live() && power > 0.0 {
+                pieces::run(at, SIZE, run, power.min(1.0), palette::GOLD);
             }
+        };
+        for (i, leg) in legs.iter().enumerate() {
+            cable(i, leg);
         }
         // The upper cable of a crossing goes on again, over the lower one.
         for (i, leg) in legs.iter().enumerate() {
@@ -256,17 +252,8 @@ impl CableTangle {
                 && tile.runs().count() == 2
                 && matches!(leg.from, Some(LEFT | RIGHT))
             {
-                let power = if sim.live() {
-                    sim.power - i as f32
-                } else {
-                    0.0
-                };
-                let at = middle(leg.place);
-                draw_outline(at, SIZE, (leg.from, leg.to), 0.55);
-                draw_run(at, SIZE, (leg.from, leg.to), 1.0, JOINED);
-                if power > 0.0 {
-                    draw_run(at, SIZE, (leg.from, leg.to), power.min(1.0), palette::GOLD);
-                }
+                pieces::outline(middle(leg.place), SIZE, (leg.from, leg.to), 0.55);
+                cable(i, leg);
             }
         }
         if sim.live() {
@@ -274,14 +261,15 @@ impl CableTangle {
                 let head = (sim.power - i as f32).min(1.0);
                 let along = (self.clock * 1.6).fract();
                 if along < head {
-                    let spark = along_run(middle(leg.place), SIZE, (leg.from, leg.to), along);
+                    let spark =
+                        pieces::along_run(middle(leg.place), SIZE, (leg.from, leg.to), along);
                     draw_poly(spark.x, spark.y, 8, 6.0, 0.0, WHITE);
                 }
                 if head < 1.0 {
-                    let tip = along_run(middle(leg.place), SIZE, (leg.from, leg.to), head);
+                    let tip = pieces::along_run(middle(leg.place), SIZE, (leg.from, leg.to), head);
                     let size = 16.0 + (self.clock * 30.0).sin() * 3.0;
-                    draw_spark(tip, size + 5.0, palette::INK);
-                    draw_spark(tip, size, palette::PAPER);
+                    pieces::spark(tip, size + 5.0, palette::INK);
+                    pieces::spark(tip, size, palette::PAPER);
                 }
             }
         }
@@ -292,13 +280,17 @@ impl CableTangle {
         for leg in sim.board.ends() {
             let at = middle(leg.place);
             if leg.from.is_none() {
-                draw_socket(at, sim.live());
+                pieces::socket(at, sim.live());
             } else {
                 // The plug at the back of the PC.
-                draw_outline(at, SIZE, (leg.from, None), 1.0);
-                let colour = if sim.lit() { palette::GOLD } else { OFF };
-                draw_run(at, SIZE, (leg.from, None), 1.0, colour);
-                draw_pc(at, sim.lit());
+                pieces::outline(at, SIZE, (leg.from, None), 1.0);
+                let colour = if sim.lit() {
+                    palette::GOLD
+                } else {
+                    pieces::OFF
+                };
+                pieces::run(at, SIZE, (leg.from, None), 1.0, colour);
+                pieces::pc(at, sim.lit());
             }
         }
         for (place, cell) in sim.board.cells() {
@@ -332,12 +324,12 @@ impl CableTangle {
             .filter(|place| !sim.powered(**place))
         {
             let (at, size) = spot(*place);
-            draw_fish(at, size);
+            pieces::fish(at, size);
         }
         // More time is no use once the power is on.
         if let Some(place) = sim.board.alarm.filter(|_| !sim.live()) {
             let (at, size) = spot(place);
-            draw_alarm(at, size);
+            pieces::alarm(at, size);
         }
     }
 
@@ -389,12 +381,12 @@ impl CableTangle {
             side(RIGHT_X, 24.0, 264.0);
             for i in 0..FUSES {
                 let x = LEFT_X + (i as f32 - 1.0) * 58.0;
-                draw_fuse(vec2(x, 230.0), i < sim.fuses);
+                pieces::fuse(vec2(x, 230.0), i < sim.fuses);
             }
             for (i, tile) in sim.queue.iter().enumerate().take(QUEUE) {
                 match i {
-                    0 => draw_tile(vec2(RIGHT_X, 120.0), SIZE, *tile, PLATE),
-                    _ => draw_tile(waiting(i), 56.0, *tile, PLATE),
+                    0 => pieces::tile(vec2(RIGHT_X, 120.0), SIZE, *tile, pieces::PLATE),
+                    _ => pieces::tile(waiting(i), 56.0, *tile, pieces::PLATE),
                 }
             }
             props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
@@ -471,15 +463,21 @@ impl Game for CableTangle {
             go = side_for(held);
             self.again = self.clock + REPEAT;
         }
+        // A click acts on the square under the pointer, wherever the cursor has
+        // gone since, and beside the board it does nothing.
+        let click = is_mouse_button_pressed(MouseButton::Left);
+        let tap = is_mouse_button_pressed(MouseButton::Right);
+        let touch = (click || tap) && under.is_some();
         // Up and Down also work the main buttons of other games. Here they only
         // move, which leaves the space bar and the touchpad.
-        let press = pressed(Action::Confirm) || pressed(Action::Main) && !pressed(Action::Up);
+        let press = pressed(Action::Confirm) || click && touch;
+        let lift = pressed(Action::Swap) && !pressed(Action::Down) && (!tap || touch);
         self.input = Input {
             // Keeps what a frame without a step has not used yet.
-            point: under.filter(|_| moved).or(self.input.point),
+            point: under.filter(|_| moved || touch).or(self.input.point),
             go: go.or(self.input.go),
             press: self.input.press || press,
-            lift: self.input.lift || pressed(Action::Swap) && !pressed(Action::Down),
+            lift: self.input.lift || lift,
         };
     }
 
@@ -537,208 +535,5 @@ impl Game for CableTangle {
         } else {
             self.sim.over().then_some(End::Lost)
         }
-    }
-}
-
-/// The sides a piece of cable joins. With one missing, it ends in the middle.
-type Run = (Option<Side>, Option<Side>);
-
-fn way(side: Side) -> Vec2 {
-    [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y][side % 4]
-}
-
-/// The point `along` a piece of cable, from 0 to 1.
-fn along_run(at: Vec2, size: f32, (from, to): Run, along: f32) -> Vec2 {
-    let edge = |side: Option<Side>| side.map_or(Vec2::ZERO, way) * size / 2.0;
-    match (from, to) {
-        (Some(from), Some(to)) if to != opposite(from) => {
-            // A quarter turn around the corner between the two sides.
-            let turn = along * std::f32::consts::FRAC_PI_2;
-            let corner = edge(Some(from)) + edge(Some(to));
-            at + corner - edge(Some(to)) * turn.cos() - edge(Some(from)) * turn.sin()
-        }
-        _ => at + edge(from).lerp(edge(to), along),
-    }
-}
-
-/// Draws a piece of cable between two points along it.
-fn draw_strip(at: Vec2, size: f32, run: Run, (start, end): (f32, f32), wide: f32, colour: Color) {
-    let bend = match run {
-        (Some(from), Some(to)) if to != opposite(from) => {
-            Some(at + (way(from) + way(to)) * size / 2.0)
-        }
-        _ => None,
-    };
-    let across = (along_run(at, size, run, 1.0) - along_run(at, size, run, 0.0)).perp();
-    // Both edges of the cable, cut off square so that tiles meet exactly.
-    let edges = |along: f32| {
-        let point = along_run(at, size, run, along);
-        let side = bend.map_or(across, |corner| point - corner);
-        let side = side.normalize_or_zero() * wide / 2.0;
-        (point - side, point + side)
-    };
-    let parts = if bend.is_some() { 10_u8 } else { 1 };
-    let mut last = edges(start);
-    for part in 1..=parts {
-        let next = edges(start + (end - start) * f32::from(part) / f32::from(parts));
-        draw_triangle(last.0, last.1, next.0, colour);
-        draw_triangle(last.1, next.0, next.1, colour);
-        last = next;
-    }
-}
-
-/// The dark line around a cable, over the middle `share` of it.
-fn draw_outline(at: Vec2, size: f32, run: Run, share: f32) {
-    let gap = (1.0 - share) / 2.0;
-    draw_strip(at, size, run, (gap, 1.0 - gap), size * 0.34, palette::INK);
-}
-
-/// Draws the first `share` of a piece of cable.
-fn draw_run(at: Vec2, size: f32, run: Run, share: f32, colour: Color) {
-    draw_strip(at, size, run, (0.0, share), size * 0.23, colour);
-    if colour != OFF {
-        draw_strip(at, size, run, (0.0, share), size * 0.06, palette::PAPER);
-    }
-}
-
-fn draw_tile(at: Vec2, size: f32, tile: Tile, plate: Color) {
-    let edge = size - 4.0;
-    let corner = at - edge / 2.0;
-    draw::panel(
-        Rect::new(corner.x, corner.y, edge, edge),
-        size * 0.12,
-        plate,
-    );
-    if tile.fixed {
-        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            let screw = at + vec2(x, y) * size * 0.37;
-            draw_poly(screw.x, screw.y, 12, size * 0.065, 0.0, palette::INK);
-            let slot = vec2(size * 0.04, size * 0.04);
-            let (a, b) = (screw - slot, screw + slot);
-            draw_line(a.x, a.y, b.x, b.y, 2.0, plate);
-        }
-    }
-    // Upright first, so that the level cable goes over it at a crossing.
-    let mut runs: Vec<_> = tile.runs().collect();
-    runs.reverse();
-    for (from, to) in runs {
-        draw_outline(at, size, (Some(from), Some(to)), 1.0);
-        draw_run(at, size, (Some(from), Some(to)), 1.0, OFF);
-    }
-}
-
-fn draw_spark(at: Vec2, size: f32, colour: Color) {
-    for i in 0..4_u8 {
-        let way = Vec2::from_angle(f32::from(i) * std::f32::consts::FRAC_PI_2);
-        let side = way.perp() * size * 0.34;
-        draw_triangle(at + way * size, at + side, at - side, colour);
-    }
-    draw_poly(at.x, at.y, 8, size * 0.5, 0.0, colour);
-}
-
-/// A wall socket with three holes and a switch.
-fn draw_socket(at: Vec2, on: bool) {
-    let ink = palette::INK;
-    draw::panel(Rect::new(at.x - 33.0, at.y - 33.0, 66.0, 66.0), 12.0, ink);
-    draw::panel(
-        Rect::new(at.x - 29.0, at.y - 29.0, 58.0, 58.0),
-        9.0,
-        palette::PAPER,
-    );
-    draw_rectangle(at.x - 14.0, at.y - 21.0, 7.0, 15.0, ink);
-    for x in [-22.0, -6.0] {
-        draw_rectangle(at.x + x, at.y + 5.0, 13.0, 7.0, ink);
-    }
-    // The switch rocks down when it is on, and shows a mark.
-    draw_rectangle(at.x + 10.0, at.y - 19.0, 15.0, 36.0, ink);
-    let (y, colour) = if on {
-        (at.y - 1.0, palette::GOLD)
-    } else {
-        (at.y - 17.0, palette::CORAL)
-    };
-    draw_rectangle(at.x + 12.0, y, 11.0, 16.0, colour);
-}
-
-/// Ruby's PC: asleep until the power reaches it.
-fn draw_pc(at: Vec2, lit: bool) {
-    let ink = palette::INK;
-    draw_rectangle(at.x - 7.0, at.y + 12.0, 14.0, 12.0, ink);
-    draw::panel(Rect::new(at.x - 19.0, at.y + 20.0, 38.0, 8.0), 4.0, ink);
-    draw::panel(Rect::new(at.x - 31.0, at.y - 28.0, 62.0, 44.0), 8.0, ink);
-    let (screen, face) = if lit {
-        (palette::LAVENDER, palette::PAPER)
-    } else {
-        (DARK_SCREEN, OFF)
-    };
-    draw_rectangle(at.x - 26.0, at.y - 23.0, 52.0, 34.0, screen);
-    if lit {
-        draw::heart(at.x, at.y - 7.0, 13.0, palette::GOLD);
-        return;
-    }
-    for side in [-1.0, 1.0] {
-        let eye = at + vec2(side * 11.0, -8.0);
-        draw_line(eye.x - 6.0, eye.y, eye.x + 6.0, eye.y, 3.0, face);
-    }
-    draw_line(at.x - 4.0, at.y + 2.0, at.x + 4.0, at.y + 2.0, 3.0, face);
-}
-
-/// A glass fuse with its wire whole, or blown apart.
-fn draw_fuse(at: Vec2, whole: bool) {
-    let glass = if whole { palette::PAPER } else { DARK_SCREEN };
-    draw_rectangle(at.x - 16.0, at.y - 9.0, 32.0, 18.0, glass);
-    for x in [-23.0, 14.0] {
-        draw_rectangle(at.x + x, at.y - 11.0, 9.0, 22.0, OFF);
-    }
-    if whole {
-        draw_line(at.x - 14.0, at.y, at.x + 14.0, at.y, 4.0, palette::CORAL);
-    } else {
-        draw_line(at.x - 14.0, at.y, at.x - 6.0, at.y + 5.0, 3.0, OFF);
-        draw_line(at.x + 14.0, at.y, at.x + 6.0, at.y - 5.0, 3.0, OFF);
-    }
-}
-
-/// A fish treat, about 50 pixels long at full `size`.
-fn draw_fish(at: Vec2, size: f32) {
-    for (grow, colour) in [(3.0, palette::INK), (0.0, palette::GOLD)] {
-        let tail = at + vec2(14.0 * size, 0.0);
-        let (long, tall) = (15.0 * size + grow * 1.6, 13.0 * size + grow);
-        draw_triangle(
-            tail - vec2(6.0 * size + grow, 0.0),
-            tail + vec2(long, -tall),
-            tail + vec2(long, tall),
-            colour,
-        );
-        let (long, tall) = (20.0 * size + grow, 13.0 * size + grow);
-        draw_ellipse(at.x - 5.0 * size, at.y, long, tall, 0.0, colour);
-    }
-    draw_poly(
-        at.x - 15.0 * size,
-        at.y - 3.0 * size,
-        10,
-        2.8 * size,
-        0.0,
-        palette::INK,
-    );
-}
-
-/// An alarm clock with two bells, about 50 pixels tall at full `size`.
-fn draw_alarm(at: Vec2, size: f32) {
-    let ink = palette::INK;
-    let circle = |x: f32, y: f32, radius: f32, colour: Color| {
-        draw_poly(at.x + x * size, at.y + y * size, 28, radius, 0.0, colour);
-    };
-    for side in [-1.0, 1.0] {
-        let foot = at + vec2(side * 15.0, 25.0) * size;
-        draw_line(at.x, at.y, foot.x, foot.y, 7.0 * size, ink);
-        circle(side * 14.0, -18.0, 8.0 * size + 3.0, ink);
-        circle(side * 14.0, -18.0, 8.0 * size, palette::CORAL);
-    }
-    circle(0.0, 2.0, 21.0 * size + 3.0, ink);
-    circle(0.0, 2.0, 21.0 * size, palette::CORAL);
-    circle(0.0, 2.0, 15.0 * size, palette::PAPER);
-    let middle = at + vec2(0.0, 2.0) * size;
-    for hand in [vec2(0.0, -11.0), vec2(8.0, 0.0)] {
-        let tip = middle + hand * size;
-        draw_line(middle.x, middle.y, tip.x, tip.y, 3.5 * size, ink);
     }
 }

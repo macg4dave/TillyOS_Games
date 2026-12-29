@@ -8,14 +8,23 @@ const CHEER: f32 = 1.6;
 
 pub struct Ruby {
     picture: Texture2D,
+    width: f32,
     cheer: &'static str,
     left: f32,
 }
 
 impl Ruby {
     pub fn load() -> Ruby {
+        Self::with_picture(
+            draw::picture(include_bytes!("../../../assets/pictures/ruby-treats.png")),
+            230.0,
+        )
+    }
+
+    pub fn with_picture(picture: Texture2D, width: f32) -> Ruby {
         Ruby {
-            picture: draw::picture(include_bytes!("../../../assets/pictures/ruby-treats.png")),
+            picture,
+            width,
             cheer: "",
             left: 0.0,
         }
@@ -50,7 +59,7 @@ impl Ruby {
             0.0
         };
         let feet = vec2(x, HEIGHT + 14.0 - hop);
-        draw::standing(&self.picture, feet, 230.0, draw::Pose::default());
+        draw::standing(&self.picture, feet, self.width, draw::Pose::default());
         if self.left <= 0.0 {
             return;
         }

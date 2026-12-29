@@ -83,7 +83,8 @@ struct PatchesPop {
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
     wool: Wool,
-    /// Placeholder: one still picture until art/todo/patches-pop.txt is done.
+    /// Eight-frame sheet: sit, blink, windup, bat, follow, chase, pounce, worried.
+    /// Placeholder: frames 1, 2, 4, 6 reuse sit/bat/chase until art/todo/patches-pop-extra.txt is done.
     patches: Texture2D,
     ruby: Ruby,
     trophy: Texture2D,
@@ -97,6 +98,15 @@ struct PatchesPop {
     /// Seconds since the last shot, and since a ball last settled.
     fired: f32,
     settled: f32,
+    /// Seconds left in Patches's excited chase pose for special balls.
+    chasing: f32,
+    /// Patches's current and target horizontal offset when chasing special balls.
+    chase_x: f32,
+    chase_target: f32,
+    /// Whether Patches is currently facing left (mirrored via `flip_x`).
+    facing_left: bool,
+    /// Active frame clip for multi-step animations.
+    clip: Option<draw::Clip>,
     /// Where it settled, which nudges its neighbours.
     nudge: Vec2,
     /// How far above its place the board is still drawn.
@@ -111,9 +121,14 @@ impl PatchesPop {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
-            wool: Wool::load(),
+            wool: Wool::ball(),
             patches: draw::picture(include_bytes!("../../../../../assets/pictures/patches.png")),
-            ruby: Ruby::load(),
+            ruby: Ruby::with_picture(
+                draw::picture(include_bytes!(
+                    "../../../../../assets/pictures/ruby-cheer.png"
+                )),
+                150.0,
+            ),
             trophy: draw::picture(include_bytes!("../../../../../assets/pictures/you-win.png")),
             loose: Vec::new(),
             points: Points::default(),
@@ -122,6 +137,11 @@ impl PatchesPop {
             swing: 0.0,
             fired: 10.0,
             settled: 10.0,
+            chasing: 0.0,
+            chase_x: 0.0,
+            chase_target: 0.0,
+            facing_left: false,
+            clip: None,
             nudge: Vec2::ZERO,
             slide: 0.0,
             plan: None,
@@ -132,6 +152,8 @@ impl PatchesPop {
         match event {
             Event::Fire => {
                 self.fired = 0.0;
+                // windup (2) -> bat (3) -> follow (4)
+                self.clip = Some(draw::Clip::once(&[(2, 0.05), (3, 0.17), (4, 0.14)]));
                 kit.sounds.play(Sound::Jump);
             }
             Event::Bounce => kit.sounds.play(Sound::Land),
@@ -141,13 +163,21 @@ impl PatchesPop {
                 self.nudge = at;
                 kit.sounds.play(Sound::Thump);
             }
-            Event::Pop { at, ball, nth } => self.loose.push(Loose {
-                at,
-                speed: Vec2::ZERO,
-                ball,
-                pops: Some((nth as f32 * POP_GAP, nth)),
-            }),
+            Event::Pop { at, ball, nth } => {
+                if ball.kind != Kind::Plain {
+                    self.start_chase(at.x);
+                }
+                self.loose.push(Loose {
+                    at,
+                    speed: Vec2::ZERO,
+                    ball,
+                    pops: Some((nth as f32 * POP_GAP, nth)),
+                });
+            }
             Event::Drop { at, ball } => {
+                if ball.kind != Kind::Plain {
+                    self.start_chase(at.x);
+                }
                 let speed = vec2(
                     rand::gen_range(-90.0, 90.0),
                     rand::gen_range(-260.0, -120.0),
@@ -160,14 +190,17 @@ impl PatchesPop {
                 });
             }
             Event::Loosen { at } => {
+                self.start_chase(at.x);
                 kit.bursts.throw(at, 6, 160.0, TWINE);
                 kit.sounds.play(Sound::Rustle);
             }
             Event::Time { at, seconds } => {
+                self.start_chase(at.x);
                 self.points.add(at, format!("{seconds}s"));
                 kit.sounds.play(Sound::Clink);
             }
             Event::Dye { at, colour } => {
+                self.start_chase(at.x);
                 kit.bursts.throw(at, 8, 200.0, yarn(colour));
                 kit.sounds.play(Sound::Spring);
             }
@@ -301,24 +334,63 @@ impl PatchesPop {
         }
     }
 
+    /// Sends Patches darting playfully toward a special ball's column.
+    fn start_chase(&mut self, ball_x: f32) {
+        let min_x = LEFT + 76.0;
+        let max_x = RIGHT - 76.0;
+        self.chase_target = ball_x.clamp(min_x, max_x) - PATCHES_FEET.x;
+        self.chasing = 0.9;
+        // chase (5) <-> pounce (6)
+        self.clip = Some(draw::Clip::looping(&[(5, 0.22), (6, 0.18)]));
+    }
+
     fn draw_patches(&self) {
-        // She leans in to bat the ball, then sits back, or crouches and
-        // shivers when the wool comes near.
-        let (lean, squash, shiver) = if self.fired < 0.22 {
-            (0.14, 0.97, 0.0)
+        let breath = (self.clock * 2.5).sin() * 0.012;
+        let (frame, squash, tilt, hop, shiver, flip_x) = if self.fired < 0.36 {
+            let frame = self.clip.map_or(3, |c| c.frame());
+            // Anticipation squash, energetic stretch on bat, then smooth follow-through.
+            let (squash, tilt, hop) = if self.fired < 0.05 {
+                (1.10, -0.06, 0.0)
+            } else if self.fired < 0.22 {
+                (0.92, 0.08, 6.0)
+            } else {
+                let t = (self.fired - 0.22) / 0.14;
+                (1.0 + (1.0 - t) * 0.05, (1.0 - t) * 0.03, 0.0)
+            };
+            (frame, squash, tilt, hop, 0.0, false)
+        } else if self.chasing > 0.0 || self.chase_x.abs() > 3.0 {
+            let frame = if self.chasing > 0.0 {
+                self.clip.map_or(5, |c| c.frame())
+            } else {
+                5
+            };
+            let arc = (self.clock * 14.0).sin().abs();
+            let squash = 1.08 - arc * 0.18;
+            let tilt = if self.facing_left { -0.06 } else { 0.06 };
+            (frame, squash, tilt, arc * 16.0, 0.0, self.facing_left)
         } else if self.sim.danger() {
-            (0.0, 1.07, (self.clock * 45.0).sin() * 1.5)
+            (
+                7,
+                1.04 + breath,
+                0.0,
+                0.0,
+                (self.clock * 45.0).sin() * 1.5,
+                false,
+            )
         } else {
-            (0.0, 1.0, 0.0)
+            // Subtle aim-tracking lean and periodic happy blink (frame 1).
+            let aim_tilt = (self.sim.angle + std::f32::consts::FRAC_PI_2) * 0.08;
+            let frame = usize::from(self.clock.rem_euclid(4.2) > 4.04);
+            (frame, 1.0 + breath, aim_tilt, 0.0, 0.0, false)
         };
-        let breath = (self.clock * 2.5).sin() * 0.008;
         let pose = draw::Pose {
-            squash: squash + breath,
-            tilt: lean,
+            squash,
+            tilt,
+            flip_x,
             ..Default::default()
         };
-        let feet = PATCHES_FEET + vec2(shiver + lean * 60.0, 0.0);
-        draw::standing(&self.patches, feet, 132.0, pose);
+        let feet = PATCHES_FEET + vec2(self.chase_x + shiver, -hop);
+        draw::standing_frame(&self.patches, frame, 8, feet, 152.0, pose);
     }
 
     /// Says what the special wool on this board does.
@@ -471,6 +543,26 @@ impl Game for PatchesPop {
         self.swing += STEP * if self.sim.hurry() { 9.0 } else { 4.0 };
         self.fired += STEP;
         self.settled += STEP;
+        self.chasing = (self.chasing - STEP).max(0.0);
+        if let Some(clip) = &mut self.clip {
+            clip.step(STEP);
+            if clip.done() || (self.chasing <= 0.0 && self.fired >= 0.36) {
+                self.clip = None;
+            }
+        }
+        let target = if self.chasing > 0.0 {
+            self.chase_target
+        } else {
+            0.0
+        };
+        let diff = target - self.chase_x;
+        if diff.abs() > 2.0 {
+            self.facing_left = diff < 0.0;
+            self.chase_x += diff * (STEP * 8.0).min(1.0);
+        } else {
+            self.chase_x = target;
+            self.facing_left = false;
+        }
         self.ruby.step(STEP);
         // A whole board slides as quickly as one row, so it is never in the way.
         let slid = self.slide.max(ROW_HEIGHT) * STEP / SLIDE;

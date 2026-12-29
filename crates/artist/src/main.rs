@@ -6,6 +6,7 @@
 //! `cargo run -p artist -- cut IN.png OUT.png WIDTH` cuts a character out of a
 //! generated picture. The background must be plain white or bright green.
 
+mod ball;
 mod cut;
 mod icon;
 mod prizes;
@@ -63,17 +64,63 @@ fn wool_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
     Ok(frames.chunks(COLUMNS).map(<[Pixmap]>::to_vec).collect())
 }
 
+fn ball_frames(width: u32) -> Result<Vec<Vec<Pixmap>>, Failure> {
+    let size = (ball::FRAME, ball::FRAME);
+    let frames = (0..ball::FRAMES)
+        .map(|frame| paint(&ball::draw(frame), size, width))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(frames.chunks(COLUMNS).map(<[Pixmap]>::to_vec).collect())
+}
+
+/// Packs cut-out PNGs into a horizontal strip of square `frame x frame` cells,
+/// aligned on the same baseline with a clear margin on every edge.
+fn strip(inputs: &[&str], out: &str, frame: u32) -> Result<(), Failure> {
+    let mut sheet = Pixmap::new(frame * inputs.len() as u32, frame).ok_or("empty strip")?;
+    let margin = 4_i32;
+    let max_dim = (frame as i32 - margin * 2) as f32;
+    for (i, path) in inputs.iter().enumerate() {
+        let pic = Pixmap::load_png(path)?;
+        let scale = (max_dim / pic.width().max(pic.height()) as f32).min(1.0);
+        let draw_w = pic.width() as f32 * scale;
+        let draw_h = pic.height() as f32 * scale;
+        let x = i as f32 * frame as f32 + (frame as f32 - draw_w) / 2.0;
+        let y = frame as f32 - margin as f32 - draw_h;
+        sheet.draw_pixmap(
+            0,
+            0,
+            pic.as_ref(),
+            &PixmapPaint {
+                quality: resvg::tiny_skia::FilterQuality::Bilinear,
+                ..Default::default()
+            },
+            Transform::from_row(scale, 0.0, 0.0, scale, x, y),
+            None,
+        );
+    }
+    sheet.save_png(out)?;
+    println!("{out}: {} x {}", sheet.width(), sheet.height());
+    Ok(())
+}
+
 fn main() -> Result<(), Failure> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let folder = match args[..] {
+    let folder = match args.as_slice() {
         ["cut", from, to, width] => {
             let picture = cut::cut(&Pixmap::load_png(from)?, width.parse()?)?;
             println!("{to}: {} x {}", picture.width(), picture.height());
             return Ok(picture.save_png(to)?);
         }
+        ["strip", out, frame, rest @ ..] if !rest.is_empty() => {
+            return strip(rest, out, frame.parse()?);
+        }
         [folder] => Path::new(folder),
-        _ => return Err("usage: artist CHECK-FOLDER, or artist cut IN.png OUT.png WIDTH".into()),
+        _ => {
+            return Err(
+                "usage: artist CHECK-FOLDER, artist cut IN OUT WIDTH, or artist strip OUT FRAME IN..."
+                    .into(),
+            );
+        }
     };
     std::fs::create_dir_all(folder)?;
     let light = Color::from_rgba8(0xA5, 0x8C, 0xC4, 0xFF);
@@ -81,9 +128,11 @@ fn main() -> Result<(), Failure> {
         Ok(sheet(rows, back)?.save_png(folder.join(name))?)
     };
     check(&wool_frames(CHECK_FRAME / 2)?, light, "wool-light.png")?;
+    check(&ball_frames(CHECK_FRAME / 2)?, light, "ball-light.png")?;
 
     let pictures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pictures");
     sheet(&wool_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("wool.png"))?;
+    sheet(&ball_frames(WOOL_FRAME)?, Color::TRANSPARENT)?.save_png(pictures.join("ball.png"))?;
     std::fs::write(pictures.join("../icon/tillyos-games.svg"), icon::draw())?;
     for (name, svg, size) in [
         ("you-win.png", prizes::trophy(), prizes::TROPHY),
@@ -105,6 +154,7 @@ mod tests {
             |svg: String, size: (f32, f32)| vec![vec![paint(&svg, size, size.0 as u32).unwrap()]];
         for (name, rows) in [
             ("wool", wool_frames(100).unwrap()),
+            ("ball", ball_frames(100).unwrap()),
             ("trophy", prize(prizes::trophy(), prizes::TROPHY)),
             ("fish", prize(prizes::fish(), prizes::FISH)),
         ] {

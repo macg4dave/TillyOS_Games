@@ -9,7 +9,7 @@ A small pack of 2D games for TillyOS, starring Ruby and her cats Dusty and Patch
 - **No licence means no copying.** A public repository without a licence is ideas only.
 - **Change, update, remove.** See the next section.
 - **Shared code goes in `crates/kit`.** Games never import from each other.
-- **Ask before generating a picture.** Use a placeholder first: see the `request-art` skill.
+- **Ask before generating a picture.** Use a placeholder first: see the `request-art` skill. If an image cannot be generated because of tokens, quota, or server capacity, put placeholder art in its place and queue it in `art/todo` so the game still works.
 - **The mascots stay themselves.** Ruby, Dusty and Patches belong to [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository. Keep them friendly and suitable for families, and out of the TillyOS logo.
 
 ## Change, update, remove

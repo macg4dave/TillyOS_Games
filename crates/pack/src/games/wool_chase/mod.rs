@@ -153,7 +153,12 @@ impl WoolChase {
                     9,
                     feet - back,
                     196.0,
-                    draw::Pose { squash, tilt, tint },
+                    draw::Pose {
+                        squash,
+                        tilt,
+                        tint,
+                        ..Default::default()
+                    },
                 );
             }
         }
@@ -161,6 +166,7 @@ impl WoolChase {
             squash,
             tilt,
             tint: WHITE,
+            ..Default::default()
         };
         draw::standing_frame(&self.dusty, frame, 9, feet, 196.0, pose);
     }

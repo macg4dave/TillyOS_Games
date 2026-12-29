@@ -91,6 +91,19 @@ fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
             .map(|at| gone[at] || (open[at] && around(at).any(|near| gone[near])))
             .collect();
     }
+    // On a bright green screen, any remaining enclosed green pocket is also background.
+    if screen {
+        for (at, pixel) in pixels.iter().enumerate() {
+            let (r, g, b) = (
+                pixel.red() as i16,
+                pixel.green() as i16,
+                pixel.blue() as i16,
+            );
+            if g > r + 45 && g > b + 45 {
+                gone[at] = true;
+            }
+        }
+    }
 
     let mut result = picture.clone();
     for (at, pixel) in result.pixels_mut().iter_mut().enumerate() {

@@ -4,6 +4,8 @@
 
 Ruby, Dusty and Patches mascot artwork (`assets/pictures/`, and in the screenshots) is copyright © 2026 Dave (`@macg4dave`) and licensed under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See [My_Mascots](https://github.com/macg4dave/My_Mascots) for full usage guidelines.
 
+- `assets/pictures/patches.png` (sit, bat, chase and worried poses) and `assets/pictures/ruby-cheer.png`: AI-generated with Nano Banana (2026-12-29) from the `My_Mascots` character sheets, cut out and packed by `crates/artist`.
+
 ## Sounds
 
 Everything here is in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Thank you all the same!
@@ -66,7 +68,7 @@ The board in [`patches_pop/board.rs`](crates/pack/src/games/patches_pop/board.rs
 
 ### rs-netwalk, by tkuestner
 
-How Cable Tangle grows a level in [`cable_tangle/sim.rs`](crates/pack/src/games/cable_tangle/sim.rs) (a random tree that favours corners, then turned tiles) is adapted from [`src/puzzle/builder.rs`](https://github.com/tkuestner/rs-netwalk/blob/af14ea23e48f6ed07ea03e4344f4ff6f8dbc8256/src/puzzle/builder.rs), commit `af14ea2`.
+How Cable Tangle grows a level in [`cable_tangle/board.rs`](crates/pack/src/games/cable_tangle/board.rs) (a random tree that favours corners, then turned tiles) is adapted from [`src/puzzle/builder.rs`](https://github.com/tkuestner/rs-netwalk/blob/af14ea23e48f6ed07ea03e4344f4ff6f8dbc8256/src/puzzle/builder.rs), commit `af14ea2`.
 
 > MIT License
 >
@@ -92,7 +94,7 @@ How Cable Tangle grows a level in [`cable_tangle/sim.rs`](crates/pack/src/games/
 
 ### Pipeline Panic, by Daniel Stocks
 
-The queue of tiles in [`cable_tangle/sim.rs`](crates/pack/src/games/cable_tangle/sim.rs), and how power finds its way through them, are adapted from [`src/grid.ts`](https://github.com/danielstocks/pipeline-panic/blob/d40dfe12a1025100109cc8419632169e3b21309a/src/grid.ts), commit `d40dfe1`.
+The queue of tiles in [`cable_tangle/sim.rs`](crates/pack/src/games/cable_tangle/sim.rs) and, in [`board.rs`](crates/pack/src/games/cable_tangle/board.rs), how power finds its way through them are adapted from [`src/grid.ts`](https://github.com/danielstocks/pipeline-panic/blob/d40dfe12a1025100109cc8419632169e3b21309a/src/grid.ts), commit `d40dfe1`.
 
 > MIT License
 >

@@ -16,6 +16,8 @@ pub struct Pose {
     pub squash: f32,
     /// Radians, clockwise.
     pub tilt: f32,
+    /// Mirror horizontally so one sprite can face left or right.
+    pub flip_x: bool,
     pub tint: Color,
 }
 
@@ -24,8 +26,65 @@ impl Default for Pose {
         Pose {
             squash: 1.0,
             tilt: 0.0,
+            flip_x: false,
             tint: WHITE,
         }
+    }
+}
+
+/// Steps through a short sequence of frames in software, with optional looping,
+/// so a handful of drawn poses can be combined into smooth animations.
+#[derive(Clone, Copy)]
+pub struct Clip {
+    frames: &'static [(usize, f32)],
+    elapsed: f32,
+    looping: bool,
+}
+
+impl Clip {
+    pub fn once(frames: &'static [(usize, f32)]) -> Clip {
+        Clip {
+            frames,
+            elapsed: 0.0,
+            looping: false,
+        }
+    }
+
+    pub fn looping(frames: &'static [(usize, f32)]) -> Clip {
+        Clip {
+            frames,
+            elapsed: 0.0,
+            looping: true,
+        }
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        self.elapsed += dt;
+        if self.looping {
+            let total: f32 = self.frames.iter().map(|(_, d)| *d).sum();
+            if total > 0.0 {
+                self.elapsed = self.elapsed.rem_euclid(total);
+            }
+        }
+    }
+
+    pub fn done(&self) -> bool {
+        if self.looping {
+            return false;
+        }
+        let total: f32 = self.frames.iter().map(|(_, d)| *d).sum();
+        self.elapsed >= total
+    }
+
+    pub fn frame(&self) -> usize {
+        let mut left = self.elapsed;
+        for &(frame, duration) in self.frames {
+            if left < duration {
+                return frame;
+            }
+            left -= duration;
+        }
+        self.frames.last().map_or(0, |&(frame, _)| frame)
     }
 }
 
@@ -56,6 +115,7 @@ pub fn standing_frame(
             dest_size: Some(vec2(width, height)),
             source: Some(Rect::new(frame as f32 * frame_w, 0.0, frame_w, frame_h)),
             rotation: pose.tilt,
+            flip_x: pose.flip_x,
             ..Default::default()
         },
     );
@@ -73,6 +133,13 @@ impl Wool {
     pub fn load() -> Wool {
         Wool {
             sheet: picture(include_bytes!("../../../assets/pictures/wool.png")),
+        }
+    }
+
+    /// Glossy bouncy ball for games that do not use wool.
+    pub fn ball() -> Wool {
+        Wool {
+            sheet: picture(include_bytes!("../../../assets/pictures/ball.png")),
         }
     }
 
