@@ -885,8 +885,10 @@ mod tests {
     #[test]
     fn the_first_shots_of_a_lesson_show_what_is_new() {
         // The board, and how many balls go with each shot straight up.
-        let lessons: [(usize, &[usize]); 7] = [
-            (2, &[8]),
+        let lessons: [(usize, &[usize]); 8] = [
+            // These two clear the board.
+            (0, &[21]),
+            (2, &[33]),
             (6, &[3, 3, 3]),
             (9, &[12]),
             (11, &[11]),
@@ -1064,7 +1066,7 @@ mod tests {
 
     #[test]
     fn a_row_waits_for_a_ball_in_the_air() {
-        let mut sim = Sim::new(from_seed(1));
+        let mut sim = game(&["0...........0"]);
         sim.clock = 0.1;
         sim.step(Input {
             fire: true,

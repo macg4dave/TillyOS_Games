@@ -5,8 +5,6 @@ use macroquad::rand::RandGenerator;
 
 #[derive(Clone, Copy)]
 pub enum Pattern {
-    /// Classic symmetric clumps.
-    Clumps,
     /// Open arches where bank shots reach the top anchors.
     Arches,
     /// Diagonal colour veins that open lanes as they pop.
@@ -63,15 +61,29 @@ impl Level {
 // Lessons. Each brings in one thing. The first shots go straight up and show
 // its strong side; the sides of the board show its weak one.
 
-/// One shot rings both bells and clears the middle, whatever its colours. At
-/// the sides a bell has no match, so it is quicker to pop the wool that holds
-/// it, but then it falls without ringing.
-const MEET_BELLS: Drawing = Drawing {
-    balls: "ab",
+/// One big chain is draped over the whole board, and one shot up the middle
+/// brings all of it down. A miss still finds easy threes along the chain.
+const ONE_BIG_CHAIN: Drawing = Drawing {
+    balls: "aa",
     lines: &[
-        "cbb..bcb..bbc", //
-        "bA..bAAb..Ab",
-        "c...........c",
+        ".....a.a.....",
+        "....b..b....",
+        "...bb...bb...",
+        "..cc....cc..",
+        ".ca.......ac.",
+        "aa........aa",
+    ],
+};
+
+/// One shot through the gap rings the first two bells, and each bell rings the
+/// next until nothing is left. From below, the other bells match nothing.
+const MEET_BELLS: Drawing = Drawing {
+    balls: "aa",
+    lines: &[
+        ".cbbcA.Acbbc.",
+        ".BCBC..CBCB.",
+        ".accab.bacca.",
+        ".b.b....b.b.",
     ],
 };
 
@@ -290,7 +302,7 @@ use Kind::{Bell, Clock, Dye, Knotted, Tin, TwoTone};
 /// than the last, but for the drawn ones. No board has more than three kinds of
 /// special ball, so there is room to explain them all beside it.
 pub const LEVELS: [Level; 32] = [
-    level(4, 3, 45.0, 340.0, Pattern::Clumps),
+    drawn(3, 45.0, 340.0, ONE_BIG_CHAIN),
     drawn(3, 44.5, 336.0, CHAINS),
     drawn(3, 44.0, 332.0, MEET_BELLS),
     level(5, 3, 43.5, 328.0, Pattern::Arches).with(&[Bell]),
@@ -343,7 +355,6 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
         let length = board.row_length(row);
         for column in 0..length.div_ceil(2) {
             let ball = match pattern {
-                Pattern::Clumps => Some(Ball::plain(clump(&board, (row, column), colours, rng))),
                 Pattern::Drawn(Drawing { lines, .. }) => lines[row]
                     .chars()
                     .nth(column)
@@ -515,20 +526,6 @@ fn shuffled_colours(colours: usize, rng: &RandGenerator) -> Vec<usize> {
         order.swap(i, j);
     }
     order
-}
-
-/// Often the colour of a ball beside this place, otherwise any of the first
-/// `colours`.
-fn clump(board: &Board, place: Place, colours: usize, rng: &RandGenerator) -> usize {
-    let near: Vec<usize> = board
-        .neighbours(place)
-        .filter_map(|near| Some(board.get(near)?.colour))
-        .collect();
-    if !near.is_empty() && chance(rng, 100) < 45 {
-        near[chance(rng, near.len())]
-    } else {
-        chance(rng, colours)
-    }
 }
 
 #[cfg(test)]
