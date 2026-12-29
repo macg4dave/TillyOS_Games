@@ -12,7 +12,8 @@ pub struct Saves {
 }
 
 impl Saves {
-    /// Opens the player's file. A missing or damaged file means a fresh start.
+    /// Opens the player's file. A missing file means a fresh start, and only the
+    /// damaged lines of a damaged one are lost.
     pub fn open() -> Saves {
         let data = env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
@@ -25,8 +26,7 @@ impl Saves {
     }
 
     fn at(path: PathBuf) -> Saves {
-        let values = fs::read_to_string(&path)
-            .unwrap_or_default()
+        let values = String::from_utf8_lossy(&fs::read(&path).unwrap_or_default())
             .lines()
             .filter_map(|line| {
                 let (name, value) = line.split_once(' ')?;
@@ -146,7 +146,11 @@ mod tests {
         assert_eq!(saves.best("chase"), 40);
         assert!(saves.flag("muted", false));
 
-        fs::write(&path, "nonsense\nbest.chase lots\nbest.other 7\n").unwrap();
+        fs::write(
+            &path,
+            b"nonsense\nbest.chase \xFF\nbest.pop lots\nbest.other 7\n",
+        )
+        .unwrap();
         let saves = Saves::at(path);
         assert_eq!((saves.best("chase"), saves.best("other")), (0, 7));
         fs::remove_dir_all(folder).unwrap();
