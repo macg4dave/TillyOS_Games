@@ -5,6 +5,7 @@ use crate::{
     Align, Bursts, HEIGHT, Menu, STEP, Saves, Screen, Settings, Sound, Sounds, WIDTH, draw, palette,
 };
 use macroquad::prelude::*;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 /// Lets a game play itself for a while, for checks and screenshots.
@@ -23,8 +24,8 @@ pub struct Kit {
     nap: Texture2D,
     /// What the score of this game is saved under.
     playing: String,
-    /// A badge just won, and seconds left to show it.
-    news: Option<(&'static str, f32)>,
+    /// Badges just won, shown one after another, and seconds left to show each.
+    news: VecDeque<(&'static str, f32)>,
     demo: Option<Demo>,
     full_screen: bool,
     frame_times: Vec<f32>,
@@ -108,7 +109,7 @@ impl Kit {
             // Placeholder: only Patches, until art/todo/nap-time.txt is done.
             nap: draw::picture(include_bytes!("../../../assets/pictures/nap-time.png")),
             playing: String::new(),
-            news: None,
+            news: VecDeque::new(),
             demo,
             frame_times: Vec::new(),
         })
@@ -152,13 +153,13 @@ impl Kit {
             if game.earned(badge.id) && !self.has_badge(info, badge) {
                 self.saves.set_flag(&badge_name(info, badge), true);
                 self.sounds.play(Sound::Power);
-                self.news = Some((badge.name, NEWS));
+                self.news.push_back((badge.name, NEWS));
             }
         }
     }
 
     fn draw_news(&mut self) {
-        let Some((name, left)) = &mut self.news else {
+        let Some((name, left)) = self.news.front_mut() else {
             return;
         };
         *left -= get_frame_time();
@@ -173,7 +174,7 @@ impl Kit {
         self.screen
             .text(&text, middle, 677.0, 34.0, ink, Align::Centre);
         if *left <= 0.0 {
-            self.news = None;
+            self.news.pop_front();
         }
     }
 
