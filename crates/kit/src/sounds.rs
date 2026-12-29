@@ -3,12 +3,15 @@
 //!
 //! Each sound comes in several versions with chance in their making, so they
 //! differ from one game to the next, and all are heard before any comes back.
+//!
+//! A cat who meows at every jump soon grates, so after each cry she rests, and
+//! everyday sounds play without her until she is ready again.
 
 use crate::Saves;
 use macroquad::audio::{self, PlaySoundParams, load_sound_from_bytes};
 use macroquad::rand::RandGenerator;
 use macroquad::time::get_time;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
@@ -19,6 +22,8 @@ const MUSIC_VOLUME: f32 = 0.18;
 /// first, which can take longer than the sound it has ready, and the opening
 /// notes would be lost.
 const MUSIC_WAIT: f64 = 0.3;
+/// The fewest and most seconds a cat rests her voice after using it.
+const REST: [f64; 2] = [8.0, 15.0];
 /// Levels go from 0, which is off, to this.
 pub(crate) const LOUDEST: u32 = 5;
 const USUAL_MUSIC: u32 = 3;
@@ -588,6 +593,41 @@ fn mix(notes: &[Note], seconds: f32) -> Vec<f32> {
     samples
 }
 
+/// How many versions there are of a sound without the cat.
+const QUIET: usize = 5;
+
+/// An everyday sound as it is while the cat rests her voice. The others are
+/// rare or bad news, so she always cries out, and they have no notes here.
+fn quiet(sound: Sound, version: usize, rng: &RandGenerator) -> Option<Vec<Note>> {
+    let key = rng.gen_range(0.88, 1.14);
+    match sound {
+        Sound::Jump => Some(vec![slide(0.0, 0.16, 300.0 * key, 620.0 * key, 0.26)]),
+        Sound::AirJump => Some(vec![
+            slide(0.0, 0.1, 420.0 * key, 640.0 * key, 0.2),
+            slide(0.08, 0.16, 560.0 * key, 980.0 * key, 0.24),
+        ]),
+        Sound::Power => Some(without_cat(power(version, key, rng))),
+        _ => None,
+    }
+}
+
+/// Every finished version of a sound without the cat, if it has any.
+fn quiet_versions(sound: Sound, rng: &RandGenerator) -> impl Iterator<Item = Vec<f32>> {
+    (0..QUIET).filter_map(move |number| Some(mix_all(&quiet(sound, number, rng)?)))
+}
+
+fn without_cat(mut notes: Vec<Note>) -> Vec<Note> {
+    notes.retain(|note| !matches!(note.voice, Voice::Mew { .. }));
+    notes
+}
+
+/// Mixes notes into samples just long enough for them.
+fn mix_all(notes: &[Note]) -> Vec<f32> {
+    let ends = notes.iter().map(|note| note.start + note.length);
+    // Room at the end for rounding.
+    mix(notes, ends.fold(0.0, f32::max) + 0.02)
+}
+
 /// One finished version of a sound. After the made-up ones come the recordings,
 /// which replace the kitten but keep any bells, whistles or springs around it.
 fn version(sound: Sound, number: usize, rng: &RandGenerator) -> Vec<f32> {
@@ -596,12 +636,9 @@ fn version(sound: Sound, number: usize, rng: &RandGenerator) -> Vec<f32> {
         .checked_sub(made_up(sound))
         .and_then(|take| recordings(sound).get(take / TAKES));
     if recording.is_some() {
-        notes.retain(|note| !matches!(note.voice, Voice::Mew { .. }));
+        notes = without_cat(notes);
     }
-    let ends = notes.iter().map(|note| note.start + note.length);
-    let seconds = ends.fold(0.0, f32::max);
-    // Room at the end for rounding.
-    let mut samples = mix(&notes, seconds + 0.02);
+    let mut samples = mix_all(&notes);
     if let Some(recording) = recording {
         let cat = at_speed(&recorded(recording), rng.gen_range(0.88, 1.16));
         samples.resize(samples.len().max(cat.len()), 0.0);
@@ -681,13 +718,46 @@ impl Bag {
     }
 }
 
+/// When the cat may next use her voice for an everyday sound.
+#[derive(Default)]
+struct Rest {
+    until: Cell<f64>,
+}
+
+impl Rest {
+    /// Whether she is heard now. If so, she then rests for `pause` seconds.
+    fn speaks(&self, now: f64, everyday: bool, pause: f64) -> bool {
+        let speaks = !everyday || now >= self.until.get();
+        if speaks {
+            self.until.set(now + pause);
+        }
+        speaks
+    }
+}
+
 struct Bank {
     versions: Vec<audio::Sound>,
     bag: RefCell<Bag>,
 }
 
+impl Bank {
+    async fn load(versions: impl Iterator<Item = Vec<f32>>) -> Result<Bank, macroquad::Error> {
+        let mut loaded = Vec::new();
+        for samples in versions {
+            loaded.push(load_sound_from_bytes(&wav(&samples)).await?);
+        }
+        Ok(Bank {
+            versions: loaded,
+            bag: RefCell::default(),
+        })
+    }
+}
+
 pub struct Sounds {
     banks: HashMap<Sound, Bank>,
+    /// Everyday sounds without the cat, for while she rests.
+    quiet: HashMap<Sound, Bank>,
+    rest: Rest,
     music: Option<audio::Sound>,
     /// When to start the music, if it is still waiting.
     music_at: Option<f64>,
@@ -702,16 +772,19 @@ impl Sounds {
         let rng = RandGenerator::new();
         rng.srand(macroquad::miniquad::date::now() as u64);
         let mut banks = HashMap::new();
+        let mut quiet = HashMap::new();
         for sound in every_sound() {
-            let mut versions = Vec::new();
-            for number in 0..self::versions(sound) {
-                versions.push(load_sound_from_bytes(&wav(&version(sound, number, &rng))).await?);
+            let versions = (0..versions(sound)).map(|number| version(sound, number, &rng));
+            banks.insert(sound, Bank::load(versions).await?);
+            let without: Vec<_> = quiet_versions(sound, &rng).collect();
+            if !without.is_empty() {
+                quiet.insert(sound, Bank::load(without.into_iter()).await?);
             }
-            let bag = RefCell::default();
-            banks.insert(sound, Bank { versions, bag });
         }
         Ok(Sounds {
             banks,
+            quiet,
+            rest: Rest::default(),
             music: None,
             music_at: None,
             music_level: saves.number(MUSIC).unwrap_or(USUAL_MUSIC).min(LOUDEST),
@@ -747,15 +820,23 @@ impl Sounds {
             Sound::Pick(step) => Sound::Pick(step.min(PICKS - 1)),
             other => other,
         };
-        if let Some(bank) = self.banks.get(&sound).filter(|_| !self.muted) {
+        if self.muted {
+            return;
+        }
+        let quiet = self.quiet.get(&sound);
+        let pause = self.rng.gen_range(REST[0], REST[1]);
+        let cat =
+            !recordings(sound).is_empty() && self.rest.speaks(get_time(), quiet.is_some(), pause);
+        let bank = quiet.filter(|_| !cat).or_else(|| self.banks.get(&sound));
+        if let Some(bank) = bank {
             let count = bank.versions.len();
             let next = bank.bag.borrow_mut().next(count, self.rng.rand());
             if let Some(version) = bank.versions.get(next) {
                 // Cats are not always as loud, either.
-                let mood = if recordings(sound).is_empty() {
-                    1.0
-                } else {
+                let mood = if cat {
                     self.rng.gen_range(0.7, 1.0)
+                } else {
+                    1.0
                 };
                 let volume = mood * self.effects_level as f32 / LOUDEST as f32;
                 let looped = false;
@@ -816,13 +897,49 @@ mod tests {
         for seed in 0..4 {
             rng.srand(seed);
             for sound in every_sound() {
-                for number in 0..versions(sound) {
-                    let loudest = peak(&version(sound, number, &rng));
+                let versions = (0..versions(sound)).map(|number| version(sound, number, &rng));
+                for (number, samples) in versions.chain(quiet_versions(sound, &rng)).enumerate() {
+                    let loudest = peak(&samples);
                     assert!(
                         (0.08..0.95).contains(&loudest),
                         "{sound:?} {number} peaks at {loudest}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_cat_does_not_meow_at_every_jump() {
+        let rest = Rest::default();
+        // A jump every half second for a minute.
+        let meows = (0..120)
+            .filter(|jump| rest.speaks(f64::from(*jump) * 0.5, true, REST[0]))
+            .count();
+        assert_eq!(meows, 8);
+    }
+
+    #[test]
+    fn the_cat_always_cries_when_hurt_and_then_rests() {
+        let rest = Rest::default();
+        assert!(rest.speaks(1.0, true, 10.0));
+        assert!(rest.speaks(2.0, false, 10.0));
+        assert!(!rest.speaks(11.5, true, 10.0));
+        assert!(rest.speaks(12.0, true, 10.0));
+    }
+
+    #[test]
+    fn everyday_sounds_have_no_cat_in_them_while_she_rests() {
+        let rng = RandGenerator::new();
+        for sound in [Sound::Jump, Sound::AirJump, Sound::Power] {
+            for number in 0..QUIET {
+                let notes = quiet(sound, number, &rng).unwrap();
+                assert!(!notes.is_empty());
+                assert!(
+                    notes
+                        .iter()
+                        .all(|note| !matches!(note.voice, Voice::Mew { .. }))
+                );
             }
         }
     }
@@ -863,9 +980,10 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let rng = RandGenerator::new();
         for sound in every_sound() {
-            for number in 0..versions(sound) {
+            let versions = (0..versions(sound)).map(|number| version(sound, number, &rng));
+            for (number, samples) in versions.chain(quiet_versions(sound, &rng)).enumerate() {
                 let name = format!("{sound:?}-{}.wav", number + 1).replace(['(', ')'], "");
-                std::fs::write(folder.join(name), wav(&version(sound, number, &rng))).unwrap();
+                std::fs::write(folder.join(name), wav(&samples)).unwrap();
             }
         }
     }
