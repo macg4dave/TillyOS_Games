@@ -123,7 +123,8 @@ impl Points {
             let shake = ((won.energy - 0.45).max(0.0) * 14.0) * fade * fade;
             let jolt_x = (age * 95.0).sin() * shake;
             let jolt_y = (age * 79.0).cos() * shake;
-            let y = won.at.y - lift + jolt_y;
+            // Keep the baseline low enough that tall popups never clip off the top.
+            let y = (won.at.y - lift).max(size + 12.0) + jolt_y;
             for (shift, colour) in [(3.0, palette::INK), (0.0, won.colour)] {
                 let x = won.at.x + sway + jolt_x + shift;
                 screen.text_angled(&won.text, x, y + shift, size, colour, Align::Centre, angle);
