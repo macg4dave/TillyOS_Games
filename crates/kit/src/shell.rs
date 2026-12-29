@@ -99,6 +99,8 @@ impl Kit {
         }
         // Closing the window ends the frame, so that a score can be saved first.
         prevent_quit();
+        // Otherwise Ruby says the same things in the same order every time.
+        rand::srand(macroquad::miniquad::date::now() as u64);
         let muted = demo.is_some() || saves.flag("muted", false);
         Ok(Kit {
             screen: Screen::new()?,
