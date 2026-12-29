@@ -17,15 +17,16 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most. Bounces off the walls, tight gaps and big drops earn extra.
 
-Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty puzzle boards to win, with more points for each second left on the clock. Each one has a faster clock and a shorter aiming guide than the last.
+Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock and a shorter aiming guide than the last.
 
 Some balls are special. A small lesson board brings in each kind, and three boards are puzzles with a short way through for those who look first:
 
 - **Bells**, from board 3, take every ball around them when they pop.
 - **Tangled wool**, from board 7, matches nothing until you pop wool beside it twice. A bell cuts straight through.
 - **Tins**, from board 12, never pop, not even beside a bell. Pop the wool that holds them up.
-- **Dye**, from board 16, colours all the wool around it when it pops.
-- **Two-tone wool**, from board 21, swaps colour after every shot. The small label shows which is next.
+- **Clocks**, from board 16, add eight seconds if they fall, but nothing if they pop.
+- **Dye**, from board 18, colours all the wool around it when it pops.
+- **Two-tone wool**, from board 23, swaps colour after every shot. The small label shows which is next.
 
 Bells and dye do nothing if they fall.
 
@@ -89,7 +90,22 @@ Best scores, badges, progress and settings are kept in `~/.local/share/tillyos-g
 
 ### Install it
 
-[cargo-deb](https://github.com/kornelski/cargo-deb) makes a Debian package, which adds the games to the app menu:
+On Debian 13 (`trixie`) or TillyOS (`arm64` or `amd64`), add the APT repository once:
+
+```sh
+sudo curl -fsSL https://macg4dave.github.io/TillyOS_Games/tillyos-games.gpg \
+  -o /usr/share/keyrings/tillyos-games.gpg
+sudo tee /etc/apt/sources.list.d/tillyos-games.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://macg4dave.github.io/TillyOS_Games/
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/tillyos-games.gpg
+EOF
+sudo apt update && sudo apt install tillyos-games
+```
+
+To build a Debian package locally with [cargo-deb](https://github.com/kornelski/cargo-deb):
 
 ```sh
 cargo install cargo-deb --locked
@@ -97,7 +113,7 @@ cargo deb -p tillyos-games --locked
 sudo apt install ./target/debian/tillyos-games_*.deb
 ```
 
-For a new release, change the version in `Cargo.toml` and add an entry to `crates/pack/linux/changelog`.
+For a new release, change the version in `Cargo.toml`, add an entry to `crates/pack/linux/changelog`, and push a matching `vX.Y.Z` tag.
 
 ## Work on it
 

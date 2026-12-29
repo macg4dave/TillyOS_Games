@@ -112,6 +112,13 @@ const MEET_TINS: Drawing = Drawing {
     ],
 };
 
+/// One shot through the gap drops two clocks, which adds time. At the sides, the
+/// easy match pops the clock and wastes it, while the one above drops it.
+const MEET_CLOCKS: Drawing = Drawing {
+    balls: "ac",
+    lines: &[".cc.aa.aa.cc.", ".i..j..j..i.", ".bb.c...c.bb."],
+};
+
 /// The first shot dyes the mixed wool in the middle, and the second pops it
 /// all. At the sides, dye that falls is wasted.
 const MEET_DYE: Drawing = Drawing {
@@ -165,12 +172,12 @@ const GOOD_TIMING: Drawing = Drawing {
     lines: &["uu.vvvvvvv.uu", "#..cBbbBc..#", "#..c.....c..#"],
 };
 
-use Kind::{Bell, Dye, Knotted, Tin, TwoTone};
+use Kind::{Bell, Clock, Dye, Knotted, Tin, TwoTone};
 
 /// The puzzle boards, with shapes that reward chains. Each is a little harder
 /// than the last, but for the drawn ones. No board has more than three kinds of
 /// special ball, so there is room to explain them all beside it.
-pub const LEVELS: [Level; 30] = [
+pub const LEVELS: [Level; 32] = [
     level(4, 3, 45.0, 340.0, Pattern::Clumps),
     level(4, 3, 44.5, 336.0, Pattern::Pillars),
     drawn(3, 44.0, 332.0, MEET_BELLS),
@@ -186,22 +193,25 @@ pub const LEVELS: [Level; 30] = [
     level(6, 5, 39.0, 292.0, Pattern::Diamonds).with(&[Tin, Tin]),
     level(6, 5, 38.5, 288.0, Pattern::Chevrons).with(&[Tin, Tin, Tin, Bell]),
     drawn(5, 38.0, 284.0, PANTRY),
+    drawn(5, 37.8, 283.0, MEET_CLOCKS),
+    level(6, 5, 37.6, 281.0, Pattern::Arches).with(&[Clock, Clock, Tin]),
     drawn(5, 37.5, 280.0, MEET_DYE),
     level(6, 5, 37.0, 276.0, Pattern::Chandelier).with(&[Dye, Dye]),
-    level(7, 5, 36.5, 272.0, Pattern::Pillars).with(&[Dye, Dye, Tin, Tin]),
+    level(7, 5, 36.5, 272.0, Pattern::Pillars).with(&[Dye, Dye, Tin, Tin, Clock]),
     level(7, 5, 36.0, 268.0, Pattern::Arches).with(&[Dye, Dye, Knotted, Knotted, Knotted]),
     drawn(5, 35.5, 264.0, DYE_WORKS),
     drawn(5, 35.0, 260.0, MEET_TWO_TONE),
     level(7, 5, 34.5, 256.0, Pattern::Diamonds).with(&[TwoTone, TwoTone, TwoTone]),
-    level(7, 5, 34.0, 252.0, Pattern::Chevrons).with(&[TwoTone, TwoTone, TwoTone, Bell]),
+    level(7, 5, 34.0, 252.0, Pattern::Chevrons).with(&[TwoTone, TwoTone, TwoTone, Bell, Clock]),
     level(7, 5, 33.5, 248.0, Pattern::Chandelier).with(&[TwoTone, TwoTone, Dye, Dye]),
     drawn(5, 33.0, 244.0, GOOD_TIMING),
-    level(7, 6, 32.0, 240.0, Pattern::Pillars).with(&[Bell, Knotted, Knotted, Knotted, Tin, Tin]),
-    level(7, 6, 31.0, 236.0, Pattern::Arches).with(&[Dye, TwoTone, TwoTone, TwoTone, Tin, Tin]),
-    level(8, 6, 30.0, 232.0, Pattern::Diamonds).with(&[Bell, Bell, Dye, Knotted, Knotted, Knotted]),
-    level(8, 6, 28.5, 228.0, Pattern::Chevrons)
+    level(7, 6, 31.0, 240.0, Pattern::Pillars).with(&[Bell, Knotted, Knotted, Knotted, Tin, Tin]),
+    level(7, 6, 29.5, 236.0, Pattern::Arches).with(&[Dye, TwoTone, TwoTone, TwoTone, Tin, Tin]),
+    level(8, 6, 28.0, 232.0, Pattern::Diamonds)
+        .with(&[Bell, Bell, Clock, Clock, Knotted, Knotted, Knotted]),
+    level(8, 6, 26.5, 228.0, Pattern::Chevrons)
         .with(&[Bell, TwoTone, TwoTone, TwoTone, Knotted, Knotted, Knotted]),
-    level(8, 6, 27.0, 224.0, Pattern::Chandelier)
+    level(8, 6, 25.0, 224.0, Pattern::Chandelier)
         .with(&[Bell, Dye, Dye, Knotted, Knotted, Knotted, Knotted]),
 ];
 
@@ -308,6 +318,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
 /// - `a` is plain.
 /// - `A` holds a bell.
 /// - `1` is tangled in string.
+/// - `h` holds a clock.
 /// - `n` holds dye.
 /// - `u` is two-tone: it shows the *second* colour and turns to the first.
 ///
@@ -317,6 +328,7 @@ fn read(letter: char, palette: &[usize]) -> Option<Ball> {
         'a'..='f' => (Kind::Plain, 'a'),
         'A'..='F' => (Bell, 'A'),
         '1'..='6' => (Knotted, '1'),
+        'h'..='m' => (Clock, 'h'),
         'n'..='s' => (Dye, 'n'),
         'u'..='y' => (TwoTone, 'u'),
         '#' => (Tin, '#'),

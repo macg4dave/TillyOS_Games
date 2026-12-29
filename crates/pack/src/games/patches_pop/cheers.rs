@@ -196,6 +196,20 @@ const AVALANCHE: &[&str] = &[
     "Wool waterfall!",
 ];
 
+/// For a board cleared in half of par or less.
+pub const FEW_SHOTS: &[&str] = &[
+    "Big brain!",
+    "Puzzle solved!",
+    "So few shots!",
+    "Way under par!",
+    "Genius, Patches!",
+    "Mastermind!",
+    "All planned out!",
+    "Clever paws!",
+    "Not one wasted!",
+    "Cracked it!",
+];
+
 /// For an empty board.
 pub const CLEAR: &[&str] = &[
     "Clever Patches!",

@@ -3,7 +3,7 @@
 //! Grid geometry lives in [`super::board`] and the puzzle layouts in
 //! [`super::levels`].
 
-use super::board::{Ball, Board, COLUMNS, Flight, HOP, LINE, LINE_Y, Outcome, PAW, Place, R};
+use super::board::{Ball, Board, COLUMNS, Flight, HOP, Kind, LINE, LINE_Y, Outcome, PAW, Place, R};
 use super::levels::{BOARDS, LEVELS, Level, lay_out};
 use kit::{STEP, Start};
 use macroquad::math::Vec2;
@@ -27,6 +27,12 @@ const DROP_POINTS: u32 = 20;
 const CLEAR_POINTS: u32 = 500;
 /// For each second left on the cat clock when a board is cleared.
 const SECOND_POINTS: u32 = 50;
+/// For each shot fewer than par when a board is cleared.
+const SHOT_POINTS: u32 = 100;
+/// How many balls a shot has to clear, on average, to reach par.
+const PAR_BALLS: usize = 3;
+/// Seconds a clock adds when it falls.
+const CLOCK_SECONDS: u32 = 8;
 const MOST_STREAK: u32 = 5;
 /// Firing within this many seconds of being ready builds the quick-shot multiplier.
 const QUICK_SHOT: f32 = 2.6;
@@ -79,6 +85,11 @@ pub enum Event {
     Loosen {
         at: Vec2,
     },
+    /// A clock fell and added time.
+    Time {
+        at: Vec2,
+        seconds: u32,
+    },
     /// A ball was dyed.
     Dye {
         at: Vec2,
@@ -96,6 +107,8 @@ pub enum Event {
     Row,
     Clear {
         points: u32,
+        /// Whether it took half of par or less.
+        few_shots: bool,
     },
     NextBoard,
 }
@@ -128,6 +141,9 @@ pub struct Sim {
     pub flying: Option<(Flight, usize)>,
     /// Seconds until another row comes down.
     pub clock: f32,
+    /// Shots fired at this board, and how many it should take.
+    pub shots: usize,
+    pub par: usize,
     /// Shots in a row that popped something.
     pub streak: u32,
     /// Quick-shot multiplier (1..=MOST_PACE) for rapid consecutive pops.
@@ -169,6 +185,8 @@ impl Sim {
             coming: VecDeque::new(),
             flying: None,
             clock: 0.0,
+            shots: 0,
+            par: 0,
             streak: 0,
             pace: 1,
             since_shot: QUICK_SHOT,
@@ -209,7 +227,8 @@ impl Sim {
 
     /// How much of the time until the next row is left, from 1 to 0.
     pub fn time_left(&self) -> f32 {
-        self.clock / self.level().seconds
+        // Clocks can add more than it holds.
+        (self.clock / self.level().seconds).min(1.0)
     }
 
     /// Whether the next row is only moments away.
@@ -230,6 +249,8 @@ impl Sim {
         let level = self.level();
         let (board, balls) = lay_out(level, &self.rng);
         self.board = board;
+        self.shots = 0;
+        self.par = self.board.balls().count().div_ceil(PAR_BALLS);
         self.clock = level.seconds;
         if !balls.is_empty() {
             // Boards are drawn around a first shot straight up.
@@ -280,6 +301,7 @@ impl Sim {
         }
         if input.fire && self.ready() {
             self.quick_shot = !self.relaxed && self.since_shot <= QUICK_SHOT;
+            self.shots += 1;
             self.since_shot = 0.0;
             self.bounces = 0;
             self.brushed_y = None;
@@ -382,10 +404,12 @@ impl Sim {
 
         if self.board.balls().next().is_none() {
             let seconds = if self.relaxed { 0 } else { self.clock as u32 };
-            let points = CLEAR_POINTS + seconds * SECOND_POINTS;
+            let spared = self.par.saturating_sub(self.shots) as u32;
+            let points = CLEAR_POINTS + seconds * SECOND_POINTS + spared * SHOT_POINTS;
             self.score += points;
             self.rest = REST;
-            self.events.push(Event::Clear { points });
+            let few_shots = self.shots * 2 <= self.par;
+            self.events.push(Event::Clear { points, few_shots });
             return;
         }
         // Change any waiting ball whose colour has gone from the board.
@@ -412,6 +436,11 @@ impl Sim {
         for &(place, ball) in &outcome.dropped {
             let at = self.board.middle(place);
             self.events.push(Event::Drop { at, ball });
+            if ball.kind == Kind::Clock && !self.relaxed {
+                let seconds = CLOCK_SECONDS;
+                self.clock += seconds as f32;
+                self.events.push(Event::Time { at, seconds });
+            }
         }
         for place in &outcome.loosened {
             let at = self.board.middle(*place);
@@ -499,7 +528,7 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
-    use super::super::board::{Kind, LEFT, RIGHT};
+    use super::super::board::{LEFT, RIGHT};
     use super::super::levels::Pattern;
     use super::*;
     use macroquad::math::vec2;
@@ -638,6 +667,7 @@ mod tests {
     fn a_relaxed_game_has_no_reward_for_haste() {
         let mut sim = game(&["....11.11...0"]);
         sim.relaxed = true;
+        sim.par = 0;
         for _ in 0..2 {
             sim.board = game(&["....11.11...0"]).board;
             sim.loaded = 1;
@@ -647,8 +677,9 @@ mod tests {
         sim.board = game(&["....11.11...."]).board;
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
-        let points = CLEAR_POINTS;
-        assert!(sim.events.contains(&Event::Clear { points }));
+        let plain =
+            |event: &Event| matches!(event, Event::Clear { points, .. } if *points == CLEAR_POINTS);
+        assert!(sim.events.iter().any(plain));
     }
 
     #[test]
@@ -726,6 +757,45 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_adds_time_only_if_it_falls() {
+        let clock = Ball {
+            kind: Kind::Clock,
+            ..Ball::plain(2)
+        };
+        for (relaxed, colour, wanted) in [(false, 1, 1), (false, 2, 0), (true, 1, 0)] {
+            // It hangs from a pair, or is one of the pair.
+            let mut sim = game(&["....11.11...0"]);
+            sim.relaxed = relaxed;
+            sim.board.cells[1][4] = Some(clock);
+            if colour == 2 {
+                sim.board = game(&[".....2.2....0"]).board;
+                sim.board.cells[0][5] = Some(clock);
+            }
+            sim.loaded = colour;
+            sim.clock = 20.0;
+            shoot(&mut sim, Input::default());
+            let falls = |event: &&Event| matches!(event, Event::Time { .. });
+            assert_eq!(sim.events.iter().filter(falls).count(), wanted);
+            assert_eq!(sim.clock > 20.0, wanted > 0);
+        }
+    }
+
+    #[test]
+    fn a_board_cleared_in_few_shots_is_worth_more() {
+        let clear = |shots| {
+            let mut sim = game(&["....11.11...."]);
+            (sim.loaded, sim.relaxed) = (1, true);
+            (sim.par, sim.shots) = (10, shots);
+            let before = sim.score;
+            shoot(&mut sim, Input::default());
+            sim.score - before
+        };
+        // The shot that clears the board counts too.
+        assert_eq!(clear(3) - clear(9), 6 * SHOT_POINTS);
+        assert_eq!(clear(9), clear(30));
+    }
+
+    #[test]
     fn two_tone_wool_swaps_after_every_shot() {
         let mut sim = game(&["0...........0"]);
         let ball = Ball {
@@ -748,8 +818,9 @@ mod tests {
             (Kind::Bell, 2),
             (Kind::Knotted, 6),
             (Kind::Tin, 11),
-            (Kind::Dye, 15),
-            (Kind::TwoTone, 20),
+            (Kind::Clock, 15),
+            (Kind::Dye, 17),
+            (Kind::TwoTone, 22),
         ];
         for number in 0..BOARDS {
             let sim = Sim::new(Start {
@@ -771,13 +842,14 @@ mod tests {
     #[test]
     fn the_first_shots_of_a_lesson_show_what_is_new() {
         // The board, and how many balls go with each shot straight up.
-        let lessons: [(usize, &[usize]); 6] = [
+        let lessons: [(usize, &[usize]); 7] = [
             (2, &[8]),
             (6, &[3, 3, 3]),
             (9, &[12]),
             (11, &[11]),
-            (15, &[3, 6]),
-            (20, &[3, 6]),
+            (15, &[9]),
+            (17, &[3, 6]),
+            (22, &[3, 6]),
         ];
         for (board, shots) in lessons {
             for seed in 0..5 {

@@ -43,6 +43,8 @@ pub enum Kind {
     Tangled,
     /// A tin of cat food. Nothing pops it, not even a bell, so it has to fall.
     Tin,
+    /// Adds time to the cat clock if it falls, but not if it pops.
+    Clock,
     /// Dyes the balls around it in its own colour when it pops.
     Dye,
     /// Swaps between two colours after every shot.

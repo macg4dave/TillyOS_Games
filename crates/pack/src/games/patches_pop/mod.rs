@@ -24,7 +24,7 @@ pub const INFO: GameInfo = GameInfo {
         "Pointer, or Left and Right: aim",
         "Click, Space or Up: fire",
         "Two-finger tap or Down: swap",
-        "Quick shots and banks score more",
+        "Quick, few and clever shots pay",
     ],
     relaxed: "No clock, no rush",
     music: include_bytes!("../../../../../assets/music/patches-pop.ogg"),
@@ -42,7 +42,7 @@ pub const INFO: GameInfo = GameInfo {
         Badge {
             id: "win",
             name: "Cosy catnap",
-            how: "Clear all 30 boards",
+            how: "Clear all 32 boards",
         },
     ],
     start: |start| Box::new(PatchesPop::new(start)),
@@ -163,6 +163,10 @@ impl PatchesPop {
                 kit.bursts.throw(at, 6, 160.0, TWINE);
                 kit.sounds.play(Sound::Rustle);
             }
+            Event::Time { at, seconds } => {
+                self.points.add(at, format!("{seconds}s"));
+                kit.sounds.play(Sound::Clink);
+            }
             Event::Dye { at, colour } => {
                 kit.bursts.throw(at, 8, 200.0, yarn(colour));
                 kit.sounds.play(Sound::Spring);
@@ -181,9 +185,13 @@ impl PatchesPop {
                 self.slide = ROW_HEIGHT;
                 kit.sounds.play(Sound::Rustle);
             }
-            Event::Clear { points } => {
+            Event::Clear { points, few_shots } => {
                 self.points.add_score(vec2(WIDTH / 2.0, 300.0), points);
-                self.ruby.cheer_from(cheers::CLEAR);
+                self.ruby.cheer_from(if few_shots {
+                    cheers::FEW_SHOTS
+                } else {
+                    cheers::CLEAR
+                });
                 kit.sounds.play(Sound::Power);
             }
             Event::NextBoard => self.slide = LINE_Y,
@@ -328,6 +336,7 @@ impl PatchesPop {
                 "or ring a bell by it",
             ),
             (Kind::Tin, "Never pops", "so drop it", "bells cannot help"),
+            (Kind::Clock, "Drop it for", "more time", "popping wastes it"),
             (
                 Kind::Dye,
                 "Pop it to dye",
@@ -388,7 +397,7 @@ impl PatchesPop {
         };
         kit.screen.opaque(|| {
             draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
-            draw::panel(Rect::new(34.0, 164.0, 228.0, 70.0), 20.0, palette::INK);
+            draw::panel(Rect::new(34.0, 158.0, 228.0, 92.0), 20.0, palette::INK);
             props::cat_clock(dial, sim.time_left(), sim.hurry(), self.swing);
         });
         let best = kit.best(sim.score);
@@ -396,7 +405,14 @@ impl PatchesPop {
         write(&format!("Best {best}"), middle, 122.0, 28.0, palette::GOLD);
         let number = (sim.number + 1).min(BOARDS);
         let text = format!("Board {number} of {BOARDS}");
-        write(&text, middle, 210.0, 32.0, palette::PAPER);
+        write(&text, middle, 198.0, 32.0, palette::PAPER);
+        let text = format!("Shots {}, par {}", sim.shots, sim.par);
+        let colour = if sim.shots <= sim.par {
+            palette::GOLD
+        } else {
+            palette::PAPER
+        };
+        write(&text, middle, 234.0, 25.0, colour);
         // Rounded up, so the row comes as it reaches nothing.
         let seconds = if sim.relaxed {
             "Zzz".to_owned()
@@ -551,6 +567,7 @@ fn draw_marks(balls: &[(Vec2, f32, Ball)]) {
     for (at, _, ball) in balls {
         match ball.kind {
             Kind::Bell => draw_bell(*at + vec2(15.0, 12.0)),
+            Kind::Clock => draw_clock(*at + vec2(15.0, 13.0)),
             Kind::Dye => draw_drop(*at + vec2(15.0, 13.0), yarn(ball.colour)),
             Kind::TwoTone => {
                 let at = *at + vec2(14.0, 14.0);
@@ -574,6 +591,16 @@ fn draw_tin(at: Vec2) {
     let tail = [vec2(4.0, 0.0), vec2(11.0, -5.5), vec2(11.0, 5.5)];
     draw_triangle(at + tail[0], at + tail[1], at + tail[2], ink);
     draw_poly(x - 6.0, y - 1.0, 8, 1.4, 0.0, palette::PAPER);
+}
+
+/// A little clock with a dark outline.
+fn draw_clock(at: Vec2) {
+    let Vec2 { x, y } = at;
+    let ink = palette::INK;
+    draw_poly(x, y, 20, 12.5, 0.0, ink);
+    draw_poly(x, y, 20, 9.5, 0.0, palette::GOLD);
+    draw_line(x, y, x, y - 6.0, 2.5, ink);
+    draw_line(x, y, x + 4.5, y + 2.0, 2.5, ink);
 }
 
 /// A drop of dye with a dark outline.

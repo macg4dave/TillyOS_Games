@@ -1,0 +1,207 @@
+name: Build, Release and APT repo
+# Auto-builds and smoke-tests Debian 13 (trixie) .deb packages for arm64 and
+# amd64 on every push to main and on version tags. On v* tags (or manual
+# dispatch), publishes a GitHub Release and updates the signed APT repository
+# on the gh-pages branch.
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tag matches Cargo.toml and changelog
+        if: github.ref_type == 'tag'
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          cargo_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "$tag_version" != "$cargo_version" ]; then
+            echo "Tag v$tag_version does not match Cargo.toml version $cargo_version" >&2
+            exit 1
+          fi
+          if ! head -n 1 crates/pack/linux/changelog | grep -q "^tillyos-games (${tag_version}-"; then
+            echo "Top entry of crates/pack/linux/changelog does not match $tag_version" >&2
+            exit 1
+          fi
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: debian:trixie-slim
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    timeout-minutes: 45
+    steps:
+      - name: Install Debian build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            build-essential ca-certificates curl dpkg-dev git libasound2-dev pkg-config
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust and cargo-deb
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/cargo" install cargo-deb --locked
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          key: trixie-${{ matrix.arch }}
+      - name: Build Debian package
+        run: cargo deb -p tillyos-games --locked
+      - name: Smoke-test .deb install on Debian 13
+        run: |
+          apt-get install -y -qq ./target/debian/*.deb
+          /usr/games/tillyos-games --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: target/debian/*.deb
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
+      - name: Create checksums
+        working-directory: dist
+        run: sha256sum *.deb > SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS \
+            --title "TillyOS Game Pack $GITHUB_REF_NAME" \
+            --generate-notes
+
+  apt-repo:
+    needs: build
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deb-*
+          path: new-debs
+          merge-multiple: true
+      - name: Install APT repository tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils dpkg-dev gnupg
+      - name: Fetch existing gh-pages branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          repo_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$repo_url" gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "$repo_url" repo
+          else
+            mkdir -p repo
+            git -C repo init -b gh-pages
+            git -C repo remote add origin "$repo_url"
+          fi
+      - name: Update APT repository metadata and sign
+        id: sign
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "::notice::APT_GPG_PRIVATE_KEY secret is not set; skipping APT repo update."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          key_id="$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')"
+
+          cd repo
+          mkdir -p pool/main/t/tillyos-games \
+                   dists/trixie/main/binary-arm64 \
+                   dists/trixie/main/binary-amd64
+          cp ../new-debs/*.deb pool/main/t/tillyos-games/
+
+          gpg --batch --yes --export "$key_id" > tillyos-games.gpg
+
+          for arch in arm64 amd64; do
+            dpkg-scanpackages --multiversion --arch "$arch" pool/ \
+              > "dists/trixie/main/binary-${arch}/Packages"
+            gzip -9c "dists/trixie/main/binary-${arch}/Packages" \
+              > "dists/trixie/main/binary-${arch}/Packages.gz"
+          done
+
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin="TillyOS Games" \
+            -o APT::FTPArchive::Release::Label="TillyOS Games" \
+            -o APT::FTPArchive::Release::Suite="trixie" \
+            -o APT::FTPArchive::Release::Codename="trixie" \
+            -o APT::FTPArchive::Release::Architectures="arm64 amd64" \
+            -o APT::FTPArchive::Release::Components="main" \
+            release dists/trixie > dists/trixie/Release
+
+          gpg_args=(--batch --yes --pinentry-mode loopback --local-user "$key_id")
+          if [ -n "$APT_GPG_PASSPHRASE" ]; then
+            gpg_args+=(--passphrase "$APT_GPG_PASSPHRASE")
+          fi
+
+          gpg "${gpg_args[@]}" --armor --detach-sign \
+            --output dists/trixie/Release.gpg dists/trixie/Release
+          gpg "${gpg_args[@]}" --clearsign \
+            --output dists/trixie/InRelease dists/trixie/Release
+
+          touch .nojekyll
+          rm -rf "$GNUPGHOME"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Push gh-pages
+        if: steps.sign.outputs.signed == 'true'
+        working-directory: repo
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to APT repository."
+            exit 0
+          fi
+          git commit -m "Update APT repository (${GITHUB_REF_NAME})"
+          git push origin gh-pages
