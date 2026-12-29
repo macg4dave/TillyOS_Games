@@ -1,23 +1,40 @@
-# Art to make
+# Art queue
 
-Pictures the games would like, one text file each, most wanted first. The `request-art` skill explains how to add one and how to ask for it.
+Pictures the games would like, most wanted first. Agents look after this list, following the `request-art` skill. The owner only says yes or no, and what they think of the results.
 
-| File | What | Need |
-| --- | --- | --- |
-| [1-patches-pop.txt](1-patches-pop.txt) | Patches in her own game, in three poses | Needed: one still picture from My_Mascots is standing in |
-| [2-launcher.txt](2-launcher.txt) | Ruby, Dusty and Patches together, for the first screen | Wanted: Patches is missing |
-| [3-nap-time.txt](3-nap-time.txt) | The cats asleep, for the end of a lost game | Nice to have: there is no picture now |
-| [4-patches-trophy.txt](4-patches-trophy.txt) | A Patches trophy, for winning Patches Pop | Nice to have: Dusty's is used |
+| Brief | What | Pictures | In the game now | State |
+| --- | --- | --- | --- | --- |
+| [patches-pop.txt](patches-pop.txt) | Patches in her own game | 2 | Her sitting picture, leaned and squashed | Waiting |
+| [launcher.txt](launcher.txt) | Ruby, Dusty and Patches on the first screen | 1 | Ruby and Dusty only | Waiting |
+| [nap-time.txt](nap-time.txt) | The cats asleep, for a lost game | 1 | No picture | Waiting |
+| [patches-trophy.txt](patches-trophy.txt) | A trophy for winning Patches Pop | 1 | Dusty's trophy | Waiting |
 
-## How to do one
+**State** is one of:
 
-1. Read the `make-art` skill in `.agents/skills`, then the character sheet and reference pictures the brief names. They are in [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository.
-2. Making pictures uses up a limited allowance. Ask the owner before each one, retries included, and make only one at a time. Paste the prompt from the brief, with its references attached, and compare the result with the brief's checks.
-3. Show the owner, and say what fails the checks. They decide whether to keep it, fix it or try again.
-4. Save the approved full-size original where the brief says, under `art/`.
-5. Make the game's copy in `assets/pictures`, at the size in the brief: `cargo run -p artist -- cut IN.png OUT.png WIDTH` removes a plain white or bright green background. Look for holes and coloured edges on both light and dark. Tools are Rust only, never Python.
+- **Waiting**: the owner has not agreed to it yet.
+- **Agreed**: the owner said yes. Add the date, and which pictures if not all.
+- **To review**: made, and the owner has not decided.
+
+Rows leave the table when the art is in the game.
+
+## Keep it small
+
+- Antigravity makes only a few pictures at a time, so ask for **three at most**.
+- Ask for no more while anything is **Agreed** or **To review**. Finish that first.
+- For several poses of one character, make the first, show it, and use it as a reference for the rest. If it is wrong, stop there and save the others.
+- If the allowance runs out, note what is left in the State column and stop.
+
+## Make an agreed picture
+
+1. Read the brief, and the My_Mascots rules it depends on. Attach one or two reference pictures, no more.
+2. Make it, and go through the brief's checks. Set the row to **To review**.
+3. Show the owner, and say what fails the checks. They decide: keep it, or agree to another try.
+4. Save the approved original in My_Mascots, where the brief says, following its `AGENTS.md`. That is the only master copy.
+5. Make the game's copy: `cargo run -p artist -- cut IN.png OUT.png WIDTH` removes a plain white or bright green background. Look for holes and coloured edges on light and dark. Tools are Rust only, never Python.
 6. Put it in the game as the brief describes, then follow `run-checks`, with a screenshot.
 7. Record it in `CREDITS.md` as AI-generated, with the tool and date.
-8. Delete the brief, its row above and any `Placeholder:` comment about it.
+8. Delete the brief, its row and the `Placeholder:` comment.
 
-If you can only make the picture, stop after step 4 and say so in the brief. Another agent can do the rest.
+An agent that cannot make pictures gives the owner one line to paste into Antigravity, such as:
+
+> Read art/todo/README.md, then make the "bat" picture in art/todo/patches-pop.txt. I agree to 1 picture.

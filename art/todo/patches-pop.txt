@@ -1,17 +1,16 @@
-PATCHES IN PATCHES POP: THREE POSES
+PATCHES IN PATCHES POP: TWO POSES
 
 Why
-  Patches is the star of Patches Pop, but the game has only one still picture
-  of her, cut from My_Mascots, which it leans and squashes.
+  Patches is the star of Patches Pop, but the game has only one picture of her,
+  sitting (My_Mascots patches/patches-sitting.jpg). That one stays. For the
+  other moments the game just leans or squashes it.
 
 References (My_Mascots)
-  patches/CHARACTER.md, patches/patches-360.jpg, patches/patches-sitting.jpg
+  Read patches/CHARACTER.md. Attach patches/patches-sitting.jpg, which she must
+  match, and patches/patches-360.jpg. Attach no pictures of Dusty: her looks
+  could creep in.
 
-Poses, all facing the viewer's right
-  Do not attach pictures of Dusty: her looks could creep in.
-
-  sit      Sitting calmly, front paws together, looking up to the right with a
-           gentle smile. On screen most of the time.
+Poses, both facing the viewer's right
   bat      Sitting up and batting forward to the right with one front paw,
            playful. Shown for a moment when she fires a ball.
   worried  Crouched low, ears back, wide worried eyes. Comic, not frightened.
@@ -28,17 +27,15 @@ Prompt (once for each pose)
   cat in frame with space all round, square picture, plain flat bright green
   background. No shadow, text, props or scenery.
 
-  Make "sit" first. Once approved, attach it as a reference for the other two,
-  so that her face and size match.
-
 Check
-  - The same cat in all three: face, markings, collar and bell.
+  - The same cat as in patches-sitting.jpg: face, markings, collar and bell.
   - The patch is on the viewer's right of her face, never the left.
-  - Her head is the same size in all three, so she does not jump about.
-  - She reads clearly at 176 pixels wide on dark purple (#4B3D70).
+  - Her head is the same size in all of them, so she does not jump about.
+  - She reads clearly at 130 pixels wide on dark purple (#4B3D70).
 
 Files
-  Originals   art/patches/sit.png, bat.png, worried.png (1024 x 1024 or larger)
+  Originals   My_Mascots games/sprites/patches-bat.png and
+              patches-worried.png (1024 x 1024 or larger)
   Game copy   assets/pictures/patches.png, 768 x 256: three 256 x 256 frames in
               the order sit, bat, worried. The same scale, with her feet on the
               same line, and nothing touching a frame's edge.
@@ -49,5 +46,3 @@ In the game
   the sheet and draw it with `draw::standing_frame`, 0 for sit, 1 for bat and 2
   for worried, of 3. Then remove the lean and the `Placeholder:` comment, and
   adjust the width and PATCHES_FEET by eye.
-  Add art/patches to the artwork notices in CREDITS.md, README.md and
-  crates/pack/linux/copyright.

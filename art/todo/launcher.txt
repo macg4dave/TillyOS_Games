@@ -5,9 +5,9 @@ Why
   there.
 
 References (My_Mascots)
-  The CHARACTER.md of all three, together/sitting.png (the picture used now),
-  patches/patches-sitting.jpg, dusty/dusty-360.jpg, ruby/ruby-360-styles.jpg.
-  together/board-game.jpg shows the three side by side, for their sizes only.
+  Read the CHARACTER.md of all three. Attach only together/standing.png, for
+  Ruby and Dusty, and patches/patches-sitting.jpg. Look at, but do not attach,
+  together/board-game.jpg, which shows how big each is beside the others.
 
 Prompt
   Ruby, Dusty and Patches, the characters in the reference pictures, in a
@@ -30,7 +30,7 @@ Check
   - All three read clearly on lavender (#8054AD).
 
 Files
-  Original    art/together/launcher.png (1024 x 1024 or larger)
+  Original    My_Mascots together/launcher.png (1024 x 1024 or larger)
   Game copy   assets/pictures/mascots-sitting.png, 900 x 900, everyone sitting
               on the bottom edge with a few clear pixels below
 

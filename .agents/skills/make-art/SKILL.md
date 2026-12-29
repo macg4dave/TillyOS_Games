@@ -73,7 +73,7 @@ Ruby is an adult with long wavy mulberry hair in a high ponytail, red-brown eyes
 1. Give the generator the house style, the character table and a plain-background reference picture from My_Mascots. Ask for one subject, the whole figure in the frame, on a plain flat background.
 2. Say what to leave out: text, watermark, signature, extra limbs, extra tails, collar, background scenery.
 3. Reject and redo rather than patching a wrong anatomy or face.
-4. Record it in `CREDITS.md` as AI-generated, with the tool and date. Never describe it as hand-drawn.
+4. Keep the approved original in My_Mascots. Record it in `CREDITS.md` as AI-generated, with the tool and date. Never describe it as hand-drawn.
 
 ## Check it by eye
 

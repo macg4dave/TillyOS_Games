@@ -83,7 +83,7 @@ struct PatchesPop {
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
     wool: Wool,
-    /// Placeholder: one still picture until art/todo/1-patches-pop.txt is done.
+    /// Placeholder: one still picture until art/todo/patches-pop.txt is done.
     patches: Texture2D,
     ruby: Ruby,
     trophy: Texture2D,

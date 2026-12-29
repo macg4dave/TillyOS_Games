@@ -5,7 +5,7 @@ Why
   picture would make losing kinder and explain the joke.
 
 References (My_Mascots)
-  dusty/CHARACTER.md, dusty/dusty-360.jpg, patches/CHARACTER.md,
+  Read both CHARACTER.md files. Attach dusty/dusty-360.jpg and
   patches/patches-360.jpg
 
 Prompt
@@ -25,7 +25,7 @@ Check
   - Reads clearly at 320 pixels wide on a dark background.
 
 Files
-  Original    art/together/nap-time.png (1024 x 1024 or larger)
+  Original    My_Mascots together/nap-time.png (1024 x 1024 or larger)
   Game copy   assets/pictures/nap-time.png, 480 pixels wide
 
 In the game

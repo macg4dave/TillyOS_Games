@@ -24,7 +24,7 @@ Check
   - It is plainly Patches: the patch, the amber eyes and the bell.
 
 Files
-  Original    art/patches/trophy.png (1024 pixels or more on the long side)
+  Original    My_Mascots games/pictures/patches-win.png (1024 pixels or more on the long side)
   Game copy   assets/pictures/patches-win.png, 480 x 570
 
 In the game

@@ -1,6 +1,6 @@
 ---
 name: request-art
-description: Get a picture the TillyOS Game Pack does not have yet - put in a placeholder from My_Mascots, write a brief, and ask the owner before using Antigravity. Use when asked to add, move, animate, pose or change a character or prop, or for "temp art", "placeholder", "frames", "sprites" or "ask Antigravity".
+description: Handle artwork the TillyOS Game Pack is missing - use a placeholder, queue the finished picture, then ask the owner. Use whenever any work on a game needs a picture, pose or animation that does not exist, is temporary or could be better, even if the owner did not mention art.
 ---
 
 The shared skill is in `.agents/skills/request-art/SKILL.md`. Read that file now and follow it. Edit that file, not this one.

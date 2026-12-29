@@ -33,7 +33,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/artist` | Draws the wool, trophy, big fish and app icon from code, and cuts characters out of plain backgrounds. Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences and changelog |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
-| `art` | Full-size originals of generated pictures. `art/todo` lists pictures still to make |
+| `art` | Full-size originals of Dusty. New originals go in My_Mascots. `art/todo` is the queue of pictures still to make |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games
@@ -68,7 +68,7 @@ Lenovo Chromebook with a MediaTek MT8186 (2× Cortex-A76, 6× Cortex-A55), Mali-
 - After a visible change, run the game and look at it: `run-checks` explains how to take a screenshot. A successful build does not show that a game looks right.
 - Do not change the neighbouring TillyOS repository from here unless the owner asks.
 - Do not commit, push, tag, publish or install packages unless the owner asks. A `v*` tag publishes a release to everyone.
-- Pictures from Antigravity or any other image generator use up a small allowance. Ask the owner before each one, retries included.
+- When a game needs art that is missing, use a placeholder, queue the finished picture and then ask the owner, as the `request-art` skill describes. Never generate a picture without a yes.
 - Follow the `make-art` skill before touching any picture. The mascots come from [My_Mascots](https://github.com/macg4dave/My_Mascots), usually cloned beside this repository. Keep them friendly and family-suitable, and do not put them in the TillyOS logo.
 
 ## Skills
@@ -80,5 +80,5 @@ Edit the copy in `.agents/skills`. The files in `.claude/skills` only point to i
 | `borrow-code` | find, judge and credit existing code before writing something new |
 | `add-game` | add a game to the pack |
 | `make-art` | draw or change characters, animation frames, props and icons in the house style |
-| `request-art` | get a picture that does not exist yet: a placeholder now, a brief, and a question to the owner before Antigravity is used |
+| `request-art` | handle art a game is missing: a placeholder now, a queue for the rest, and one question to the owner |
 | `run-checks` | check a finished change, including a look at the running game |
