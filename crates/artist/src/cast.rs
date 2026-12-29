@@ -4,7 +4,7 @@
 //! so a game can change from one to another without the cat growing or jumping.
 
 use crate::Failure;
-use crate::canvas::{paint, place, sheet, wall};
+use crate::canvas::{place, sheet, wall};
 use crate::cut::{shrink, trim};
 use resvg::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use std::path::Path;
@@ -30,18 +30,9 @@ enum Source {
     },
     /// A place in Dusty's strip, which already has the right size.
     Strip(i32),
-    /// A placeholder, until there is an original: another pose, leaned and
-    /// stretched from the ground up, with something painted over it.
-    StandIn {
-        like: &'static str,
-        /// Degrees, clockwise.
-        lean: f32,
-        stretch: (f32, f32),
-        over: &'static str,
-    },
 }
 
-use Source::{Original, StandIn, Strip};
+use Source::{Original, Strip};
 
 struct Cat {
     name: &'static str,
@@ -119,40 +110,34 @@ const CATS: [Cat; 2] = [
             ),
             (
                 "blink",
-                StandIn {
-                    like: "sit",
-                    lean: 0.0,
-                    stretch: (1.0, 1.0),
-                    // Eyelids over both eyes, closed in happy curves.
-                    over: r##"<ellipse cx="134" cy="98" rx="18" ry="17" fill="#FFF3E6"/><ellipse cx="175" cy="90" rx="15" ry="16" fill="#4A4041"/>
-<g fill="none" stroke="#0E0810" stroke-width="4" stroke-linecap="round"><path d="M121 102Q134 86 147 100"/><path d="M164 93Q175 78 187 91"/></g>"##,
+                Original {
+                    path: "games/sprites/patches-blink.png",
+                    head: 410.0,
+                    middle: 500.0,
                 },
             ),
             (
                 "windup",
-                StandIn {
-                    like: "sit",
-                    lean: -9.0,
-                    stretch: (1.04, 0.92),
-                    over: "",
+                Original {
+                    path: "games/sprites/patches-windup.png",
+                    head: 385.0,
+                    middle: 510.0,
                 },
             ),
             (
                 "follow",
-                StandIn {
-                    like: "bat",
-                    lean: 3.0,
-                    stretch: (1.0, 0.96),
-                    over: "",
+                Original {
+                    path: "games/sprites/patches-follow.png",
+                    head: 385.0,
+                    middle: 510.0,
                 },
             ),
             (
                 "pounce",
-                StandIn {
-                    like: "chase",
-                    lean: 5.0,
-                    stretch: (0.88, 0.88),
-                    over: "",
+                Original {
+                    path: "games/sprites/patches-pounce.png",
+                    head: 370.0,
+                    middle: 505.0,
                 },
             ),
         ],
@@ -170,13 +155,8 @@ fn cell() -> Result<Pixmap, Failure> {
     Ok(Pixmap::new(CELL, CELL).ok_or("empty pose")?)
 }
 
-/// Makes one pose. `made` has those before it, for a placeholder to copy.
-fn pose(
-    source: &Source,
-    head: f32,
-    mascots: &Path,
-    made: &[(&str, Pixmap)],
-) -> Result<Pixmap, Failure> {
+/// Makes one pose.
+fn pose(source: &Source, head: f32, mascots: &Path) -> Result<Pixmap, Failure> {
     let mut result = cell()?;
     match source {
         Original {
@@ -198,27 +178,6 @@ fn pose(
             let left = -number * CELL as i32;
             place(&mut result, &strip, left, STRIP_DROP);
         }
-        StandIn {
-            like,
-            lean,
-            stretch,
-            over,
-        } => {
-            let (_, picture) = made
-                .iter()
-                .find(|(name, _)| name == like)
-                .ok_or("a placeholder must come after the pose it copies")?;
-            let bend = Transform::from_translate(-MIDDLE, -GROUND)
-                .post_scale(stretch.0, stretch.1)
-                .post_rotate(*lean)
-                .post_translate(MIDDLE, GROUND);
-            result.draw_pixmap(0, 0, picture.as_ref(), &smooth(), bend, None);
-            let svg = format!(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" width="{CELL}" height="{CELL}">{over}</svg>"##
-            );
-            let over = paint(&svg, (CELL as f32, CELL as f32), CELL)?;
-            place(&mut result, &over, 0, 0);
-        }
     }
     Ok(result)
 }
@@ -234,17 +193,9 @@ fn clear_edge(picture: &Pixmap) -> bool {
     })
 }
 
-/// A small copy for the picture of the whole cast, framed if it is a placeholder.
-fn small(picture: &Pixmap, placeholder: bool) -> Result<Pixmap, Failure> {
-    let frame = if placeholder {
-        r##"<rect x="3" y="3" width="122" height="122" rx="10" fill="none" stroke="#D87858" stroke-width="5" stroke-dasharray="12 7"/>"##
-    } else {
-        ""
-    };
-    let svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{SMALL}" height="{SMALL}">{frame}</svg>"##
-    );
-    let mut result = paint(&svg, (SMALL as f32, SMALL as f32), SMALL)?;
+/// A small copy for the picture of the whole cast.
+fn small(picture: &Pixmap) -> Result<Pixmap, Failure> {
+    let mut result = Pixmap::new(SMALL, SMALL).ok_or("empty small pose")?;
     let half = Transform::from_scale(0.5, 0.5);
     result.draw_pixmap(0, 0, picture.as_ref(), &smooth(), half, None);
     Ok(result)
@@ -256,21 +207,15 @@ pub fn make(mascots: &Path, pictures: &Path, overview: &Path) -> Result<(), Fail
     for cat in &CATS {
         let folder = pictures.join(cat.name);
         std::fs::create_dir_all(&folder)?;
-        let mut made: Vec<(&str, Pixmap)> = Vec::new();
         let mut shown = Vec::new();
         for (name, source) in cat.poses {
-            let picture = pose(source, cat.head, mascots, &made)
+            let picture = pose(source, cat.head, mascots)
                 .map_err(|problem| format!("{} {name}: {problem}", cat.name))?;
             if !clear_edge(&picture) {
                 return Err(format!("{} {name} is cut off at the edge", cat.name).into());
             }
             picture.save_png(folder.join(name).with_extension("png"))?;
-            let placeholder = matches!(source, StandIn { .. });
-            if placeholder {
-                println!("{} {name} is still a placeholder", cat.name);
-            }
-            shown.push(small(&picture, placeholder)?);
-            made.push((name, picture));
+            shown.push(small(&picture)?);
         }
         all.push(shown);
     }

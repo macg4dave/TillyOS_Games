@@ -41,8 +41,8 @@ pub enum Kind {
     Knotted,
     /// Tied up once: one more pop beside it makes it plain.
     Tangled,
-    /// A tin of cat food. Nothing pops it, not even a bell, so it has to fall.
-    Tin,
+    /// A black ball. Nothing pops it, not even a bell, so it has to fall.
+    Black,
     /// Adds time to the cat clock if it falls, but not if it pops.
     Clock,
     /// Dyes the balls around it in its own colour when it pops.
@@ -53,7 +53,7 @@ pub enum Kind {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Ball {
-    /// The colour it matches now. It means nothing for a tin.
+    /// The colour it matches now. It means nothing for a black one.
     pub colour: usize,
     /// The colour a two-tone ball swaps to. For the others, the same colour.
     pub next: usize,
@@ -70,7 +70,7 @@ impl Ball {
     }
 
     fn matches(self, colour: usize) -> bool {
-        let tied = matches!(self.kind, Kind::Knotted | Kind::Tangled | Kind::Tin);
+        let tied = matches!(self.kind, Kind::Knotted | Kind::Tangled | Kind::Black);
         self.colour == colour && !tied
     }
 }
@@ -247,7 +247,7 @@ impl Board {
             next += 1;
             if self.get(place).is_some_and(|ball| ball.kind == Kind::Bell) {
                 for near in self.neighbours(place) {
-                    let there = self.get(near).is_some_and(|ball| ball.kind != Kind::Tin);
+                    let there = self.get(near).is_some_and(|ball| ball.kind != Kind::Black);
                     if there && seen.add(near) {
                         popped.push(near);
                     }
@@ -283,7 +283,7 @@ impl Board {
             let around: Vec<Place> = self.neighbours(*place).collect();
             for near in around.into_iter().filter(|near| !gone.has(*near)) {
                 if let Some(ball) = &mut self.cells[near.0][near.1]
-                    && ball.kind != Kind::Tin
+                    && ball.kind != Kind::Black
                 {
                     (ball.colour, ball.next) = (dye.colour, dye.colour);
                     if ball.kind == Kind::TwoTone {
@@ -329,7 +329,7 @@ impl Board {
 
     /// Every colour that can match, now or after a shot.
     pub fn colours(&self) -> Vec<usize> {
-        let wool = self.balls().filter(|(_, ball)| ball.kind != Kind::Tin);
+        let wool = self.balls().filter(|(_, ball)| ball.kind != Kind::Black);
         let mut colours: Vec<usize> = wool
             .flat_map(|(_, ball)| [ball.colour, ball.next])
             .collect();

@@ -29,7 +29,7 @@ Some balls are special. A small lesson board brings in each kind, and three boar
 
 - **Bells**, from board 3, take every ball around them when they pop.
 - **Tangled wool**, from board 7, matches nothing until you pop wool beside it twice. A bell cuts straight through.
-- **Tins**, from board 12, never pop, not even beside a bell. Pop the wool that holds them up.
+- **Black balls**, from board 12, never pop, not even beside a bell. They can only drop, so pop the wool that holds them up.
 - **Clocks**, from board 16, add eight seconds if they fall, but nothing if they pop.
 - **Dye**, from board 18, colours all the wool around it when it pops.
 - **Two-tone wool**, from board 23, swaps colour after every shot. The small label shows which is next.

@@ -27,7 +27,6 @@ fn first_choice(leaving: bool) -> usize {
 pub async fn choose(kit: &mut Kit, leaving: bool) -> Option<&'static GameInfo> {
     let music = include_bytes!("../../../assets/music/title.ogg");
     kit.sounds.play_music(music).await;
-    // Placeholder: Patches only sits beside them, until art/todo/launcher.txt is done.
     let mascots = draw::picture(include_bytes!(
         "../../../assets/pictures/mascots-sitting.png"
     ));

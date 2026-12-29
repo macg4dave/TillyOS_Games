@@ -4,10 +4,7 @@ Pictures the games would like, most wanted first. Agents look after this list by
 
 | Brief | What | Pictures | In the game now | State |
 | --- | --- | --- | --- | --- |
-| [patches-poses.txt](patches-poses.txt) | Patches blinking, winding up, following through and pouncing | 4 | Her other poses, leaned and stretched | Blocked 2026-12-29: picture server busy (error 503) |
-| [launcher.txt](launcher.txt) | Ruby, Dusty and Patches on the first screen | 1 | Patches stuck on beside the old picture | Waiting |
-| [nap-time.txt](nap-time.txt) | The cats asleep, for a lost game | 1 | Both cats asleep, from two small pose sheets | Waiting |
-| [patches-trophy.txt](patches-trophy.txt) | A trophy for winning Patches Pop | 1 | A simple one, drawn from code | Waiting |
+| [patches-trophy.txt](patches-trophy.txt) | A trophy for winning Patches Pop | 1 | A simple one, drawn from code | Blocked 2026-12-29: picture server busy (error 503) |
 
 | State | Means |
 | --- | --- |

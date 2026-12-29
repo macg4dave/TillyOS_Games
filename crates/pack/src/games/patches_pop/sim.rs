@@ -816,13 +816,13 @@ mod tests {
     }
 
     #[test]
-    fn a_tin_only_falls() {
-        // The bell rings beside the tin, which still hangs from the 2.
+    fn a_black_ball_only_falls() {
+        // The bell rings beside the black ball, which still hangs from the 2.
         let mut board = game(&["11..........", "..........."]).board;
         board.cells[0][1].as_mut().unwrap().kind = Kind::Bell;
         board.cells[0][3] = Some(Ball::plain(2));
         board.cells[1][1] = Some(Ball {
-            kind: Kind::Tin,
+            kind: Kind::Black,
             ..Ball::plain(0)
         });
         board.cells[1][2] = Some(Ball::plain(2));
@@ -911,7 +911,7 @@ mod tests {
         let kinds = [
             (Kind::Bell, 2),
             (Kind::Knotted, 6),
-            (Kind::Tin, 11),
+            (Kind::Black, 11),
             (Kind::Clock, 15),
             (Kind::Dye, 17),
             (Kind::TwoTone, 22),
@@ -931,6 +931,21 @@ mod tests {
                 assert!(number != first || has(kind), "no {kind:?} on {number}");
             }
         }
+    }
+
+    #[test]
+    fn most_later_boards_have_black_balls_to_the_very_last() {
+        let has_black = |board: &usize| {
+            let sim = Sim::new(Start {
+                board: *board,
+                ..from_seed(1)
+            });
+            sim.board.balls().any(|(_, ball)| ball.kind == Kind::Black)
+        };
+        let later = 16..BOARDS;
+        let half = later.len() / 2;
+        assert!(later.filter(has_black).count() > half);
+        assert!((BOARDS - 2..BOARDS).all(|board| has_black(&board)));
     }
 
     #[test]

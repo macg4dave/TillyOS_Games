@@ -51,8 +51,6 @@ poses! {
 }
 
 poses! {
-    /// Placeholder: `Blink`, `Windup`, `Follow` and `Pounce`, until
-    /// art/todo/patches-poses.txt is done.
     Patches in "patches":
     Sit "sit",
     Blink "blink",

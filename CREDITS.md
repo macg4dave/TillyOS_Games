@@ -4,7 +4,7 @@
 
 Ruby, Dusty and Patches mascot artwork (`assets/pictures/`, and in the screenshots) is copyright © 2026 Dave (`@macg4dave`) and licensed under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). See [My_Mascots](https://github.com/macg4dave/My_Mascots) for full usage guidelines.
 
-- The sit, bat, chase and worried poses in `assets/pictures/patches`, and `assets/pictures/ruby/cheer.png`: AI-generated with Nano Banana (2026-12-29) from the `My_Mascots` character sheets, and cut out by `crates/artist`. Her other poses are placeholders made from these.
+- The poses in `assets/pictures/patches`, `assets/pictures/ruby/cheer.png`, `assets/pictures/mascots-sitting.png`, and `assets/pictures/nap-time.png`: AI-generated with Nano Banana (2026-12-29) from the `My_Mascots` character sheets, and cut out by `crates/artist`.
 
 ## Sounds
 

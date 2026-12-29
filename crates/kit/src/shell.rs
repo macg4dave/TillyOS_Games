@@ -105,7 +105,6 @@ impl Kit {
             full_screen: saves.flag("full-screen", true),
             saves,
             bursts: Bursts::default(),
-            // Placeholder: the cats from two pose sheets, until art/todo/nap-time.txt is done.
             nap: draw::picture(include_bytes!("../../../assets/pictures/nap-time.png")),
             trophies: Actor::load(),
             playing: String::new(),

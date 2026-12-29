@@ -109,9 +109,9 @@ const BELLS_AND_TANGLES: Drawing = Drawing {
     ],
 };
 
-/// One shot through the gap drops six tins. At the sides, a bell cannot shift
-/// the tin beside it.
-const MEET_TINS: Drawing = Drawing {
+/// One shot through the gap drops six black balls. At the sides, a bell cannot shift
+/// the black ball beside it.
+const MEET_BLACK: Drawing = Drawing {
     balls: "ab",
     lines: &[
         "bbc.aa.aa.cbb", //
@@ -151,8 +151,8 @@ const MEET_TWO_TONE: Drawing = Drawing {
 
 // Puzzles. Each has a short way through for those who look first.
 
-/// Two high matches hold up all the tins, and bells cut the string.
-const PANTRY: Drawing = Drawing {
+/// Two high matches hold up all the black balls, and bells cut the string.
+const BLACK_CORNERS: Drawing = Drawing {
     balls: "ab",
     lines: &[
         "..aa.bbb.aa..",
@@ -222,7 +222,7 @@ const TIED_CHAINS: Drawing = Drawing {
     ],
 };
 
-/// Nothing pops the tins, so each chain has to be cut at the top, through the lane
+/// Nothing pops the black balls, so each chain has to be cut at the top, through the lane
 /// beside it. The middle comes apart a link at a time.
 const HEAVY_CHAINS: Drawing = Drawing {
     balls: "ec",
@@ -236,7 +236,7 @@ const HEAVY_CHAINS: Drawing = Drawing {
     ],
 };
 
-/// The tins hang from wool that matches nothing until the dye makes it match.
+/// The black balls hang from wool that matches nothing until the dye makes it match.
 /// The clocks have to fall with them, not pop.
 const DYED_CHAINS: Drawing = Drawing {
     balls: "aa",
@@ -265,8 +265,8 @@ const TIMED_CHAINS: Drawing = Drawing {
     ],
 };
 
-/// Each side is a fuse of bells: ring any one and they all go, and the tins
-/// with them.
+/// Each side is a fuse of bells: ring any one and they all go, and the black
+/// balls with them.
 const FUSES: Drawing = Drawing {
     balls: "af",
     lines: &[
@@ -296,7 +296,7 @@ const LONG_CHAINS: Drawing = Drawing {
     ],
 };
 
-use Kind::{Bell, Clock, Dye, Knotted, Tin, TwoTone};
+use Kind::{Bell, Black, Clock, Dye, Knotted, TwoTone};
 
 /// The puzzle boards, with shapes that reward chains. Each is a little harder
 /// than the last, but for the drawn ones. No board has more than three kinds of
@@ -313,29 +313,29 @@ pub const LEVELS: [Level; 32] = [
     drawn(4, 41.0, 308.0, TIED_CHAINS),
     drawn(5, 40.5, 304.0, BELLS_AND_TANGLES),
     level(6, 5, 40.0, 300.0, Pattern::Arches).with(&[Bell, Knotted, Knotted, Knotted]),
-    drawn(5, 39.5, 296.0, MEET_TINS),
+    drawn(5, 39.5, 296.0, MEET_BLACK),
     drawn(5, 39.0, 292.0, HEAVY_CHAINS),
-    level(6, 5, 38.5, 288.0, Pattern::Chevrons).with(&[Tin, Tin, Tin, Bell]),
-    drawn(5, 38.0, 284.0, PANTRY),
+    level(6, 5, 38.5, 288.0, Pattern::Chevrons).with(&[Black, Black, Black, Bell]),
+    drawn(5, 38.0, 284.0, BLACK_CORNERS),
     drawn(5, 37.8, 283.0, MEET_CLOCKS),
-    level(6, 5, 37.6, 281.0, Pattern::Arches).with(&[Clock, Clock, Tin]),
+    level(6, 5, 37.6, 281.0, Pattern::Arches).with(&[Clock, Clock, Black]),
     drawn(5, 37.5, 280.0, MEET_DYE),
-    level(6, 5, 37.0, 276.0, Pattern::Chandelier).with(&[Dye, Dye]),
+    level(6, 5, 37.0, 276.0, Pattern::Chandelier).with(&[Dye, Dye, Black, Black]),
     drawn(5, 36.5, 272.0, DYED_CHAINS),
-    level(7, 5, 36.0, 268.0, Pattern::Arches).with(&[Dye, Dye, Knotted, Knotted, Knotted]),
+    level(7, 5, 36.0, 268.0, Pattern::Arches).with(&[Dye, Dye, Knotted, Knotted, Knotted, Black]),
     drawn(5, 35.5, 264.0, DYE_WORKS),
     drawn(5, 35.0, 260.0, MEET_TWO_TONE),
     drawn(5, 34.5, 256.0, TIMED_CHAINS),
     level(7, 5, 34.0, 252.0, Pattern::Chevrons).with(&[TwoTone, TwoTone, TwoTone, Bell, Clock]),
-    level(7, 5, 33.5, 248.0, Pattern::Chandelier).with(&[TwoTone, TwoTone, Dye, Dye]),
+    level(7, 5, 33.5, 248.0, Pattern::Chandelier).with(&[TwoTone, TwoTone, Dye, Dye, Black, Black]),
     drawn(5, 33.0, 244.0, GOOD_TIMING),
     drawn(6, 31.0, 240.0, FUSES),
-    level(7, 6, 29.5, 236.0, Pattern::Arches).with(&[Dye, TwoTone, TwoTone, TwoTone, Tin, Tin]),
+    level(7, 6, 29.5, 236.0, Pattern::Arches).with(&[Dye, TwoTone, TwoTone, TwoTone, Black, Black]),
     drawn(6, 28.0, 232.0, LONG_CHAINS),
     level(8, 6, 26.5, 228.0, Pattern::Chevrons)
-        .with(&[Bell, TwoTone, TwoTone, TwoTone, Knotted, Knotted, Knotted]),
+        .with(&[Bell, TwoTone, TwoTone, TwoTone, Black, Black, Black]),
     level(8, 6, 25.0, 224.0, Pattern::Chandelier)
-        .with(&[Bell, Dye, Dye, Knotted, Knotted, Knotted, Knotted]),
+        .with(&[Dye, Dye, Knotted, Knotted, Knotted, Knotted, Black, Black]),
 ];
 
 pub const BOARDS: usize = LEVELS.len();
@@ -422,7 +422,7 @@ pub fn lay_out(level: &Level, rng: &RandGenerator) -> (Board, Vec<usize>) {
 /// - `n` holds dye.
 /// - `u` is two-tone: it shows the *second* colour and turns to the first.
 ///
-/// `#` is a tin and `.` a gap.
+/// `#` is a black ball and `.` a gap.
 fn read(letter: char, palette: &[usize]) -> Option<Ball> {
     let (kind, first) = match letter {
         'a'..='f' => (Kind::Plain, 'a'),
@@ -431,7 +431,7 @@ fn read(letter: char, palette: &[usize]) -> Option<Ball> {
         'h'..='m' => (Clock, 'h'),
         'n'..='s' => (Dye, 'n'),
         'u'..='y' => (TwoTone, 'u'),
-        '#' => (Tin, '#'),
+        '#' => (Black, '#'),
         _ => return None,
     };
     let number = letter as usize - first as usize;
@@ -484,7 +484,7 @@ fn interest(board: &Board, place: Place, kind: Kind) -> usize {
         // Best popped, among wool that its own colour would leave behind.
         Bell | Dye | TwoTone => other_colours(board, place).len(),
         // Best cut down, so there must be a match to make above it.
-        Tin | Clock => usize::from(can_be_cut_down(board, place)),
+        Black | Clock => usize::from(can_be_cut_down(board, place)),
         // In the way, where the most hangs from it.
         Knotted | Kind::Tangled => falls_without(board, &[place]).len(),
         Kind::Plain => 0,
@@ -496,7 +496,7 @@ fn interest(board: &Board, place: Place, kind: Kind) -> usize {
 fn other_colours(board: &Board, place: Place) -> Vec<usize> {
     let own = board.get(place).map(|ball| ball.colour);
     let near = board.neighbours(place).filter_map(|near| board.get(near));
-    near.filter(|ball| ball.kind != Tin && Some(ball.colour) != own)
+    near.filter(|ball| ball.kind != Black && Some(ball.colour) != own)
         .map(|ball| ball.colour)
         .collect()
 }
@@ -575,7 +575,7 @@ mod tests {
         };
         // Only the left chain hangs from a pair that can be cut.
         let chains = ["aa..c...c..aa", "b..d....d..b", "............."];
-        assert_eq!(found(&chains, Tin), Some((1, 0)));
+        assert_eq!(found(&chains, Black), Some((1, 0)));
         assert_eq!(found(&chains, Clock), Some((1, 0)));
         // A knot goes where the most hangs from it.
         let long = ["aa..c...c..aa", "b..d....d..b", "c...........c"];
@@ -586,15 +586,15 @@ mod tests {
     }
 
     #[test]
-    fn no_board_hangs_from_a_tin() {
-        // Tins have no colour, so a board of only tins would never clear.
+    fn no_board_hangs_from_a_black_ball() {
+        // Black balls match nothing, so a board of only those would never clear.
         for (number, level) in LEVELS.iter().enumerate() {
             for seed in 0..50 {
                 let rng = RandGenerator::new();
                 rng.srand(seed);
                 let (board, _) = lay_out(level, &rng);
                 let mut top = board.cells[0].iter().flatten();
-                assert!(top.all(|ball| ball.kind != Tin), "board {number}");
+                assert!(top.all(|ball| ball.kind != Black), "board {number}");
                 assert!(!board.colours().is_empty(), "board {number}");
             }
         }
