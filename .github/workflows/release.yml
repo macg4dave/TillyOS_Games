@@ -93,8 +93,13 @@ jobs:
             # With no game named, the launcher opens.
             set -- "$game"
             if [ "$game" = launcher ]; then set --; fi
-            timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" \
-              /usr/games/tillyos-games "$@" --demo 5 --shot "$shot"
+            # Without sound, the same warning comes thousands of times.
+            if ! timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" \
+              /usr/games/tillyos-games "$@" --demo 5 --shot "$shot" >log 2>&1; then
+              uniq log
+              exit 1
+            fi
+            tail -n 1 log
             test -s "$shot"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
