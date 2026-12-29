@@ -31,19 +31,7 @@ impl Default for Pose {
 
 /// Draws a picture standing on `feet`.
 pub fn standing(texture: &Texture2D, feet: Vec2, width: f32, pose: Pose) {
-    let height = width * texture.height() / texture.width() / pose.squash;
-    let width = width * pose.squash;
-    draw_texture_ex(
-        texture,
-        feet.x - width / 2.0,
-        feet.y - height,
-        pose.tint,
-        DrawTextureParams {
-            dest_size: Some(vec2(width, height)),
-            rotation: pose.tilt,
-            ..Default::default()
-        },
-    );
+    standing_frame(texture, 0, 1, feet, width, pose);
 }
 
 /// Draws one frame from a horizontal strip standing on `feet`.
