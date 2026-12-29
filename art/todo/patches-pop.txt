@@ -25,7 +25,8 @@ Prompt (once for each pose)
   small pink nose. Always her red collar with a round gold bell. Four legs, one
   tail. Body turned to the viewer's right, face in three-quarter view. Whole
   cat in frame with space all round, square picture, plain flat bright green
-  background. No shadow, text, props or scenery.
+  background. One cat, one view, not a turnaround sheet. No shadow, ball, text,
+  props or scenery.
 
 Check
   - The same cat as in patches-sitting.jpg: face, markings, collar and bell.

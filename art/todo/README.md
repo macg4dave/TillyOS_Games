@@ -4,7 +4,7 @@ Pictures the games would like, most wanted first. Agents look after this list, f
 
 | Brief | What | Pictures | In the game now | State |
 | --- | --- | --- | --- | --- |
-| [patches-pop.txt](patches-pop.txt) | Patches in her own game | 2 | Her sitting picture, leaned and squashed | Waiting |
+| [patches-pop.txt](patches-pop.txt) | Patches in her own game | 2 | Her sitting picture, leaned and squashed | Blocked 2026-12-29: Google's picture server was full (error 503). Nothing made |
 | [launcher.txt](launcher.txt) | Ruby, Dusty and Patches on the first screen | 1 | Ruby and Dusty only | Waiting |
 | [nap-time.txt](nap-time.txt) | The cats asleep, for a lost game | 1 | No picture | Waiting |
 | [patches-trophy.txt](patches-trophy.txt) | A trophy for winning Patches Pop | 1 | Dusty's trophy | Waiting |
@@ -14,6 +14,7 @@ Pictures the games would like, most wanted first. Agents look after this list, f
 - **Waiting**: the owner has not agreed to it yet.
 - **Agreed**: the owner said yes. Add the date, and which pictures if not all.
 - **To review**: made, and the owner has not decided.
+- **Blocked**: agreed, but it could not be made. Add the date and the reason.
 
 Rows leave the table when the art is in the game.
 
@@ -22,7 +23,7 @@ Rows leave the table when the art is in the game.
 - Antigravity makes only a few pictures at a time, so ask for **three at most**.
 - Ask for no more while anything is **Agreed** or **To review**. Finish that first.
 - For several poses of one character, make the first, show it, and use it as a reference for the rest. If it is wrong, stop there and save the others.
-- If the allowance runs out, note what is left in the State column and stop.
+- If one cannot be made, follow *When a picture cannot be made* below, and do not start the others.
 
 ## Make an agreed picture
 
@@ -38,3 +39,9 @@ Rows leave the table when the art is in the game.
 An agent that cannot make pictures gives the owner one line to paste into Antigravity, such as:
 
 > Read art/todo/README.md, then make the "bat" picture in art/todo/patches-pop.txt. I agree to 1 picture.
+
+## When a picture cannot be made
+
+It worked only if there is a new picture file and you have opened it. "Done" proves nothing.
+
+If not, try no more. Keep the placeholder, set the row to **Blocked** with the date and the error, tell the owner in a sentence, and carry on. Do not investigate why, or check allowances and limits. If the server was busy, offer another go a few hours later.

@@ -20,4 +20,4 @@ The owner says what they want in the game, in their own words. Noticing that it 
    > Patches is in, using a picture you already have. Proper art would let her really bat the ball. Shall I ask Antigravity for 2 pictures?
 
    Pictures use up a small allowance, so nothing is generated without a yes, retries included. A yes covers only the pictures named. After a no or no answer, leave it in the queue and carry on; do not keep asking.
-5. **After a yes**, follow `art/todo/README.md`.
+5. **After a yes**, follow `art/todo/README.md`, including what to do when no picture can be made.
