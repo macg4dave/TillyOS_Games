@@ -12,7 +12,7 @@ pub struct Menu {
     /// Ignores presses at first, so mashing jump as a game ends picks nothing.
     ready_at: f64,
     /// The pointer only takes over the selection when it moves.
-    pointer: Vec2,
+    pointer: Option<Vec2>,
 }
 
 impl Menu {
@@ -21,7 +21,7 @@ impl Menu {
         Menu {
             area: Rect::new(x, y, width, ROW - 10.0),
             selected: 0,
-            pointer: Vec2::ZERO,
+            pointer: None,
             ready_at: get_time() + 0.4,
         }
     }
@@ -52,8 +52,8 @@ impl Menu {
 
         let pointer = kit.screen.mouse();
         let under = (0..count).find(|index| self.row(*index).contains(pointer));
-        if pointer != self.pointer {
-            self.pointer = pointer;
+        let last = self.pointer.replace(pointer);
+        if last.is_some_and(|last| last != pointer) {
             self.selected = under.unwrap_or(self.selected);
         }
         let clicked = under.filter(|_| is_mouse_button_pressed(MouseButton::Left));
