@@ -34,8 +34,11 @@ const PAR_BALLS: usize = 3;
 /// Seconds a clock adds when it falls.
 const CLOCK_SECONDS: u32 = 8;
 const MOST_STREAK: u32 = 5;
-/// Firing within this many seconds of being ready builds the quick-shot multiplier.
-const QUICK_SHOT: f32 = 2.6;
+/// Firing within this many seconds of being ready builds the quick-shot
+/// multiplier. Every time this long passes without a shot, it loses a step.
+const QUICK_SHOT: f32 = 1.6;
+/// Every time this many seconds pass without a shot, the streak loses a step.
+const STREAK_LASTS: f32 = 4.0;
 const MOST_PACE: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -144,7 +147,7 @@ pub struct Sim {
     /// Shots fired at this board, and how many it should take.
     pub shots: usize,
     pub par: usize,
-    /// Shots in a row that popped something.
+    /// Shots in a row that popped something, less any lost by waiting.
     pub streak: u32,
     /// Quick-shot multiplier (1..=MOST_PACE) for rapid consecutive pops.
     pub pace: u32,
@@ -319,7 +322,7 @@ impl Sim {
             self.events.push(Event::Swap);
         }
         if self.ready() {
-            self.since_shot += STEP;
+            self.wear_down();
         }
         if input.fire && self.ready() {
             self.quick_shot = !self.relaxed && self.since_shot <= QUICK_SHOT;
@@ -334,6 +337,36 @@ impl Sim {
         }
         self.fly();
         self.tick();
+    }
+
+    /// Takes a step off the quick-shot bonus, and more slowly off the streak,
+    /// while a ball waits to be fired. Time in the air costs nothing.
+    fn wear_down(&mut self) {
+        let before = self.since_shot;
+        self.since_shot += STEP;
+        if self.relaxed {
+            return;
+        }
+        let passed = |lasts: f32| (self.since_shot / lasts) as u32 > (before / lasts) as u32;
+        let (slow, slower) = (passed(QUICK_SHOT), passed(STREAK_LASTS));
+        if slow && self.pace > 1 {
+            self.pace -= 1;
+        }
+        if slower && self.streak > 1 {
+            self.streak -= 1;
+        }
+    }
+
+    /// How much is left, from 1 to 0, until waiting takes a step off the
+    /// quick-shot bonus and off the streak.
+    pub fn bonuses_left(&self) -> [f32; 2] {
+        [QUICK_SHOT, STREAK_LASTS].map(|lasts| {
+            if self.relaxed {
+                1.0
+            } else {
+                1.0 - self.since_shot % lasts / lasts
+            }
+        })
     }
 
     /// Runs the cat clock. A row waits for a ball in the air to settle.
@@ -446,11 +479,9 @@ impl Sim {
 
     fn pop(&mut self, at: Vec2, outcome: &Outcome) {
         self.streak = (self.streak + 1).min(MOST_STREAK);
-        self.pace = if self.quick_shot {
-            (self.pace + 1).min(MOST_PACE)
-        } else {
-            1
-        };
+        if self.quick_shot {
+            self.pace = (self.pace + 1).min(MOST_PACE);
+        }
         for (nth, &(place, ball)) in outcome.popped.iter().enumerate() {
             let at = self.board.middle(place);
             self.events.push(Event::Pop { at, ball, nth });
@@ -650,7 +681,7 @@ mod tests {
         sim.loaded = 1;
         shoot(&mut sim, Input::default());
         assert_eq!((sim.score, sim.streak, sim.pace), (200, 2, 2));
-        // Waiting longer than QUICK_SHOT resets the speed multiplier but keeps the streak.
+        // Waiting wears the speed multiplier down, before the streak.
         sim.board = game(&["....11.11...0"]).board;
         sim.loaded = 1;
         for _ in 0..((QUICK_SHOT + 0.5) / STEP) as u32 {
@@ -658,6 +689,26 @@ mod tests {
         }
         shoot(&mut sim, Input::default());
         assert_eq!((sim.score, sim.streak, sim.pace), (350, 3, 1));
+    }
+
+    #[test]
+    fn waiting_to_fire_wears_the_bonuses_down() {
+        let after = |seconds: f32, relaxed| {
+            let mut sim = game(&["0...........0"]);
+            (sim.streak, sim.pace, sim.since_shot) = (MOST_STREAK, MOST_PACE, 0.0);
+            (sim.relaxed, sim.clock) = (relaxed, 60.0);
+            for _ in 0..(seconds / STEP) as u32 {
+                sim.step(Input::default());
+            }
+            (sim.pace, sim.streak)
+        };
+        assert_eq!(after(1.0, false), (4, 5));
+        // The quick bonus goes first, a step at a time, and the streak after.
+        assert_eq!(after(2.0, false), (3, 5));
+        assert_eq!(after(4.5, false), (2, 4));
+        assert_eq!(after(30.0, false), (1, 1));
+        // A relaxed game is in no rush.
+        assert_eq!(after(30.0, true), (4, 5));
     }
 
     /// Three of a colour with a ball of this kind on the end, joined to others.

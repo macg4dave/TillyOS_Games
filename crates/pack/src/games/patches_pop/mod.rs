@@ -472,15 +472,25 @@ impl PatchesPop {
             sim.clock.ceil().to_string()
         };
         write(&seconds, dial.x, dial.y + 12.0, 36.0, palette::INK);
+        let [quick, streak] = sim.bonuses_left();
+        // A line under each bonus shrinks until waiting takes a step off it.
+        let left = |y: f32, share: f32, colour: Color| {
+            if !sim.relaxed {
+                let width = 180.0 * share;
+                draw_rectangle(middle - width / 2.0, y, width, 5.0, colour);
+            }
+        };
         if sim.pace > 1 {
             draw::panel(Rect::new(34.0, 550.0, 228.0, 58.0), 20.0, palette::CORAL);
             let text = format!("Quick x{}", sim.pace);
-            write(&text, middle, 591.0, 34.0, palette::PAPER);
+            write(&text, middle, 587.0, 34.0, palette::PAPER);
+            left(596.0, quick, palette::PAPER);
         }
         if sim.streak > 1 {
             draw::panel(Rect::new(34.0, 622.0, 228.0, 64.0), 20.0, palette::GOLD);
             let text = format!("Streak x{}", sim.streak);
-            write(&text, middle, 666.0, 36.0, palette::INK);
+            write(&text, middle, 660.0, 36.0, palette::INK);
+            left(671.0, streak, palette::INK);
         }
         write("Next", NEXT.x, NEXT.y + 50.0, 24.0, palette::PAPER);
         self.points.draw(&kit.screen);

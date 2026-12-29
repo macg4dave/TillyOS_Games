@@ -21,7 +21,7 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 ![Patches aiming at a board of wool](crates/pack/linux/screenshots/patches-pop.png)
 
-Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most. Bounces off the walls, tight gaps and big drops earn extra.
+Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most, but both wear down while you wait to fire, the quick-shot bonus fastest. Bounces off the walls, tight gaps and big drops earn extra.
 
 Watch the cat clock: each time it runs out, another row comes down. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock and a shorter aiming guide than the last.
 
@@ -74,7 +74,7 @@ Each game starts with a choice:
 
 - **Continue** from the furthest board you have reached, in Patches Pop and Cable Tangle. It lasts until you win.
 - **Daily challenge** gives everyone the same start until midnight, Greenwich time, with a best score for the day.
-- **Relaxed** stops the cat clock and the quick-shot bonus, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
+- **Relaxed** stops the cat clock and the quick-shot bonus, and keeps your streak while you think, or in Wool Chase saves your hearts from bumps and falls. It keeps its own best score.
 
 There are nine badges to earn, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds.
 
