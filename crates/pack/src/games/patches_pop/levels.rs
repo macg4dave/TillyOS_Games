@@ -399,3 +399,32 @@ fn clump(board: &Board, place: Place, colours: usize, rng: &RandGenerator) -> us
         chance(rng, colours)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drawn_boards_match_on_both_sides_and_lose_nothing() {
+        for (number, level) in LEVELS.iter().enumerate() {
+            let Pattern::Drawn(Drawing { balls, lines }) = level.pattern else {
+                continue;
+            };
+            let palette: Vec<usize> = (0..level.colours).collect();
+            let known = |letter| letter == '.' || read(letter, &palette).is_some();
+            assert!(balls.chars().all(|ball| ball != '.' && known(ball)));
+            let (board, _) = lay_out(level, &RandGenerator::new());
+            for (row, line) in lines.iter().enumerate() {
+                assert_eq!(line.len(), board.row_length(row), "board {number}: {line}");
+                assert!(line.chars().eq(line.chars().rev()), "{number}: {line}");
+                assert!(line.chars().all(known), "board {number}: {line}");
+            }
+            let drawn = lines.concat().replace('.', "").len();
+            assert_eq!(
+                board.balls().count(),
+                drawn,
+                "board {number} has loose balls"
+            );
+        }
+    }
+}
