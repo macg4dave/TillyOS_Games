@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=TillyOS Game Pack
-Comment=Small, friendly games starring Ruby and Dusty
+Comment=Small, friendly games starring Ruby and her cats
 Exec=tillyos-games
 Icon=tillyos-games
 Terminal=false
