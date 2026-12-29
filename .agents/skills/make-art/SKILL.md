@@ -39,7 +39,7 @@ Games ask for poses by name, from `kit::cast`. `art/cast.png` shows them all, wi
 To add or replace a pose:
 
 1. Save the original in My_Mascots, as `games/sprites/<cat>-<pose>.png`.
-2. List it in `crates/artist/src/cast.rs` as an `Original`, with the width of the head from cheek to cheek and the middle of the body, in its own pixels. This gives every pose the same size of head. With no original yet, use a `StandIn`: a finished pose, leaned, stretched or painted over.
+2. List it in `crates/artist/src/cast.rs` as an `Original`, with the width of the head from cheek to cheek and the middle of the body, in its own pixels. This gives every pose the same size of head, which a test checks for Patches: adjust the width until it passes. With no original yet, use a `StandIn`: a finished pose, leaned, stretched or painted over.
 3. Make the pictures, then look at `art/cast.png`:
    ```sh
    cargo run -p artist -- cast ../My_Mascots

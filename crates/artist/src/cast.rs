@@ -88,8 +88,8 @@ const CATS: [Cat; 2] = [
                 "blink",
                 Original {
                     path: "games/sprites/patches-blink.png",
-                    head: 410.0,
-                    middle: 500.0,
+                    head: 436.0,
+                    middle: 466.0,
                 },
             ),
             (
@@ -120,7 +120,7 @@ const CATS: [Cat; 2] = [
                 "run-1",
                 Original {
                     path: "games/sprites/patches-run-1.png",
-                    head: 385.0,
+                    head: 407.0,
                     middle: 495.0,
                 },
             ),
@@ -128,7 +128,7 @@ const CATS: [Cat; 2] = [
                 "run-2",
                 Original {
                     path: "games/sprites/patches-run-2.png",
-                    head: 395.0,
+                    head: 404.0,
                     middle: 485.0,
                 },
             ),
@@ -136,7 +136,7 @@ const CATS: [Cat; 2] = [
                 "chase",
                 Original {
                     path: "games/sprites/patches-chase.png",
-                    head: 365.0,
+                    head: 396.0,
                     middle: 508.0,
                 },
             ),
@@ -144,7 +144,7 @@ const CATS: [Cat; 2] = [
                 "run-4",
                 Original {
                     path: "games/sprites/patches-run-4.png",
-                    head: 385.0,
+                    head: 360.0,
                     middle: 515.0,
                 },
             ),
@@ -152,7 +152,7 @@ const CATS: [Cat; 2] = [
                 "pounce",
                 Original {
                     path: "games/sprites/patches-pounce.png",
-                    head: 370.0,
+                    head: 344.0,
                     middle: 505.0,
                 },
             ),
@@ -160,8 +160,8 @@ const CATS: [Cat; 2] = [
                 "worried",
                 Original {
                     path: "games/sprites/patches-worried.png",
-                    head: 410.0,
-                    middle: 470.0,
+                    head: 436.0,
+                    middle: 466.0,
                 },
             ),
         ],
@@ -281,5 +281,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// How far apart the outer edges of what `wanted` picks out are, above `end`.
+    fn span(pose: &Pixmap, end: u32, wanted: fn(u8, u8, u8) -> bool) -> f32 {
+        let found = (0..end).flat_map(|y| (0..CELL).map(move |x| (x, y)));
+        let columns: Vec<u32> = found
+            .filter(|(x, y)| {
+                let pixel = pose.pixel(*x, *y).unwrap();
+                pixel.alpha() > 200 && wanted(pixel.red(), pixel.green(), pixel.blue())
+            })
+            .map(|(x, _)| x)
+            .collect();
+        (columns.iter().max().unwrap() - columns.iter().min().unwrap()) as f32
+    }
+
+    #[test]
+    fn patches_stays_the_same_size_from_pose_to_pose() {
+        let collar = |red, green, blue| red > 170 && green < 60 && blue < 70;
+        let ear = |red, green, blue| {
+            red > 215 && (111..165).contains(&green) && (111..175).contains(&blue)
+        };
+        let patches = CATS.iter().find(|cat| cat.name == "patches").unwrap();
+        for (name, _) in patches.poses {
+            let path = format!(
+                "{}/../../assets/pictures/patches/{name}.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let pose = Pixmap::load_png(path).unwrap();
+            if ["sit", "blink", "windup", "bat", "follow", "worried"].contains(name) {
+                let wide = span(&pose, CELL, collar);
+                assert!((wide - 38.0).abs() <= 1.0, "{name}: a collar of {wide}");
+            }
+            // Her ears lie flat when she worries. Her tongue is as pink as her
+            // ears, but lower than any of them.
+            if *name != "worried" {
+                let wide = span(&pose, first_row(&pose, collar) - 28, ear);
+                assert!((wide - 81.0).abs() <= 4.0, "{name}: ears {wide} apart");
+            }
+        }
+    }
+
+    /// The highest row with some of what `wanted` picks out.
+    fn first_row(pose: &Pixmap, wanted: fn(u8, u8, u8) -> bool) -> u32 {
+        let seen = |x, y| {
+            let pixel = pose.pixel(x, y).unwrap();
+            pixel.alpha() > 200 && wanted(pixel.red(), pixel.green(), pixel.blue())
+        };
+        (0..CELL).find(|y| (0..CELL).any(|x| seen(x, *y))).unwrap()
     }
 }
