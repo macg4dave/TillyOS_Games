@@ -101,7 +101,13 @@ mod tests {
 
     #[test]
     fn nothing_touches_the_edge_of_a_frame() {
-        for (name, rows) in [("wool", wool_frames(100).unwrap())] {
+        let prize =
+            |svg: String, size: (f32, f32)| vec![vec![paint(&svg, size, size.0 as u32).unwrap()]];
+        for (name, rows) in [
+            ("wool", wool_frames(100).unwrap()),
+            ("trophy", prize(prizes::trophy(), prizes::TROPHY)),
+            ("fish", prize(prizes::fish(), prizes::FISH)),
+        ] {
             for (row, frames) in rows.iter().enumerate() {
                 assert!(frames.len() <= COLUMNS);
                 for (column, picture) in frames.iter().enumerate() {
