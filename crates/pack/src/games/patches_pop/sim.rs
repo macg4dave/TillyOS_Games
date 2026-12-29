@@ -30,6 +30,18 @@ const QUICK_SHOT: f32 = 2.6;
 const MOST_PACE: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Skill {
+    /// Three or more wall bounces before popping.
+    TrickBank,
+    /// Two wall bounces before popping.
+    Bank,
+    /// Threaded past lower wool through a narrow gap.
+    TightGap,
+    /// Snapped an anchor and dropped five or more hanging balls.
+    Avalanche,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
     Fire,
     Bounce,
@@ -53,6 +65,8 @@ pub enum Event {
         at: Vec2,
         points: u32,
     },
+    /// A noteworthy skill shot, emitted right after `Scored`.
+    Skill(Skill),
     /// One of the last seconds before a new row.
     Tick,
     /// Another row pushed the rest down.
@@ -95,6 +109,10 @@ pub struct Sim {
     since_shot: f32,
     /// Whether the shot currently in the air was fired quickly.
     quick_shot: bool,
+    /// Wall bounces on the shot currently in the air.
+    bounces: u8,
+    /// Lowest `y` where the flying ball brushed close past another ball.
+    brushed_y: Option<f32>,
     /// Seconds until the next board, while an empty one is enjoyed.
     rest: f32,
     pub score: u32,
@@ -127,6 +145,8 @@ impl Sim {
             pace: 1,
             since_shot: QUICK_SHOT,
             quick_shot: false,
+            bounces: 0,
+            brushed_y: None,
             rest: 0.0,
             score: start.score,
             relaxed: start.relaxed,
@@ -211,6 +231,8 @@ impl Sim {
         if input.fire && self.ready() {
             self.quick_shot = self.since_shot <= QUICK_SHOT;
             self.since_shot = 0.0;
+            self.bounces = 0;
+            self.brushed_y = None;
             self.flying = Some((Flight::new(self.angle), self.loaded));
             self.loaded = self.next;
             self.next = self.deal();
@@ -254,12 +276,16 @@ impl Sim {
         };
         for _ in 0..HOPS_IN_A_STEP {
             if flight.hop() {
+                self.bounces = self.bounces.saturating_add(1);
                 self.events.push(Event::Bounce);
             }
             if self.board.stops(flight.at) {
                 self.flying = None;
                 self.land(flight.at, colour);
                 return;
+            }
+            if self.board.near_ball(flight.at, 2.0 * R * 1.25) {
+                self.brushed_y = Some(self.brushed_y.map_or(flight.at.y, |y| y.max(flight.at.y)));
             }
         }
         self.flying = Some((flight, colour));
@@ -340,6 +366,21 @@ impl Sim {
             * self.pace;
         self.score += points;
         self.events.push(Event::Scored { at, points });
+        let tight_gap = self.brushed_y.is_some_and(|y| y - at.y >= 2.0 * R);
+        let skill = if self.bounces >= 3 {
+            Some(Skill::TrickBank)
+        } else if outcome.dropped.len() >= 5 {
+            Some(Skill::Avalanche)
+        } else if tight_gap {
+            Some(Skill::TightGap)
+        } else if self.bounces == 2 {
+            Some(Skill::Bank)
+        } else {
+            None
+        };
+        if let Some(skill) = skill {
+            self.events.push(Event::Skill(skill));
+        }
     }
 
     fn add_row(&mut self) {

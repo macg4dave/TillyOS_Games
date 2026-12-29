@@ -13,7 +13,7 @@ use kit::{
 };
 use levels::BOARDS;
 use macroquad::prelude::*;
-use sim::{Event, Input, Sim};
+use sim::{Event, Input, Sim, Skill};
 
 pub const INFO: GameInfo = GameInfo {
     id: "patches-pop",
@@ -65,37 +65,56 @@ const GRAVITY: f32 = 1900.0;
 /// Seconds spent aiming when the game plays itself.
 const DEMO_WAIT: f32 = 0.5;
 
+const SMALL_CHEERS: &[&str] = &[
+    "Not bad!",
+    "Boop!",
+    "Soft paws!",
+    "Steady on!",
+    "Tidy shot!",
+    "Easy peasy!",
+    "Little pop.",
+    "Cute shot.",
+    "Gentle tap.",
+    "Warming up.",
+    "Good start.",
+    "One by one.",
+    "Ooh, neat.",
+    "Pat pat.",
+    "Calm and steady.",
+    "Keep going!",
+    "Tiny pop!",
+    "Nice and easy.",
+    "That's a start.",
+    "Little nibble.",
+];
+
 const NICE_CHEERS: &[&str] = &[
     "Nice, Patches!",
     "Good paw!",
-    "Tidy shot!",
     "Smooth!",
-    "Not bad!",
     "Clean pop!",
     "Bell-issimo!",
     "Ooh, cheeky!",
     "Right on!",
     "Snappy!",
     "Sweet aim!",
-    "Boop!",
     "Pop goes wool!",
     "Cracking!",
     "Spot on!",
-    "Soft paws!",
     "Nailed it!",
     "Too smooth!",
     "Lovely stuff!",
     "First try!",
     "Ding ding!",
     "Top-notch!",
-    "Steady on!",
     "Bosh!",
     "Proper job!",
     "Slick!",
-    "Easy peasy!",
     "Paw-some!",
     "Sharp eyes!",
     "Boom!",
+    "Feline fine!",
+    "Style points!",
 ];
 
 const GREAT_CHEERS: &[&str] = &[
@@ -120,12 +139,10 @@ const GREAT_CHEERS: &[&str] = &[
     "Top bin!",
     "Brilliant!",
     "Pro gamer!",
-    "Style points!",
     "1-UP!",
     "Level up!",
     "Chef's kiss!",
     "Gold bell luck!",
-    "Feline fine!",
     "Clutch shot!",
     "Strike!",
     "Bullseye!",
@@ -133,30 +150,94 @@ const GREAT_CHEERS: &[&str] = &[
 
 const HUGE_CHEERS: &[&str] = &[
     "Go Patches!",
-    "Unstoppable!",
-    "Legend!",
     "KO!",
     "MVP!",
     "Ultra combo!",
-    "Mind blown!",
-    "Godlike!",
     "Wool-d class!",
-    "Jaw dropped!",
-    "Absolute unit!",
     "Monster pop!",
-    "Built different!",
     "New PB!",
     "Grand slam!",
-    "Giga-cat!",
     "Show-off!",
     "Paws of fury!",
-    "Hall of fame!",
     "Maximum purr!",
-    "No way!",
-    "Unreal!",
     "Boss move!",
     "Touchdown!",
     "Certified pro!",
+    "What a chain!",
+    "Huge drop!",
+    "Massive pop!",
+    "Sensational!",
+];
+
+const EPIC_CHEERS: &[&str] = &[
+    "Unstoppable!",
+    "Legend!",
+    "Mind blown!",
+    "Godlike!",
+    "Jaw dropped!",
+    "Absolute unit!",
+    "Built different!",
+    "Giga-cat!",
+    "Hall of fame!",
+    "No way!",
+    "Unreal!",
+    "Are you seeing this?!",
+    "Total wipeout!",
+    "Purr-fect storm!",
+    "Legendary chain!",
+    "Patches the GOAT!",
+    "Off the charts!",
+    "World record?!",
+];
+
+const TRICK_BANK_CHEERS: &[&str] = &[
+    "Triple bank!",
+    "Pinball wizard!",
+    "Ricochet!",
+    "Trick shot!",
+    "Angle master!",
+    "Geometry!",
+    "Off the walls!",
+    "Billiard pro!",
+    "What a bounce!",
+    "3-wall bank!",
+];
+
+const BANK_CHEERS: &[&str] = &[
+    "Double bank!",
+    "Off the wall!",
+    "Sneaky angle!",
+    "Banked it!",
+    "Clean ricochet!",
+    "Calculated!",
+    "Sharp angle!",
+    "Snooker shot!",
+];
+
+const TIGHT_GAP_CHEERS: &[&str] = &[
+    "Thread the needle!",
+    "Tight squeeze!",
+    "Right through!",
+    "How'd that fit?!",
+    "Needle eye!",
+    "Squeezed in!",
+    "Laser aim!",
+    "Pixel perfect!",
+    "Through the gap!",
+    "Precision!",
+];
+
+const AVALANCHE_CHEERS: &[&str] = &[
+    "Avalanche!",
+    "Timber!",
+    "Dropped the lot!",
+    "Rain of wool!",
+    "Anchor snapped!",
+    "Gravity wins!",
+    "Down they go!",
+    "Chain reaction!",
+    "Clean cut!",
+    "Wool waterfall!",
 ];
 
 const CLEAR_CHEERS: &[&str] = &[
@@ -277,12 +358,20 @@ impl PatchesPop {
                 self.points.add_score(at, points);
                 self.best_shot = self.best_shot.max(points);
                 match points {
-                    0..100 => {}
-                    100..200 => self.ruby.cheer_from(NICE_CHEERS),
-                    200..400 => self.ruby.cheer_from(GREAT_CHEERS),
-                    _ => self.ruby.cheer_from(HUGE_CHEERS),
+                    0 => {}
+                    1..60 => self.ruby.cheer_from(SMALL_CHEERS),
+                    60..150 => self.ruby.cheer_from(NICE_CHEERS),
+                    150..300 => self.ruby.cheer_from(GREAT_CHEERS),
+                    300..600 => self.ruby.cheer_from(HUGE_CHEERS),
+                    _ => self.ruby.cheer_from(EPIC_CHEERS),
                 }
             }
+            Event::Skill(skill) => self.ruby.cheer_from(match skill {
+                Skill::TrickBank => TRICK_BANK_CHEERS,
+                Skill::Bank => BANK_CHEERS,
+                Skill::TightGap => TIGHT_GAP_CHEERS,
+                Skill::Avalanche => AVALANCHE_CHEERS,
+            }),
             Event::Tick => kit.sounds.play(Sound::Tick),
             Event::Row => {
                 kit.screen.shake(6.0);

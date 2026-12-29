@@ -175,12 +175,17 @@ impl Board {
         if at.y <= TOP + R {
             return true;
         }
+        self.near_ball(at, 2.0 * R * TOUCH)
+    }
+
+    /// Whether any ball on the board is closer than `reach` to `at`.
+    pub fn near_ball(&self, at: Vec2, reach: f32) -> bool {
         // Only the rows beside it can be near enough to touch.
-        let above = ((at.y - TOP - R) / ROW_HEIGHT) as usize;
+        let above = ((at.y - TOP - R).max(0.0) / ROW_HEIGHT) as usize;
         (above.saturating_sub(1)..(above + 3).min(ROWS)).any(|row| {
             (0..self.row_length(row)).any(|column| {
                 let place = (row, column);
-                self.get(place).is_some() && self.middle(place).distance(at) < 2.0 * R * TOUCH
+                self.get(place).is_some() && self.middle(place).distance(at) < reach
             })
         })
     }
