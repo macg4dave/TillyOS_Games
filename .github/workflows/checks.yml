@@ -1,9 +1,18 @@
 name: Checks
 # The same checks as the run-checks skill, on the same kind of processor as the
-# laptop. A look at the running game still needs a person.
+# laptop. The only workflow for an ordinary change, so keep it quick. A look at
+# the running game still needs a person.
 on:
   push:
     branches: [main]
+    # Nothing here reaches a player.
+    paths-ignore:
+      - README.md
+      - AGENTS.md
+      - CLAUDE.md
+      - ".agents/**"
+      - ".claude/**"
+      - "art/**"
   pull_request:
 permissions:
   contents: read

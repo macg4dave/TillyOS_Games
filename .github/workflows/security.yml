@@ -8,6 +8,12 @@ name: Security checks
 on:
   push:
     branches: [main]
+    # Only what these jobs look at. New advisories are caught every week.
+    paths:
+      - ".github/**"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - deny.toml
   pull_request:
   schedule:
     - cron: "17 4 * * 1"

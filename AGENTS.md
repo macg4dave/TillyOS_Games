@@ -70,15 +70,15 @@ People install these games and keep their scores, so:
 
 - **Never lose a player's saves.** Do not rename or reuse a game or badge `id`, or anything else `kit` saves under. If a saved value must change its meaning, read the old one too.
 - Keep the command line options working. Add new ones to `--help` and the manual page.
-- Tell players about changes they will notice in `crates/pack/linux/changelog`, in their words.
-- A `v*` tag publishes a release to everyone. Only the owner decides when. The steps are under *Release it* in `README.md`. Before one, run `git grep Placeholder:` and tell the owner which pictures are still temporary.
+- Say in the commit message what players will notice. The `release` skill turns that into `crates/pack/linux/changelog`, in their words. Do not add to an entry that is already released.
+- A `v*` tag publishes a release to everyone, and only the owner decides when. "Make this v1.1" is that decision: follow the `release` skill to the end.
 
 ## Working with the owner
 
 - They write short, informal messages. Work out what they mean, do it, and say in a line how you took it if it could mean something else.
 - Reply in plain words: what changed, what they need to do, and what was not checked.
 - Ask before anything that costs them money or allowance, or that others will see. Decide the rest yourself.
-- Do not commit, push, tag, publish or install packages unless they ask. Leave the neighbouring TillyOS repository alone unless they ask.
+- Do not commit, push, tag, publish or install packages unless they ask. Asking for a version is asking for all but installing. Leave the neighbouring TillyOS repository alone unless they ask.
 
 ## Skills
 
@@ -91,3 +91,4 @@ Follow the one that fits. Edit the copy in `.agents/skills`: the files in `.clau
 | `request-art` | A game needs a picture that is missing, temporary or could be better |
 | `make-art` | Before touching any picture |
 | `run-checks` | Once a change is complete, not after every edit. A build that works does not show that a game looks right |
+| `release` | The owner names a version to make, or asks for a release |

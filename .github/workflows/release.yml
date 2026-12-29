@@ -1,22 +1,21 @@
 name: Build and release
 # Builds, tests and installs the Debian 13 (trixie) packages for arm64 and
-# amd64, and plays each game for a moment, on every pull request and push to
-# main that can change them. A v* tag also publishes them as a GitHub release.
+# amd64, and plays each game for a moment. This is slow, so an ordinary push to
+# main gets only the Checks workflow. The release skill starts this one by hand,
+# then pushes a v* tag, which also publishes the packages as a GitHub release.
 # The TillyOS APT archive is published from the TillyOS repository.
 on:
   push:
-    branches: [main]
-    # GitHub ignores this list for tags, so a release is always built.
-    paths-ignore: &not-packaged
+    tags: ["v*"]
+  pull_request:
+    # Nothing here reaches a player.
+    paths-ignore:
       - README.md
       - AGENTS.md
       - CLAUDE.md
       - ".agents/**"
       - ".claude/**"
       - "art/**"
-    tags: ["v*"]
-  pull_request:
-    paths-ignore: *not-packaged
   workflow_dispatch:
 permissions:
   contents: read

@@ -116,10 +116,11 @@ sudo apt install ./target/debian/tillyos-games_*.deb
 
 ### Release it
 
-1. Change the version in `Cargo.toml`, and add an entry to `crates/pack/linux/changelog`.
-2. Once the checks pass on `main`, push a matching tag, such as `v0.9.0`.
+Ask a coding agent to "make this v1.1", or follow the [release steps](.agents/skills/release/SKILL.md) yourself.
 
-GitHub then tests and builds the packages, plays each game for a moment, and publishes the packages with their checksums. The newest changelog entry becomes the release notes. It stops if the tag, `Cargo.toml` and changelog do not agree. To check that a download was built there, with GitHub's own `gh` 2.49 or later (Debian 13 has an older one):
+An ordinary push to `main` gets only the quick checks, and one that changes only text gets none. A release gets everything: GitHub tests and builds the packages, installs them, plays each game for a moment, and publishes them with their checksums.
+
+To check that a download was built there, with GitHub's own `gh` 2.49 or later (Debian 13 has an older one):
 
 ```sh
 gh attestation verify tillyos-games_*.deb --repo macg4dave/TillyOS_Games
