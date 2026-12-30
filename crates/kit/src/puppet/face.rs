@@ -33,14 +33,13 @@ pub const HAPPY: Face = Face {
     eyes: OPEN,
     iris: 1.0,
     gaze: (0.0, 0.0),
-    mouth: "open mouth",
+    mouth: "smile",
 };
 
 pub const CONTENT: Face = Face {
     name: "content",
     eyes: SHUT,
     iris: 0.0,
-    mouth: "smile",
     ..HAPPY
 };
 
@@ -56,6 +55,7 @@ pub const LAUGH: Face = Face {
     name: "laugh",
     eyes: LAUGHING,
     iris: 0.0,
+    mouth: "open mouth",
     ..HAPPY
 };
 
@@ -64,6 +64,18 @@ pub const FACES: [Face; 4] = [HAPPY, CONTENT, WORRIED, LAUGH];
 impl Face {
     pub fn looking(self, gaze: (f32, f32)) -> Face {
         Face { gaze, ..self }
+    }
+
+    /// Opens a smile for a while, now and then. It keeps another time than her
+    /// blinks, so that the two do not always come together.
+    pub fn beaming(self, clock: f32) -> Face {
+        if self.mouth == HAPPY.mouth && clock.rem_euclid(7.3) > 5.3 {
+            return Face {
+                mouth: LAUGH.mouth,
+                ..self
+            };
+        }
+        self
     }
 
     /// Shuts open eyes for a moment, now and then.
@@ -109,5 +121,15 @@ mod tests {
         assert!((10..25).contains(&shut(HAPPY)));
         assert!((10..25).contains(&shut(WORRIED)));
         assert_eq!(shut(LAUGH), 0);
+    }
+
+    #[test]
+    fn her_smile_opens_now_and_then_but_is_mostly_closed() {
+        let open = |face: Face| {
+            let moments = (0..7300).map(|at| face.beaming(at as f32 / 100.0));
+            moments.filter(|now| now.mouth == LAUGH.mouth).count()
+        };
+        assert!((1000..3000).contains(&open(HAPPY)));
+        assert_eq!(open(WORRIED), 0);
     }
 }

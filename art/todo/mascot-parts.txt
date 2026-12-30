@@ -10,7 +10,8 @@ several at a time.
 ONE PART
 Attach the part as it is now, for its SHAPE AND PLACE, and one clean picture of
 the mascot for her LOOKS:
-  dusty    games/sprites/run-3.png in My_Mascots
+  dusty    dusty/plant.png in My_Mascots, cropped to her, without the plant. Her
+           mouth is right there. Most others have a fang, which is wrong
   patches  patches/patches-360.jpg
   ruby     ruby/ruby-standing.jpg
 
@@ -34,7 +35,9 @@ PROMPT (put her "AI Prompt Block" from CHARACTER.md first, without its pose)
           corner, no iris. iris: the iris and pupil alone, with one highlight at
           the upper left. shut: one thick curve that dips. laughing: one thick
           curve that rises
-  mouths  The mouth only, turned slightly right
+  mouths  The mouth only, turned slightly right, with no teeth or fang.
+          open-mouth: an open smile with a pink tongue. The others: one closed
+          line
   bodies  The body only: no head, legs, arms or tail. The sitting one of a cat
           has the folded hind leg and paw
   limbs   One leg or arm only, quite straight, pointing straight down, paw or
@@ -60,3 +63,4 @@ CHECK
   - Legs and tail quite straight. No foot begins higher than two thirds of the
     way down its leg
   - No green inside a part, and no shadow
+  - No teeth or fang in a mouth of Dusty

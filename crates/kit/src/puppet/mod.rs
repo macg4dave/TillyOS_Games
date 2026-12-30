@@ -135,8 +135,6 @@ struct Features {
     irises: [f32; 2],
     /// How far they move from there, at most.
     roam: (f32, f32),
-    /// Scale of the eyes and irises on this head.
-    eye_scale: f32,
     mouth: (f32, f32),
 }
 

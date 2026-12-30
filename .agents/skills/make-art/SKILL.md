@@ -22,6 +22,7 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 
 - The pose must read as a solid black silhouette, at the size it is drawn.
 - A bump looks comic, never injured.
+- Dusty never shows teeth or a fang. Her mouth is a small closed smile in most pictures, and an open smile with a pink tongue only now and then: `CHARACTER.md` says when. Older pictures of her get this wrong, so say which mouth it is in every prompt, and turn down any picture with a tooth. A test checks her parts.
 - Finished art is new: do not cut up, trace, warp or paint over a reference. An original picture may be used as it is, resized, cropped or without its background.
 - Do not imitate a living artist, a studio or a character from elsewhere.
 

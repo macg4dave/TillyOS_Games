@@ -83,6 +83,7 @@ pub fn add(from: &str, mascot: &str, names: &[&str]) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kit::puppet::Kind;
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -119,5 +120,21 @@ mod tests {
         let of = |puppet: &'static Puppet| puppet.parts.iter().map(|part| card(puppet, part));
         let used: BTreeSet<_> = ALL.into_iter().flat_map(of).collect();
         assert_eq!(found, used);
+    }
+
+    #[test]
+    fn dusty_shows_no_teeth_when_she_smiles() {
+        let dusty = &kit::puppet::cats::DUSTY;
+        let mouths = dusty.parts.iter().filter(|part| part.kind == Kind::Mouth);
+        for part in mouths {
+            let picture = Pixmap::load_png(card(dusty, part)).unwrap();
+            let teeth = picture.pixels().iter().filter(|pixel| {
+                let colour = pixel.demultiply();
+                let [red, green, blue] = [colour.red(), colour.green(), colour.blue()];
+                colour.alpha() > 200 && red.min(green).min(blue) > 225
+            });
+            let seen = teeth.count();
+            assert!(seen < 20, "{}: {seen} pixels of tooth", part.name);
+        }
     }
 }

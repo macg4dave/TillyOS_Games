@@ -66,7 +66,6 @@ pub fn head() -> String {
 <path d="{HEAD}" fill="#DE9A2E"/><g clip-path="url(#head)"><ellipse cx="222" cy="196" rx="146" ry="136" fill="#FFD166"/><path d="M129 214C124 158 160 114 226 108" fill="none" stroke="#FFF3C9" stroke-width="9" stroke-linecap="round"/></g><path d="{HEAD}" fill="none" stroke="#0E0810" stroke-width="10" stroke-linejoin="round"/>
 <path d="M176 112C190 72 226 44 282 46C266 56 260 66 262 78C286 72 308 80 322 100C300 98 288 108 282 130C272 118 262 118 254 144C244 124 232 122 222 142C214 124 200 114 176 112Z" fill="#F2B845" stroke="#0E0810" stroke-width="8" stroke-linejoin="round"/><path d="M198 100C210 76 230 60 256 55" fill="none" stroke="#FFF3C9" stroke-width="6" stroke-linecap="round"/>
 {whiskers}{eyes}
-<path d="M210 282Q240 294 270 282C270 316 258 332 240 332C222 332 210 316 210 282Z" fill="#972A33" stroke="#0E0810" stroke-width="6" stroke-linejoin="round"/><path d="M222 319Q240 296 258 319Q250 329 240 329Q230 329 222 319Z" fill="#FB7F8B"/><path d="M217 286L223 301L230 288Z" fill="#FFF"/>
 <path d="M200 274Q222 294 240 272Q258 294 280 274" fill="none" stroke="#0E0810" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M228 257Q240 251 252 257Q250 268 240 273Q230 268 228 257Z" fill="#FC7C92" stroke="#0E0810" stroke-width="5" stroke-linejoin="round"/>"##
     )
 }
@@ -125,4 +124,16 @@ fn fish() -> String {
 <path d="M74 238Q116 258 158 240C154 276 134 290 114 284C94 278 80 262 74 238Z" fill="#972A33" stroke="#0E0810" stroke-width="8" stroke-linejoin="round"/><path d="M98 268Q120 250 142 268Q130 281 116 279Q106 276 98 268Z" fill="#FB7F8B"/>
 </svg>"##
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dustys_trophy_has_a_closed_mouth() {
+        let [mouth, tongue] = ["#972A33", "#FB7F8B"];
+        let head = head();
+        assert!(!head.contains(mouth) && !head.contains(tongue));
+    }
 }

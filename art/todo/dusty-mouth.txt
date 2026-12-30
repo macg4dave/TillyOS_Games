@@ -1,0 +1,25 @@
+DUSTY SITTING, WITH A CLOSED SMILE
+
+Why
+  Dusty's mouth is closed in most pictures, and she never shows teeth. Cable
+  Tangle shows her sitting most of the time, in an older picture with her mouth
+  open and a fang. Her leap may keep its open smile.
+
+References (My_Mascots)
+  Read dusty/CHARACTER.md. Attach dusty/plant.png cropped to her, without the
+  plant. Do not attach dusty/sitting2.png: generators copy its mouth.
+
+Prompt (put her "AI Prompt Block" first)
+  Dusty sitting, three-quarters to the right, tail curled up beside her, looking
+  up and to the right. Her mouth is fully closed in a small curved smile, with
+  no teeth, fang or tongue. Whole cat with space all round, plain flat bright
+  green background. No shadow, text or scenery.
+
+Check
+  - Her mouth is closed. If not, it fails, however good the rest is
+  - Everything in CHARACTER.md, and four legs and one tail
+
+Files
+  My_Mascots dusty/sitting-smile.png. Name it in crates/artist/src/cast.rs in
+  place of dusty/sitting2.png, and add it to the closed-mouth references in
+  dusty/CHARACTER.md.

@@ -4,7 +4,7 @@ use super::level::Thing;
 use super::sim::{DUSTY_X, Sim};
 use kit::draw::{self, Bend};
 use kit::palette;
-use kit::puppet::cats::{LEAP, RUN};
+use kit::puppet::cats::{DUSTY_LEAP as LEAP, DUSTY_RUN as RUN};
 use kit::puppet::face::{Face, HAPPY, LAUGH, WORRIED};
 use kit::puppet::{Doll, Pose};
 use macroquad::prelude::*;
@@ -115,7 +115,8 @@ fn face(sim: &Sim, gaze: Vec2, clock: f32) -> Face {
         // Her eyes go round with the stars.
         WORRIED.looking(Vec2::from_angle(clock * -5.5).into())
     } else {
-        HAPPY.looking(gaze.into()).blinking(clock)
+        let happy = HAPPY.looking(gaze.into());
+        happy.beaming(clock).blinking(clock)
     }
 }
 
@@ -226,6 +227,17 @@ mod tests {
         assert_eq!(name(&sim), "worried");
         sim.zoomies = 1.0;
         assert_eq!(name(&sim), "laugh");
+    }
+
+    #[test]
+    fn her_mouth_changes_from_time_to_time_as_she_runs() {
+        let sim = start();
+        let mouth = |tenth: u8| face(&sim, Vec2::X, f32::from(tenth) / 10.0).mouth;
+        let changes = (1..=200).filter(|at| mouth(*at) != mouth(at - 1)).count();
+        assert!(
+            (3..=8).contains(&changes),
+            "{changes} changes in 20 seconds"
+        );
     }
 
     #[test]

@@ -5,16 +5,68 @@ use super::{Action, Body, Features, Kind, Limb, Part, Pose, Puppet, Tail, eye, h
 pub const DUSTY: Puppet = Puppet {
     name: "dusty",
     picture: include_bytes!("../../../../assets/pictures/parts/dusty.png"),
+    parts: DUSTY_PARTS,
     features: Features {
-        eyes: [(-10.0, 39.0), (26.5, 40.0)],
-        irises: [2.0, 0.0],
-        roam: (3.0, 2.5),
-        eye_scale: 1.18,
-        mouth: (14.5, 16.5),
+        eyes: [(-5.0, 36.5), (27.5, 37.5)],
+        irises: [2.5, 1.0],
+        roam: (2.5, 1.2),
+        mouth: (14.5, 15.5),
     },
     far_tone: 0.72,
+    actions: DUSTY_ACTIONS,
     ..CAT
 };
+
+const DUSTY_PARTS: &[Part] = &[
+    head("ears up", 92.0, 67.0),
+    head("ears back", 92.0, 67.0),
+    eye("open left"),
+    eye("open right"),
+    eye("iris left"),
+    eye("iris right"),
+    eye("shut left"),
+    eye("shut right"),
+    eye("laughing left"),
+    eye("laughing right"),
+    mouth("open mouth"),
+    mouth("smile"),
+    mouth("worried mouth"),
+    Part {
+        name: "long",
+        kind: Kind::Body,
+        way: 0.0,
+        long: 74.0,
+        wide: 42.0,
+    },
+    Part {
+        name: "sitting",
+        kind: Kind::Body,
+        way: 78.0,
+        long: 68.0,
+        wide: 56.0,
+    },
+    Part {
+        name: "front leg",
+        kind: Kind::Limb,
+        way: -90.0,
+        long: 71.0,
+        wide: 34.0,
+    },
+    Part {
+        name: "back leg",
+        kind: Kind::Limb,
+        way: -90.0,
+        long: 71.0,
+        wide: 34.0,
+    },
+    Part {
+        name: "tail",
+        kind: Kind::Tail,
+        way: 180.0,
+        long: 92.0,
+        wide: 40.0,
+    },
+];
 
 /// Games draw her smaller than Dusty.
 pub const PATCHES: Puppet = Puppet {
@@ -119,7 +171,6 @@ const CAT: Puppet = Puppet {
         eyes: [(-12.0, 38.0), (26.0, 39.0)],
         irises: [2.0, 0.0],
         roam: (3.0, 2.5),
-        eye_scale: 1.0,
         mouth: (16.0, 13.0),
     },
     far_tone: 1.0,
@@ -461,6 +512,258 @@ pub const LEAP: Action = Action {
 
 const ACTIONS: &[&Action] = &[
     &STANDING, &WALK, &SITTING, &WAVE, &STRETCH, &COWER, &RUN, &LEAP,
+];
+
+/// Dusty stands taller on longer, slimmer legs than `CAT`.
+const DUSTY_STAND: Pose = Pose {
+    hips: (-36.0, 62.0),
+    near: [Some((24.0, 0.0)), Some((-35.0, 0.0))],
+    far: [Some((38.0, 0.0)), Some((-21.0, 0.0))],
+    ..STAND
+};
+
+const DUSTY_REACH: Pose = Pose {
+    near: [Some((42.0, 0.0)), Some((-35.0, 0.0))],
+    far: [Some((54.0, 0.0)), Some((-21.0, 0.0))],
+    ..DUSTY_STAND
+};
+
+const fn dusty_bound(
+    [high, lean, arch]: [f32; 3],
+    near: [(f32, f32); 2],
+    far: [(f32, f32); 2],
+    tail: f32,
+) -> (u8, Pose) {
+    let pose = Pose {
+        hips: (-36.0, high),
+        lean,
+        arch,
+        nod: lean * 0.3,
+        near: [Some(near[0]), Some(near[1])],
+        far: [Some(far[0]), Some(far[1])],
+        tail: [tail, 50.0 - tail * 0.4, 60.0 - tail],
+        ..DUSTY_STAND
+    };
+    (1, pose)
+}
+
+const DUSTY_GALLOP: [(u8, Pose); 12] = [
+    dusty_bound(
+        [63.0, -4.0, 6.0],
+        [(20.0, 12.0), (-14.0, 0.0)],
+        [(34.0, 14.0), (2.0, 6.0)],
+        45.0,
+    ),
+    dusty_bound(
+        [62.0, 2.0, 4.0],
+        [(32.0, 20.0), (-45.0, 0.0)],
+        [(46.0, 24.0), (-10.0, 0.0)],
+        38.0,
+    ),
+    dusty_bound(
+        [63.0, 8.0, 1.0],
+        [(52.0, 26.0), (-70.0, 6.0)],
+        [(64.0, 30.0), (-41.0, 0.0)],
+        30.0,
+    ),
+    dusty_bound(
+        [67.0, 10.0, -1.0],
+        [(68.0, 28.0), (-86.0, 14.0)],
+        [(78.0, 32.0), (-65.0, 8.0)],
+        22.0,
+    ),
+    dusty_bound(
+        [71.0, 6.0, -3.0],
+        [(76.0, 22.0), (-88.0, 18.0)],
+        [(84.0, 26.0), (-76.0, 16.0)],
+        18.0,
+    ),
+    dusty_bound(
+        [72.0, 0.0, -3.0],
+        [(72.0, 12.0), (-82.0, 22.0)],
+        [(80.0, 16.0), (-78.0, 22.0)],
+        20.0,
+    ),
+    dusty_bound(
+        [71.0, -6.0, -1.0],
+        [(58.0, 4.0), (-68.0, 22.0)],
+        [(72.0, 10.0), (-72.0, 24.0)],
+        28.0,
+    ),
+    dusty_bound(
+        [70.0, -10.0, 2.0],
+        [(42.0, 0.0), (-52.0, 20.0)],
+        [(58.0, 4.0), (-58.0, 22.0)],
+        38.0,
+    ),
+    dusty_bound(
+        [69.0, -12.0, 5.0],
+        [(11.0, 0.0), (-38.0, 18.0)],
+        [(44.0, 0.0), (-44.0, 20.0)],
+        48.0,
+    ),
+    dusty_bound(
+        [69.0, -11.0, 8.0],
+        [(-8.0, 6.0), (-28.0, 12.0)],
+        [(13.0, 0.0), (-32.0, 16.0)],
+        54.0,
+    ),
+    dusty_bound(
+        [67.0, -9.0, 9.0],
+        [(-4.0, 12.0), (-18.0, 10.0)],
+        [(-4.0, 8.0), (-14.0, 14.0)],
+        56.0,
+    ),
+    dusty_bound(
+        [65.0, -7.0, 8.0],
+        [(8.0, 12.0), (-4.0, 5.0)],
+        [(14.0, 14.0), (0.0, 11.0)],
+        52.0,
+    ),
+];
+
+const DUSTY_JUMP: [(u8, Pose); 3] = [
+    (
+        3,
+        Pose {
+            hips: (-27.0, 58.0),
+            lean: 24.0,
+            nod: 4.0,
+            near: [Some((66.0, 64.0)), Some((-58.0, 2.0))],
+            far: [Some((76.0, 70.0)), Some((-48.0, 2.0))],
+            tail: [-55.0, -20.0, 60.0],
+            ..DUSTY_STAND
+        },
+    ),
+    (
+        3,
+        Pose {
+            hips: (-27.0, 68.0),
+            lean: 4.0,
+            arch: 3.0,
+            near: [Some((66.0, 22.0)), Some((-58.0, 12.0))],
+            far: [Some((76.0, 26.0)), Some((-44.0, 10.0))],
+            tail: [25.0, 40.0, 50.0],
+            ..DUSTY_STAND
+        },
+    ),
+    (
+        1,
+        Pose {
+            hips: (-30.0, 80.0),
+            lean: -18.0,
+            arch: 1.0,
+            nod: -2.0,
+            near: [Some((50.0, 2.0)), Some((-68.0, 28.0))],
+            far: [Some((62.0, 6.0)), Some((-58.0, 34.0))],
+            tail: [60.0, 90.0, 70.0],
+            ..DUSTY_STAND
+        },
+    ),
+];
+
+const DUSTY_STANDING: Action = Action {
+    name: "stand",
+    looping: false,
+    stride: 0.0,
+    keys: &[(1, DUSTY_STAND)],
+};
+
+const fn dusty_step(rise: f32, near: [f32; 2], far: [f32; 2], up: [f32; 4]) -> Pose {
+    Pose {
+        hips: (-36.0, 61.0 + rise),
+        nod: rise,
+        near: [Some((near[0], up[0])), Some((near[1], up[1]))],
+        far: [Some((far[0], up[2])), Some((far[1], up[3]))],
+        tail: [40.0 + rise * 6.0, 90.0, 60.0 - rise * 12.0],
+        ..DUSTY_STAND
+    }
+}
+
+const DUSTY_WALK: Action = Action {
+    name: "walk",
+    looping: true,
+    stride: 7.0,
+    keys: &[
+        (
+            1,
+            dusty_step(0.0, [36.0, -50.0], [14.0, -16.0], [0.0, 6.0, 0.0, 0.0]),
+        ),
+        (
+            1,
+            dusty_step(1.0, [29.0, -32.0], [7.0, -23.0], [0.0, 10.0, 0.0, 0.0]),
+        ),
+        (
+            1,
+            dusty_step(1.5, [22.0, -20.0], [10.0, -30.0], [0.0, 0.0, 6.0, 0.0]),
+        ),
+        (
+            1,
+            dusty_step(1.0, [15.0, -27.0], [28.0, -37.0], [0.0, 0.0, 10.0, 0.0]),
+        ),
+        (
+            1,
+            dusty_step(0.0, [8.0, -34.0], [42.0, -32.0], [0.0, 0.0, 0.0, 6.0]),
+        ),
+        (
+            1,
+            dusty_step(1.0, [1.0, -41.0], [35.0, -14.0], [0.0, 0.0, 0.0, 10.0]),
+        ),
+        (
+            1,
+            dusty_step(1.5, [4.0, -48.0], [28.0, -2.0], [6.0, 0.0, 0.0, 0.0]),
+        ),
+        (
+            1,
+            dusty_step(1.0, [22.0, -55.0], [21.0, -9.0], [10.0, 0.0, 0.0, 0.0]),
+        ),
+    ],
+};
+
+const DUSTY_STRETCH: Action = Action {
+    name: "stretch",
+    looping: false,
+    stride: 0.0,
+    keys: &[
+        (4, DUSTY_REACH),
+        (
+            6,
+            Pose {
+                hips: (-36.0, 70.0),
+                lean: -22.0,
+                arch: -5.0,
+                nod: 6.0,
+                tail: [70.0, 110.0, 70.0],
+                ..DUSTY_REACH
+            },
+        ),
+        (1, DUSTY_REACH),
+    ],
+};
+
+pub const DUSTY_RUN: Action = Action {
+    name: "run",
+    looping: true,
+    stride: 31.0,
+    keys: &DUSTY_GALLOP,
+};
+
+pub const DUSTY_LEAP: Action = Action {
+    name: "leap",
+    looping: false,
+    stride: 0.0,
+    keys: &DUSTY_JUMP,
+};
+
+const DUSTY_ACTIONS: &[&Action] = &[
+    &DUSTY_STANDING,
+    &DUSTY_WALK,
+    &SITTING,
+    &WAVE,
+    &DUSTY_STRETCH,
+    &COWER,
+    &DUSTY_RUN,
+    &DUSTY_LEAP,
 ];
 
 /// A beat of the walk: how far she has risen, where the near and far paws are
