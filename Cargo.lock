@@ -34,7 +34,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "artist"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "kit",
  "resvg",
@@ -284,7 +284,7 @@ checksum = "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a"
 
 [[package]]
 name = "kit"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "macroquad",
 ]
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "tillyos-games"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "audrey",
  "kit",

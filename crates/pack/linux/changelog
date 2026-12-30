@@ -1,3 +1,35 @@
+tillyos-games (0.9.1-1) trixie; urgency=medium
+
+  * Dusty's Wool Chase: dive onto things from above to knock them flying for
+    points, and pounce on clockwork mice. Bumping into something still costs
+    a heart, and now leaves Dusty dizzy for a few seconds.
+  * Dusty's Wool Chase: new painted rooms to run through, and Dusty is newly
+    drawn and moves more smoothly.
+  * Patches Pop: fill the ring of beads for rainbow wool, which pops every
+    group it touches, and hit the firefly for extra points.
+  * Patches Pop: many boards are new, with long hanging chains to bring down.
+    New rows are now black balls, which can only drop, and bonuses wear down
+    while you wait to fire.
+  * Patches Pop: the evening outside the window goes from sunset to snow.
+    Hold Shift as you open the game to start on any board.
+  * Cable Tangle: turn each tile before you place it, as it then stays put.
+    Three patches a board remove tiles you regret.
+  * Cable Tangle: power the lamp, radio and fan for points, grant Ruby's
+    wishes for stars that mend fuses, and shoo Dusty out of the way.
+  * 36 badges to earn, twelve in each game. Yours are kept.
+  * Choose your own keys in the settings.
+  * Calm motion, in the settings, for anyone moving pictures make feel sick.
+  * Smoother, better drawn graphics in every game, and fewer meows.
+  * The daily challenge has gone.
+  * The launcher remembers where you were, and a resting pointer no longer
+    changes what a menu starts on.
+  * Fix presses that were sometimes missed on fast screens.
+  * Fix badges that were not shown when two were won at once.
+  * Fix a muted level in the settings staying silent when you turned it up.
+  * A damaged saves file no longer loses every score.
+
+ -- TillyOS contributors <noreply@github.com>  Wed, 30 Dec 2026 20:00:04 +0000
+
 tillyos-games (0.9.0-1) trixie; urgency=medium
 
   * Patches stars in Patches Pop herself, instead of Dusty.
