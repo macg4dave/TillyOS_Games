@@ -116,10 +116,22 @@ pub fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
         let edge = around(at).any(|near| gone[near] != gone[at]);
         let (shade, off) = compared[at];
         // The edge is outline mixed with background, so it becomes outline
-        // that is partly see-through.
+        // that is partly see-through. Pale details such as white whiskers on a
+        // green screen keep their colour with any green spill removed.
         let solid = match (gone[at], edge) {
             (_, true) if off < 45.0 => ((0.85 - shade) / 0.7).clamp(0.0, 1.0),
             (true, _) => 0.0,
+            (false, true) if screen && pixel.green() > pixel.red().max(pixel.blue()) => {
+                let green = pixel.red().max(pixel.blue());
+                *pixel = PremultipliedColorU8::from_rgba(
+                    pixel.red(),
+                    green,
+                    pixel.blue(),
+                    pixel.alpha(),
+                )
+                .ok_or("a bad colour")?;
+                continue;
+            }
             (false, _) => continue,
         };
         let [red, green, blue] = LINE.map(|part| (part * solid) as u8);
@@ -205,5 +217,25 @@ mod tests {
                 "{back}: the fur changed"
             );
         }
+    }
+
+    #[test]
+    fn removes_green_fringe_from_pale_whiskers_on_green_screen() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+            <rect width="100" height="100" fill="#00ff00"/>
+            <line x1="15" y1="50" x2="85" y2="50" stroke="#ffffff" stroke-width="4"/>
+            </svg>"##;
+        let cleared = clear(&paint(svg, (100.0, 100.0), 100).unwrap()).unwrap();
+        let kept: Vec<_> = cleared
+            .pixels()
+            .iter()
+            .filter(|pixel| pixel.alpha() > 0)
+            .collect();
+        assert!(!kept.is_empty());
+        assert!(
+            kept.iter()
+                .all(|pixel| pixel.green() <= pixel.red().max(pixel.blue())),
+            "green spill left on a white whisker"
+        );
     }
 }

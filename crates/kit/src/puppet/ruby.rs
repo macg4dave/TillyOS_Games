@@ -82,6 +82,7 @@ pub const RUBY: Puppet = Puppet {
         eyes: [(-8.0, 38.0), (13.0, 38.5)],
         irises: [0.5, 0.0],
         roam: (2.5, 2.0),
+        eye_scale: 1.0,
         mouth: (3.0, 18.0),
     },
     far_tone: 0.9,

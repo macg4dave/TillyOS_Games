@@ -74,13 +74,13 @@ fn ribs(curve: &[Vec2], (from, to): (f32, f32)) -> Vec<Rib> {
         .collect();
     // No sudden steps in the outline.
     for at in 0..PIECES {
-        for (side, iris_name) in IRISES.into_iter().enumerate() {
+        for side in 0..2 {
             let next = ribs[at + 1].room[side];
             ribs[at].room[side] = ribs[at].room[side].min(next + each);
         }
     }
     for at in (0..PIECES).rev() {
-        for (side, iris_name) in IRISES.into_iter().enumerate() {
+        for side in 0..2 {
             let last = ribs[at].room[side];
             ribs[at + 1].room[side] = ribs[at + 1].room[side].min(last + each);
         }
@@ -283,17 +283,18 @@ impl Brush<'_> {
             let long = self.doll.puppet.part(name).1.long;
             self.draw(name, &flat_ribs(long, at, up * size), 1.0, open, &|_| 1.0);
         };
+        let scale = features.eye_scale;
         for (side, iris_name) in IRISES.into_iter().enumerate() {
             let at = features.eyes[side];
-            put(face.eyes[side], at, 1.0, false);
+            put(face.eyes[side], at, scale, false);
             if face.iris > 0.0 {
                 let (right, above) = face.gaze;
                 let right = features.irises[side] + features.roam.0 * right.clamp(-1.0, 1.0);
                 let above = features.roam.1 * above.clamp(-1.0, 1.0);
                 let iris = (at.0 + right, at.1 + above);
-                put(iris_name, iris, face.iris, false);
+                put(iris_name, iris, face.iris * scale, false);
                 // Her lids and lashes go over it.
-                put(face.eyes[side], at, 1.0, true);
+                put(face.eyes[side], at, scale, true);
             }
         }
         put(face.mouth, features.mouth, 1.0, false);
@@ -432,8 +433,9 @@ mod tests {
             };
             for (side, iris) in IRISES.into_iter().enumerate() {
                 let features = &puppet.features;
-                let iris = reach(iris) + features.irises[side].abs() + features.roam.0;
-                let eye = reach(super::super::face::OPEN[side]);
+                let scale = features.eye_scale;
+                let iris = reach(iris) * scale + features.irises[side].abs() + features.roam.0;
+                let eye = reach(super::super::face::OPEN[side]) * scale;
                 assert!(iris <= eye, "{}: {iris} is over {eye}", puppet.name);
             }
         }

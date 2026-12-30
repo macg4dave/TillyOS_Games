@@ -5,6 +5,13 @@ use super::{Action, Body, Features, Kind, Limb, Part, Pose, Puppet, Tail, eye, h
 pub const DUSTY: Puppet = Puppet {
     name: "dusty",
     picture: include_bytes!("../../../../assets/pictures/parts/dusty.png"),
+    features: Features {
+        eyes: [(-10.0, 39.0), (26.5, 40.0)],
+        irises: [2.0, 0.0],
+        roam: (3.0, 2.5),
+        eye_scale: 1.18,
+        mouth: (14.5, 16.5),
+    },
     far_tone: 0.72,
     ..CAT
 };
@@ -112,6 +119,7 @@ const CAT: Puppet = Puppet {
         eyes: [(-12.0, 38.0), (26.0, 39.0)],
         irises: [2.0, 0.0],
         roam: (3.0, 2.5),
+        eye_scale: 1.0,
         mouth: (16.0, 13.0),
     },
     far_tone: 1.0,
