@@ -1,7 +1,7 @@
 //! What the balls of wool look like: the wool, and the marks that tell them
 //! apart.
 
-use super::board::{Ball, Kind, R};
+use super::board::{Ball, Kind, R, RAINBOW};
 use kit::draw::Spinner;
 use kit::{draw, palette};
 use macroquad::prelude::*;
@@ -22,6 +22,10 @@ pub struct Seen {
 /// Draws the wool of every ball, without its marks.
 pub fn draw_wool(wool: &Spinner, balls: &[Seen]) {
     for Seen { at, spin, ball } in balls {
+        if ball.colour == RAINBOW {
+            wool.draw(*spin, *at, BALL, rainbow(*spin));
+            continue;
+        }
         let colour = if ball.kind == Kind::Black {
             BLACK
         } else {
@@ -31,8 +35,19 @@ pub fn draw_wool(wool: &Spinner, balls: &[Seen]) {
     }
 }
 
+/// The wool of a rainbow ball, which goes through every colour in a turn.
+pub fn rainbow(turn: f32) -> Color {
+    let along = turn.rem_euclid(1.0) * RAINBOW as f32;
+    let colour = along as usize;
+    let next = yarn((colour + 1) % RAINBOW);
+    draw::mix(yarn(colour % RAINBOW), next, along.fract())
+}
+
 /// The wool for each colour in the rules, the most different ones first.
 pub fn yarn(colour: usize) -> Color {
+    if colour == RAINBOW {
+        return palette::PAPER;
+    }
     palette::yarn([0, 2, 5, 3, 1, 6][colour % 6])
 }
 
@@ -132,7 +147,7 @@ fn draw_bell(at: Vec2) {
 }
 
 /// A label with a shape for each colour, to tell the wool apart without it.
-fn draw_badge(at: Vec2, colour: usize, scale: f32) {
+pub fn draw_badge(at: Vec2, colour: usize, scale: f32) {
     let Vec2 { x, y } = at;
     let ink = palette::INK;
     let dot = |dx: f32, dy: f32, size: f32, colour: Color| {
@@ -148,6 +163,21 @@ fn draw_badge(at: Vec2, colour: usize, scale: f32) {
     dot(0.0, 0.0, 14.0, ink);
     dot(0.0, 0.0, 12.0, palette::PAPER);
     match colour {
+        // A star on every colour, as it goes with them all.
+        RAINBOW => {
+            for i in 0..RAINBOW {
+                let side = |at: usize| Vec2::from_angle((at as f32 * 60.0).to_radians());
+                let wedge = [
+                    at,
+                    at + side(i) * 12.0 * scale,
+                    at + side(i + 1) * 12.0 * scale,
+                ];
+                draw::shape(&wedge, yarn(i));
+            }
+            let up = -std::f32::consts::FRAC_PI_2;
+            draw::star(x, y, 11.0 * scale, up, ink);
+            draw::star(x, y, 7.0 * scale, up, palette::PAPER);
+        }
         0 => draw::heart(x, y - scale, 8.0 * scale, ink),
         1 => {
             for i in 0..5_u8 {

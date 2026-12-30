@@ -3,7 +3,7 @@
 use super::sim::Skill;
 
 /// From this many points, the score is worth more of a cheer than the skill.
-const HUGE_SCORE: u32 = 800;
+pub const HUGE_SCORE: u32 = 800;
 
 /// The lines that suit a shot: by its score, or by its skill if it had one and
 /// the score was not huge. The steps match the sizes of the score popups.
@@ -15,6 +15,7 @@ pub fn for_shot(points: u32, skill: Option<Skill>) -> &'static [&'static str] {
         (_, Some(Skill::Bank)) => BANK,
         (_, Some(Skill::TightGap)) => TIGHT_GAP,
         (_, Some(Skill::Avalanche)) => AVALANCHE,
+        (_, Some(Skill::Rescue)) => RESCUE,
         (400.., None) => GREAT,
         (200.., None) => NICE,
         (_, None) => SMALL,
@@ -194,6 +195,36 @@ const AVALANCHE: &[&str] = &[
     "Chain reaction!",
     "Clean cut!",
     "Wool waterfall!",
+];
+
+/// For wool brought back from the line.
+const RESCUE: &[&str] = &[
+    "Phew!",
+    "Too close!",
+    "What a save!",
+    "Nine lives!",
+    "Just in time!",
+    "My heart!",
+    "Safe again!",
+    "Never in doubt!",
+];
+
+/// For a firefly caught.
+pub const FIREFLY: &[&str] = &[
+    "Got the firefly!",
+    "Glow for it!",
+    "So shiny!",
+    "Lights out!",
+    "Good catch!",
+    "Bright idea!",
+];
+
+/// For enough wool for a rainbow ball.
+pub const RAINBOW: &[&str] = &[
+    "Rainbow wool!",
+    "Every colour!",
+    "Ooh, a rainbow!",
+    "Pops anything!",
 ];
 
 /// For a board cleared in half of par or less.

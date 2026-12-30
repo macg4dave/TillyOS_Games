@@ -6,37 +6,8 @@ use kit::{Align, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
 
 const EMPTY: Color = Color::from_hex(0x6A5B78);
-const EDGE: Color = Color::from_hex(0x6B4766);
 /// Seconds that the plate for the wool jumps when it is worth more.
 const JUMPS: f32 = 0.35;
-
-/// A dark plate, so that what is on it can be read in every room.
-fn plate(area: Rect) {
-    let grown = |by: f32| {
-        Rect::new(
-            area.x - by,
-            area.y - by,
-            area.w + by * 2.0,
-            area.h + by * 2.0,
-        )
-    };
-    draw::panel(grown(3.0), 23.0, EDGE);
-    draw::shaded(area, 20.0, Color::from_hex(0x3A2D48), palette::INK);
-}
-
-/// How far up a bar is, in the colour given.
-fn bar(area: Rect, full: f32, colour: Color) {
-    let round = area.h / 2.0;
-    draw::panel(area, round, draw::mix(palette::INK, EMPTY, 0.6));
-    if full > 0.0 {
-        let filled = Rect {
-            w: (area.w * full).max(area.h),
-            ..area
-        };
-        let light = draw::mix(colour, palette::PAPER, 0.35);
-        draw::shaded(filled, round, light, colour);
-    }
-}
 
 fn hearts(sim: &Sim, clock: f32) {
     // The last one beats.
@@ -71,7 +42,7 @@ pub fn draw_status(kit: &Kit, sim: &Sim, pictures: &Pictures, clock: f32, since:
     let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
         kit.screen.text(text, x, y, size, colour, Align::Centre);
     };
-    plate(Rect::new(WIDTH - 204.0, 14.0, 190.0, 94.0));
+    draw::plate(Rect::new(WIDTH - 204.0, 14.0, 190.0, 94.0));
     let best = kit.best(sim.score());
     let right = WIDTH - 109.0;
     write(&sim.score().to_string(), right, 64.0, 52.0, palette::PAPER);
@@ -86,9 +57,9 @@ pub fn draw_status(kit: &Kit, sim: &Sim, pictures: &Pictures, clock: f32, since:
         None
     };
     if let Some((text, left, colour)) = mood {
-        plate(Rect::new(middle - 176.0, 14.0, 352.0, 78.0));
+        draw::plate(Rect::new(middle - 176.0, 14.0, 352.0, 78.0));
         write(text, middle, 56.0, 42.0, colour);
-        bar(
+        draw::bar(
             Rect::new(middle - 156.0, 68.0, 312.0, 13.0),
             left.min(1.0),
             colour,
@@ -96,7 +67,7 @@ pub fn draw_status(kit: &Kit, sim: &Sim, pictures: &Pictures, clock: f32, since:
     } else if sim.streak > 0 {
         let jump = (1.0 - since / JUMPS).max(0.0);
         let grow = 9.0 * jump * jump;
-        plate(Rect::new(
+        draw::plate(Rect::new(
             middle - 104.0 - grow,
             14.0 - grow / 2.0,
             208.0 + grow * 2.0,
@@ -110,7 +81,7 @@ pub fn draw_status(kit: &Kit, sim: &Sim, pictures: &Pictures, clock: f32, since:
         let colour = draw::mix(palette::PAPER, palette::GOLD, jump);
         write(&worth, middle + 32.0, 53.0, 42.0 + grow, colour);
         let area = Rect::new(middle - 26.0, 63.0, 116.0, 10.0);
-        bar(area, towards_more(sim), palette::GOLD);
+        draw::bar(area, towards_more(sim), palette::GOLD);
     }
 }
 

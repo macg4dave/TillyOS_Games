@@ -3,11 +3,14 @@
 //! Grid geometry lives in [`super::board`] and the puzzle layouts in
 //! [`super::levels`].
 
-use super::board::{Ball, Board, COLUMNS, Flight, HOP, Kind, LINE, LINE_Y, Outcome, PAW, Place, R};
+use super::board::{
+    Ball, Board, COLUMNS, Flight, HOP, Kind, LEFT, LINE, LINE_Y, Outcome, PAW, Place, R, RAINBOW,
+    RIGHT,
+};
 use super::layout::lay_out;
 use super::levels::{BOARDS, LEVELS, Level};
 use kit::{STEP, Start};
-use macroquad::math::Vec2;
+use macroquad::math::{Vec2, vec2};
 use macroquad::rand::RandGenerator;
 use std::collections::VecDeque;
 
@@ -44,6 +47,19 @@ const QUICK_SHOT: f32 = 1.6;
 /// Every time this many seconds pass without a shot, the streak loses a step.
 const STREAK_LASTS: f32 = 4.0;
 const MOST_PACE: u32 = 4;
+/// Balls to pop or drop for a rainbow ball: about one every three boards. Many
+/// more of them would let anyone win.
+const RAINBOW_AT: u32 = 140;
+/// The least and most seconds without a firefly, before the first and between two.
+const FIREFLY_WAITS: [f32; 2] = [7.0, 15.0];
+/// Seconds it takes to cross the window, and how high it flies: between the
+/// line and the ball, so that wool never hides it.
+const FIREFLY_CROSSES: f32 = 7.0;
+const FIREFLY_Y: f32 = 556.0;
+const FIREFLY_REACH: f32 = R + 16.0;
+const FIREFLY_POINTS: u32 = 150;
+/// How far one goes towards a rainbow ball, in balls.
+const FIREFLY_WOOL: u32 = 14;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Skill {
@@ -53,17 +69,31 @@ pub enum Skill {
     Bank,
     /// Threaded past lower wool through a narrow gap.
     TightGap,
+    /// Brought the wool back from the line at the last moment.
+    Rescue,
     /// Snapped an anchor and dropped five or more hanging balls.
     Avalanche,
 }
 
 impl Skill {
+    /// What it is called over the board.
+    pub fn name(self) -> &'static str {
+        match self {
+            Skill::Bank => "Double bank",
+            Skill::TightGap => "Tight squeeze",
+            Skill::Avalanche => "Avalanche",
+            Skill::Rescue => "Phew!",
+            Skill::TrickBank => "Trick shot",
+        }
+    }
+
     /// Added after the multiplier, so it is worth the same at any streak.
     fn points(self) -> u32 {
         match self {
             Skill::Bank => 100,
             Skill::TightGap => 150,
             Skill::Avalanche => 200,
+            Skill::Rescue => 250,
             Skill::TrickBank => 300,
         }
     }
@@ -112,6 +142,13 @@ pub enum Event {
     Tick,
     /// A row of black balls pushed the rest down.
     Row,
+    /// A shot caught a firefly on its way.
+    Firefly {
+        at: Vec2,
+        points: u32,
+    },
+    /// Enough wool has gone for a rainbow ball, which comes next.
+    Rainbow,
     Clear {
         points: u32,
         /// Whether it took half of par or less.
@@ -128,6 +165,27 @@ pub struct Input {
     pub aim: Option<f32>,
     pub fire: bool,
     pub swap: bool,
+}
+
+/// A light that crosses the window, for a shot to catch.
+#[derive(Clone, Copy)]
+pub struct Firefly {
+    /// Seconds since it came in.
+    age: f32,
+    leftward: bool,
+}
+
+impl Firefly {
+    pub fn at(self) -> Vec2 {
+        let (from, to) = (LEFT - R, RIGHT + R);
+        let along = (to - from) * self.age / FIREFLY_CROSSES;
+        let x = if self.leftward {
+            to - along
+        } else {
+            from + along
+        };
+        vec2(x, FIREFLY_Y + (self.age * 2.6).sin() * 18.0)
+    }
 }
 
 pub struct Sim {
@@ -163,6 +221,13 @@ pub struct Sim {
     bounces: u8,
     /// Lowest `y` where the flying ball brushed close past another ball.
     brushed_y: Option<f32>,
+    /// Balls gone since the last rainbow ball.
+    wool: u32,
+    pub firefly: Option<Firefly>,
+    /// Seconds until the next one. They have dice of their own, so that the
+    /// boards stay the same.
+    until_firefly: f32,
+    fireflies: RandGenerator,
     /// Seconds until the next board, while an empty one is enjoyed.
     rest: f32,
     pub score: u32,
@@ -192,6 +257,8 @@ impl Sim {
     pub fn new(start: Start) -> Sim {
         let rng = RandGenerator::new();
         rng.srand(start.seed);
+        let fireflies = RandGenerator::new();
+        fireflies.srand(start.seed ^ 0xF1EF);
         let mut sim = Sim {
             rng,
             board: Board::empty(),
@@ -211,6 +278,10 @@ impl Sim {
             quick_shot: false,
             bounces: 0,
             brushed_y: None,
+            wool: 0,
+            firefly: None,
+            until_firefly: fireflies.gen_range(FIREFLY_WAITS[0], FIREFLY_WAITS[1]),
+            fireflies,
             rest: 0.0,
             score: start.score,
             arrived: start.score,
@@ -301,6 +372,10 @@ impl Sim {
 
     /// Fills a new board using the level's puzzle pattern.
     fn lay_out(&mut self) {
+        if self.has_rainbow() {
+            // It is kept for the new board, after the ball that this begins with.
+            self.wool += RAINBOW_AT;
+        }
         let level = self.level();
         let (board, balls) = lay_out(level, &self.rng);
         self.board = board;
@@ -314,6 +389,32 @@ impl Sim {
         self.coming = balls.into();
         self.loaded = self.deal();
         self.next = self.deal();
+        self.award_rainbow();
+    }
+
+    fn has_rainbow(&self) -> bool {
+        self.loaded == RAINBOW || self.next == RAINBOW
+    }
+
+    /// How far towards the next rainbow ball the wool has come, from 0 to 1.
+    pub fn towards_rainbow(&self) -> f32 {
+        (self.wool as f32 / RAINBOW_AT as f32).min(1.0)
+    }
+
+    /// Makes the next ball a rainbow one, if enough wool has gone. Only one
+    /// waits at a time, and the ball it takes the place of comes after it.
+    fn award_rainbow(&mut self) {
+        if self.wool >= RAINBOW_AT && !self.has_rainbow() {
+            self.wool -= RAINBOW_AT;
+            self.coming.push_front(self.next);
+            self.next = RAINBOW;
+            self.events.push(Event::Rainbow);
+        }
+    }
+
+    /// Counts wool towards a rainbow ball. No more than one is saved up.
+    fn gather(&mut self, balls: u32) {
+        self.wool = (self.wool + balls).min(RAINBOW_AT);
     }
 
     /// The next ball a drawn board asks for, or else any colour. It is always
@@ -336,6 +437,7 @@ impl Sim {
             return;
         }
         self.turn(input);
+        self.fly_fireflies();
         if self.rest > 0.0 {
             self.rest -= STEP;
             if self.rest <= 0.0 {
@@ -400,6 +502,40 @@ impl Sim {
         })
     }
 
+    /// Moves the firefly, or waits for the next.
+    fn fly_fireflies(&mut self) {
+        if let Some(firefly) = &mut self.firefly {
+            firefly.age += STEP;
+            if firefly.age >= FIREFLY_CROSSES {
+                self.firefly = None;
+            }
+            return;
+        }
+        self.until_firefly -= STEP;
+        if self.until_firefly <= 0.0 {
+            let [least, most] = FIREFLY_WAITS;
+            self.until_firefly = self.fireflies.gen_range(least, most);
+            self.firefly = Some(Firefly {
+                age: 0.0,
+                leftward: self.fireflies.gen_range(0, 2) == 0,
+            });
+        }
+    }
+
+    /// Catches the firefly if a ball in the air is at it. The ball flies on.
+    fn catch_firefly(&mut self, ball: Vec2) {
+        let caught = self.firefly.map(Firefly::at);
+        if let Some(at) = caught.filter(|at| at.distance(ball) < FIREFLY_REACH) {
+            self.firefly = None;
+            self.score += FIREFLY_POINTS;
+            self.gather(FIREFLY_WOOL);
+            self.events.push(Event::Firefly {
+                at,
+                points: FIREFLY_POINTS,
+            });
+        }
+    }
+
     /// Runs the cat clock. A row waits for a ball in the air to settle.
     fn tick(&mut self) {
         if self.relaxed {
@@ -437,6 +573,7 @@ impl Sim {
                 self.bounces = self.bounces.saturating_add(1);
                 self.events.push(Event::Bounce);
             }
+            self.catch_firefly(flight.at);
             if self.board.stops(flight.at) {
                 self.flying = None;
                 self.land(flight.at, colour);
@@ -478,13 +615,14 @@ impl Sim {
             return;
         };
         let at = self.board.middle(place);
+        let danger = self.danger();
         let outcome = self.board.put(place, colour);
         if outcome.popped.is_empty() {
             self.streak = 0;
             self.pace = 1;
             self.events.push(Event::Stick { at });
         } else {
-            self.pop(at, &outcome);
+            self.pop(at, &outcome, danger && !self.danger());
         }
         self.board.swap_tones();
 
@@ -509,15 +647,18 @@ impl Sim {
         }
         // Change any waiting ball whose colour has gone from the board.
         let colours = self.board.colours();
-        if !colours.contains(&self.loaded) {
+        let stale = |ball: usize| ball != RAINBOW && !colours.contains(&ball);
+        if stale(self.loaded) {
             self.loaded = self.deal();
         }
-        if !colours.contains(&self.next) {
+        if stale(self.next) {
             self.next = self.deal();
         }
+        self.award_rainbow();
     }
 
-    fn pop(&mut self, at: Vec2, outcome: &Outcome) {
+    /// `rescued` is whether this brought the wool back from the line.
+    fn pop(&mut self, at: Vec2, outcome: &Outcome, rescued: bool) {
         self.streak = (self.streak + 1).min(MOST_STREAK);
         if self.quick_shot {
             self.pace = (self.pace + 1).min(MOST_PACE);
@@ -549,6 +690,8 @@ impl Sim {
         let tight_gap = self.brushed_y.is_some_and(|y| y - at.y >= 2.0 * R);
         let skill = if self.bounces >= 3 {
             Some(Skill::TrickBank)
+        } else if rescued {
+            Some(Skill::Rescue)
         } else if outcome.dropped.len() >= 5 {
             Some(Skill::Avalanche)
         } else if tight_gap {
@@ -559,8 +702,9 @@ impl Sim {
             None
         };
         self.banked |= skill == Some(Skill::TrickBank);
-        self.squeezed |= skill == Some(Skill::TightGap);
+        self.squeezed |= tight_gap;
         let (popped, dropped) = (outcome.popped.len(), outcome.dropped.len());
+        self.gather((popped + dropped) as u32);
         let points = (popped as u32 * POP_POINTS + dropped as u32 * DROP_POINTS)
             * self.multiplier()
             + skill.map_or(0, Skill::points);
@@ -1130,7 +1274,8 @@ mod tests {
                     shots += 1;
                     assert!(shots < 2000, "game {seed} never ends");
                     let colours = sim.board.colours();
-                    assert!(colours.contains(&sim.loaded) && colours.contains(&sim.next));
+                    let of_use = |ball| ball == RAINBOW || colours.contains(&ball);
+                    assert!(of_use(sim.loaded) && of_use(sim.next));
                 }
                 sim.step(input);
             }
@@ -1254,7 +1399,7 @@ mod tests {
         let smaller = Board::of(&["00"]).put((0, 2), 0);
         (sim.streak, sim.bounces) = (0, 0);
         (sim.quick_shot, sim.brushed_y) = (false, None);
-        sim.pop(PAW, &smaller);
+        sim.pop(PAW, &smaller, false);
         assert_eq!(sim.score - before, 3 * POP_POINTS);
         assert_eq!(sim.best_shot, best);
     }
@@ -1294,7 +1439,7 @@ mod tests {
             let mut sim = game(&["0"]);
             let outcome = Board::of(&["00"]).put((0, 2), 0);
             (sim.bounces, sim.brushed_y) = (bounces, brushed_y);
-            sim.pop(PAW, &outcome);
+            sim.pop(PAW, &outcome, false);
             (sim.earned("bank"), sim.earned("gap"))
         };
         assert_eq!(shot(2, None), (false, false));
@@ -1316,12 +1461,122 @@ mod tests {
         for quick in [2, 3, 4] {
             assert!(!sim.earned("clock") && !sim.earned("quick"));
             sim.quick_shot = true;
-            sim.pop(PAW, &outcome);
+            sim.pop(PAW, &outcome, false);
             assert_eq!(sim.pace, quick);
         }
         assert!(sim.earned("clock") && sim.earned("quick"));
         assert!(!sim.earned("score"));
         sim.score = 100_000;
         assert!(sim.earned("score"));
+    }
+
+    #[test]
+    fn enough_wool_brings_a_rainbow_ball_and_then_the_one_it_pushed_back() {
+        let mut sim = game(&["....11.11...0"]);
+        (sim.loaded, sim.next, sim.wool) = (1, 0, RAINBOW_AT - 5);
+        shoot(&mut sim, Input::default());
+        // The five that popped were just enough.
+        assert_eq!((sim.loaded, sim.next, sim.wool), (0, RAINBOW, 0));
+        assert!(sim.events.contains(&Event::Rainbow));
+        shoot(&mut sim, Input::default());
+        assert_eq!(sim.loaded, RAINBOW);
+        assert_eq!(sim.coming.len(), 0);
+    }
+
+    #[test]
+    fn only_one_rainbow_ball_waits_and_one_more_is_saved_up() {
+        let mut sim = game(&["0...........0"]);
+        for _ in 0..3 {
+            sim.gather(RAINBOW_AT);
+            sim.award_rainbow();
+        }
+        assert_eq!((sim.next, sim.wool), (RAINBOW, RAINBOW_AT));
+        assert_ne!(sim.loaded, RAINBOW);
+        assert_eq!(sim.towards_rainbow(), 1.0);
+    }
+
+    #[test]
+    fn a_rainbow_ball_is_kept_for_the_next_board() {
+        for held in [true, false] {
+            let mut sim = game(&["....11.11...."]);
+            (sim.loaded, sim.next, sim.wool) = (1, 1, 7);
+            if held {
+                sim.next = RAINBOW;
+            }
+            shoot(&mut sim, Input::default());
+            while sim.number == 0 {
+                sim.step(Input::default());
+            }
+            // What went on the last board still counts.
+            assert_eq!((sim.has_rainbow(), sim.wool), (held, 12));
+            assert_ne!(sim.loaded, RAINBOW, "a lesson begins with its own ball");
+        }
+    }
+
+    #[test]
+    fn a_rainbow_ball_keeps_the_streak_going() {
+        let mut sim = game(&["0...........0"]);
+        (sim.loaded, sim.streak) = (RAINBOW, 2);
+        shoot(&mut sim, Input::default());
+        assert_eq!((sim.streak, count(&sim)), (3, 2));
+    }
+
+    #[test]
+    fn a_shot_through_a_firefly_catches_it_and_flies_on() {
+        let mut sim = game(&["....11.11...0"]);
+        sim.loaded = 1;
+        sim.firefly = Some(Firefly {
+            age: FIREFLY_CROSSES / 2.0,
+            leftward: false,
+        });
+        shoot(&mut sim, Input::default());
+        let caught = |event: &&Event| matches!(event, Event::Firefly { .. });
+        assert_eq!(sim.events.iter().filter(caught).count(), 1);
+        assert!(sim.firefly.is_none());
+        // The shot itself is worth as much as ever.
+        assert_eq!(sim.score, FIREFLY_POINTS + 5 * POP_POINTS);
+        assert_eq!(sim.wool, FIREFLY_WOOL + 5);
+    }
+
+    #[test]
+    fn fireflies_come_and_go_and_never_fly_where_wool_can_hide_them() {
+        let mut sim = game(&["0...........0"]);
+        sim.relaxed = true;
+        let (mut came, mut there) = (0, false);
+        for _ in 0..(120.0 / STEP) as u32 {
+            sim.step(Input::default());
+            came += u32::from(sim.firefly.is_some() && !there);
+            there = sim.firefly.is_some();
+            if let Some(at) = sim.firefly.map(Firefly::at) {
+                assert!((LINE_Y + R..PAW.y - R).contains(&at.y), "{at}");
+            }
+        }
+        assert!((5..=9).contains(&came), "{came} in two minutes");
+    }
+
+    #[test]
+    fn bringing_the_wool_back_from_the_line_is_a_rescue() {
+        let rescued = |kept: bool| {
+            let mut sim = game(&["....11.11...."]);
+            // A chain hangs from the pair, and maybe another from the side.
+            for row in 0..9 {
+                sim.board.cells[row + 1][4] = Some(Ball::plain(row % 2 + 2));
+                if kept {
+                    sim.board.cells[row][0] = Some(Ball::plain(row % 2 + 2));
+                    sim.board.cells[9][0] = Some(Ball::plain(4));
+                }
+            }
+            assert!(sim.danger());
+            sim.loaded = 1;
+            shoot(&mut sim, Input::default());
+            let won = |skill| {
+                let same = |event: &Event| matches!(event, Event::Scored { skill: had, .. } if *had == Some(skill));
+                sim.events.iter().any(same)
+            };
+            (won(Skill::Rescue), won(Skill::Avalanche))
+        };
+        assert_eq!(rescued(false), (true, false));
+        // Still too near the line, so it is only a big drop.
+        assert_eq!(rescued(true), (false, true));
     }
 }

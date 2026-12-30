@@ -1,16 +1,22 @@
 //! What is written beside the box: scores, bonuses and what special wool does.
 
-use super::board::{Ball, Board, Kind, LEFT, RIGHT};
+use super::board::{Ball, Board, Kind, LEFT, PAW, RAINBOW, RIGHT};
 use super::levels::BOARDS;
 use super::sim::Sim;
 use super::wool::{self, Seen};
 use kit::draw::Spinner;
 use kit::{Align, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// The middle of the wall on each side of the box.
 const LEFT_WALL: f32 = (LEFT - 20.0) / 2.0;
 pub const RIGHT_WALL: f32 = (RIGHT + 20.0 + WIDTH) / 2.0;
+
+/// Where the next ball waits.
+pub const NEXT: Vec2 = vec2(PAW.x + 130.0, 640.0);
+/// Coral, light enough to read on a plate.
+const QUICK: Color = Color::from_hex(0xFF9C86);
 
 /// Where the notes go. No board begins with more kinds than this, as a fourth
 /// note would cover Ruby.
@@ -64,7 +70,7 @@ pub fn draw_key(kit: &Kit, board: &Board, wool: &Spinner) {
             ball,
         }];
         let area = Rect::new(RIGHT_WALL - 116.0, y, 232.0, 98.0);
-        draw::panel(area, 20.0, palette::INK);
+        draw::plate(area);
 
         wool::draw_wool(wool, &balls);
         wool::draw_marks(&balls);
@@ -85,8 +91,8 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
         kit.screen.text(text, x, y, size, colour, Align::Centre);
     };
-    draw::panel(Rect::new(34.0, 24.0, 228.0, 118.0), 20.0, palette::INK);
-    draw::panel(Rect::new(34.0, 158.0, 228.0, 92.0), 20.0, palette::INK);
+    draw::plate(Rect::new(34.0, 24.0, 228.0, 118.0));
+    draw::plate(Rect::new(34.0, 158.0, 228.0, 92.0));
     kit.clock.draw(dial, sim.time_left(), sim.hurry(), swing);
     let best = kit.best(sim.score);
     write(&sim.score.to_string(), middle, 82.0, 52.0, palette::PAPER);
@@ -109,23 +115,52 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     };
     write(&seconds, dial.x, dial.y + 12.0, 36.0, palette::INK);
     let [quick, streak] = sim.bonuses_left();
-    // A line under each bonus shrinks until waiting takes a step off it.
-    let left = |y: f32, share: f32, colour: Color| {
+    // A bar under each bonus shrinks until waiting takes a step off it.
+    let bonus = |text: String, y: f32, share: f32, colour: Color| {
+        draw::plate(Rect::new(34.0, y, 228.0, 62.0));
+        write(&text, middle, y + 37.0, 34.0, colour);
         if !sim.relaxed {
-            let width = 180.0 * share;
-            draw_rectangle(middle - width / 2.0, y, width, 5.0, colour);
+            draw::bar(
+                Rect::new(middle - 92.0, y + 46.0, 184.0, 9.0),
+                share,
+                colour,
+            );
         }
     };
     if sim.pace > 1 {
-        draw::panel(Rect::new(34.0, 550.0, 228.0, 58.0), 20.0, palette::CORAL);
-        let text = format!("Quick x{}", sim.pace);
-        write(&text, middle, 587.0, 34.0, palette::PAPER);
-        left(596.0, quick, palette::PAPER);
+        bonus(format!("Quick x{}", sim.pace), 554.0, quick, QUICK);
     }
     if sim.streak > 1 {
-        draw::panel(Rect::new(34.0, 622.0, 228.0, 64.0), 20.0, palette::GOLD);
         let text = format!("Streak x{}", sim.streak);
-        write(&text, middle, 660.0, 36.0, palette::INK);
-        left(671.0, streak, palette::INK);
+        bonus(text, 630.0, streak, palette::GOLD);
     }
+}
+
+/// The ball that comes next, and a ring of beads that fills up with wool until
+/// there is enough for a rainbow ball.
+pub fn draw_coming(kit: &Kit, sim: &Sim, clock: f32) {
+    const BEADS: u8 = 10;
+    let write = |text: &str, x: f32, size: f32| {
+        let y = NEXT.y + 53.0;
+        kit.screen
+            .text(text, x, y, size, palette::PAPER, Align::Centre);
+    };
+    draw::plate(Rect::new(NEXT.x - 44.0, NEXT.y - 39.0, 198.0, 102.0));
+    write("Next", NEXT.x, 24.0);
+    let at = NEXT + vec2(98.0, 0.0);
+    write("Rainbow", at.x, 22.0);
+    let filled = (sim.towards_rainbow() * f32::from(BEADS)) as u8;
+    for i in 0..BEADS {
+        let turn = f32::from(i) / f32::from(BEADS) * TAU - FRAC_PI_2;
+        let bead = at + Vec2::from_angle(turn) * 27.0;
+        // Those that are filled are larger too.
+        if i < filled {
+            let colour = wool::rainbow(f32::from(i) / f32::from(BEADS));
+            draw::disc(bead.x, bead.y, 7.0, colour);
+        } else {
+            draw::disc(bead.x, bead.y, 4.0, draw::EMPTY);
+        }
+    }
+    let beat = 1.0 + (clock * 3.0).sin() * 0.05;
+    wool::draw_badge(at, RAINBOW, 1.1 * beat);
 }

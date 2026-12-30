@@ -10,8 +10,8 @@ pub const GLASS: &str = "#000";
 const WINDOW: (f32, f32) = (240.0, 300.0);
 const BAR: f32 = 14.0;
 
-/// Gradients and shadows that every room uses.
-const DEFS: &str = r##"<defs>
+/// Gradients and shadows that every picture here uses.
+pub const DEFS: &str = r##"<defs>
 <linearGradient id="sheen" x1="0" y1="0" x2="0.45" y2="1"><stop offset="0" stop-color="#FFF" stop-opacity="0.3"/><stop offset="0.45" stop-color="#FFF" stop-opacity="0"/><stop offset="0.55" stop-color="#2A1638" stop-opacity="0"/><stop offset="1" stop-color="#2A1638" stop-opacity="0.3"/></linearGradient>
 <linearGradient id="fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1638" stop-opacity="0.4"/><stop offset="1" stop-color="#2A1638" stop-opacity="0"/></linearGradient>
 <linearGradient id="rise" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2A1638" stop-opacity="0.34"/><stop offset="1" stop-color="#2A1638" stop-opacity="0"/></linearGradient>

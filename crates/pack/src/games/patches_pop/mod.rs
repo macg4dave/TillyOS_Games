@@ -1,8 +1,11 @@
 //! Patches Pop: Patches bats wool at the wool above, and three alike pop.
 
+use std::collections::VecDeque;
+
 mod board;
 mod cheers;
 mod drawings;
+mod evenings;
 mod layout;
 mod levels;
 mod panels;
@@ -10,17 +13,18 @@ mod patches;
 mod sim;
 mod wool;
 
-use board::{Ball, Kind, LEFT, LINE_Y, PAW, RIGHT, ROW_HEIGHT, TOP};
+use board::{Ball, Kind, LEFT, LINE_Y, PAW, RAINBOW, RIGHT, ROW_HEIGHT};
+use evenings::Evenings;
 use kit::cast::{self, Actor, Patches, Trophy};
 use kit::draw::Spinner;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw,
-    palette,
+    Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw, palette,
 };
 use macroquad::prelude::*;
+use panels::NEXT;
 use patches::Moves;
-use sim::{Event, Input, Sim};
+use sim::{Event, Input, Sim, Skill};
 use wool::{BALL, Seen, TWINE, yarn};
 
 pub const INFO: GameInfo = GameInfo {
@@ -31,7 +35,7 @@ pub const INFO: GameInfo = GameInfo {
         "Pointer, or Left and Right: aim",
         "Click, Space or Up: fire",
         "Two-finger tap or Down: swap",
-        "Quick, few and clever shots pay",
+        "Fireflies help earn rainbow wool",
     ],
     relaxed: "No clock, no rush",
     boards: levels::BOARDS,
@@ -101,18 +105,18 @@ pub const INFO: GameInfo = GameInfo {
     start: |start| Box::new(PatchesPop::new(start)),
 };
 
-const WALL: Color = Color::from_hex(0xA58CC4);
-const STRIPE: Color = Color::from_hex(0x9A80BB);
-const BOX: Color = Color::from_hex(0x4B3D70);
-const FAINT: Color = Color::from_hex(0x7A6AA3);
-
-/// Where the next ball waits.
-const NEXT: Vec2 = vec2(PAW.x + 130.0, 640.0);
 /// Seconds for a new row or board to slide in.
 const SLIDE: f32 = 0.25;
 /// Seconds between the pops of one group.
 const POP_GAP: f32 = 0.05;
 const GRAVITY: f32 = 1900.0;
+/// Where falling balls bounce once, on the window seat.
+const SEAT: f32 = 684.0;
+/// Seconds of fireworks for an empty board, and between two of them.
+const PARTY: f32 = 1.3;
+const ROCKET: f32 = 0.2;
+/// Steps that a ball leaves behind it as a trail.
+const TRAIL: usize = 16;
 /// Seconds spent aiming when the game plays itself.
 const DEMO_WAIT: f32 = 0.5;
 
@@ -123,6 +127,7 @@ struct Loose {
     ball: Ball,
     /// For a ball that pops: seconds until then, and its place in the group.
     pops: Option<(f32, usize)>,
+    bounced: bool,
 }
 
 struct PatchesPop {
@@ -130,10 +135,15 @@ struct PatchesPop {
     input: Input,
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
+    evenings: Evenings,
     wool: Spinner,
     patches: Actor<Patches>,
     ruby: Ruby,
     loose: Vec<Loose>,
+    /// Where the ball in the air has just been, the latest first.
+    trail: VecDeque<Vec2>,
+    /// Seconds of fireworks left, for an empty board.
+    party: f32,
     points: Points,
     clock: f32,
     /// How far the tail of the cat clock has swung. It speeds up near the end.
@@ -156,10 +166,13 @@ impl PatchesPop {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
+            evenings: Evenings::new(start.board),
             wool: Spinner::ball(),
             patches: Actor::load(),
             ruby: Ruby::new(cast::Ruby::Cheer, 150.0),
             loose: Vec::new(),
+            trail: VecDeque::new(),
+            party: 0.0,
             points: Points::default(),
             clock: 0.0,
             swing: 0.0,
@@ -195,6 +208,7 @@ impl PatchesPop {
                     speed: Vec2::ZERO,
                     ball,
                     pops: Some((nth as f32 * POP_GAP, nth)),
+                    bounced: false,
                 });
             }
             Event::Drop { at, ball } => {
@@ -210,6 +224,7 @@ impl PatchesPop {
                     speed,
                     ball,
                     pops: None,
+                    bounced: false,
                 });
             }
             Event::Loosen { at } => {
@@ -228,11 +243,31 @@ impl PatchesPop {
                 kit.sounds.play(Sound::Spring);
             }
             Event::Scored { at, points, skill } => {
-                self.points.add_score(at, points);
+                self.points
+                    .add_score(at, points, skill.map_or("", Skill::name));
                 self.ruby.cheer_from(cheers::for_shot(points, skill));
                 if skill.is_some() {
                     kit.sounds.play(Sound::Skill);
                 }
+                if points >= cheers::HUGE_SCORE {
+                    kit.screen.shake(7.0);
+                    kit.bursts.ring(at, 190.0, palette::GOLD);
+                }
+            }
+            Event::Firefly { at, points } => {
+                self.points.add(at, points);
+                self.ruby.cheer_from(cheers::FIREFLY);
+                kit.bursts.throw(at, 14, 320.0, palette::GOLD);
+                kit.bursts.ring(at, 70.0, palette::GOLD);
+                kit.sounds.play(Sound::Clink);
+            }
+            Event::Rainbow => {
+                self.ruby.cheer_from(cheers::RAINBOW);
+                for colour in 0..RAINBOW {
+                    kit.bursts.throw(NEXT, 4, 300.0, yarn(colour));
+                }
+                kit.bursts.ring(NEXT, 80.0, palette::PAPER);
+                kit.sounds.play(Sound::Power);
             }
             Event::Tick => kit.sounds.play(Sound::Tick),
             Event::Row => {
@@ -241,7 +276,14 @@ impl PatchesPop {
                 kit.sounds.play(Sound::Rustle);
             }
             Event::Clear { points, few_shots } => {
-                self.points.add_score(vec2(WIDTH / 2.0, 300.0), points);
+                self.party = PARTY;
+                let feat = if few_shots {
+                    "So few shots"
+                } else {
+                    "All clear"
+                };
+                self.points
+                    .add_score(vec2(WIDTH / 2.0, 300.0), points, feat);
                 self.ruby.cheer_from(if few_shots {
                     cheers::FEW_SHOTS
                 } else {
@@ -262,22 +304,76 @@ impl PatchesPop {
                     return true;
                 }
                 kit.sounds.play(Sound::Pick(*nth as u8 % 6));
-                kit.bursts.throw(ball.at, 9, 260.0, yarn(ball.ball.colour));
+                let colour = yarn(ball.ball.colour);
+                kit.bursts.throw(ball.at, 8, 280.0, colour);
+                let light = draw::mix(colour, palette::PAPER, 0.4);
+                kit.bursts.ring(ball.at, 38.0, light);
                 if ball.ball.kind == Kind::Bell {
                     kit.bursts.throw(ball.at, 12, 420.0, palette::GOLD);
+                    kit.bursts.ring(ball.at, 96.0, palette::GOLD);
                     kit.sounds.play(Sound::Clink);
                 }
                 return false;
             }
             ball.speed.y += GRAVITY * STEP;
             ball.at += ball.speed * STEP;
+            let inside = ball.at.x.clamp(LEFT + BALL / 2.0, RIGHT - BALL / 2.0);
+            if inside != ball.at.x {
+                ball.at.x = inside;
+                ball.speed.x = -ball.speed.x;
+            }
+            if ball.at.y > SEAT && !ball.bounced {
+                ball.bounced = true;
+                ball.speed.y *= -0.35;
+                ball.at.y = SEAT;
+                let dust = draw::mix(yarn(ball.ball.colour), palette::PAPER, 0.5);
+                kit.bursts
+                    .puff(ball.at + vec2(0.0, BALL / 2.0), 2, 90.0, dust);
+            }
             ball.at.y < HEIGHT + BALL
         });
+    }
+
+    /// Sets off fireworks over an empty board.
+    fn step_party(&mut self, kit: &mut Kit) {
+        let before = self.party;
+        self.party = (self.party - STEP).max(0.0);
+        if (before / ROCKET).ceil() > (self.party / ROCKET).ceil() {
+            let x = rand::gen_range(LEFT + 90.0, RIGHT - 90.0);
+            let at = vec2(x, rand::gen_range(90.0, 380.0));
+            let colour = yarn(rand::gen_range(0, RAINBOW));
+            kit.bursts.throw(at, 22, 420.0, colour);
+            kit.bursts.ring(at, 120.0, colour);
+            kit.sounds.play(Sound::Pick(rand::gen_range(0, 6)));
+        }
+    }
+
+    /// A tail behind the ball in the air, which is longer in a good streak.
+    fn draw_trail(&self) {
+        let long = 6 + 2 * self.sim.streak as usize;
+        let colour = self.sim.flying.map(|(_, colour)| colour);
+        for (i, at) in self.trail.iter().enumerate().take(long).skip(1).step_by(2) {
+            let left = 1.0 - i as f32 / long as f32;
+            let colour = match colour {
+                Some(RAINBOW) => wool::rainbow(self.clock * 2.5 - i as f32 * 0.07),
+                Some(colour) => yarn(colour),
+                None => palette::PAPER,
+            };
+            draw_circle(at.x, at.y, 17.0 * left, colour);
+        }
     }
 
     /// Every ball in sight.
     fn balls(&self) -> Vec<Seen> {
         let still = |colour: usize| colour as f32 * 0.17;
+        // A rainbow ball goes through its colours while it waits.
+        let turning = |colour: usize| {
+            if colour == RAINBOW {
+                self.clock * 0.4
+            } else {
+                still(colour)
+            }
+        };
         let strength = (1.0 - self.settled / 0.18).max(0.0) * 7.0;
         let up = vec2(0.0, self.slide);
         let board = self.sim.board.balls().map(|(at, ball)| {
@@ -304,12 +400,12 @@ impl PatchesPop {
         let (loaded, next) = (self.sim.loaded, self.sim.next);
         let loaded = Seen {
             at: NEXT.lerp(PAW, rolled),
-            spin: still(loaded) - rolled,
+            spin: turning(loaded) - rolled,
             ball: Ball::plain(loaded),
         };
         let next = (rolled >= 1.0).then_some(Seen {
             at: NEXT,
-            spin: still(next),
+            spin: turning(next),
             ball: Ball::plain(next),
         });
         board
@@ -320,42 +416,6 @@ impl PatchesPop {
             .collect()
     }
 
-    fn draw_room(&self) {
-        // Side by side rather than in layers, as this GPU is slow to paint over.
-        let tall = HEIGHT + 80.0;
-        for (side, inward) in [(-40.0, LEFT - 20.0), (RIGHT + 20.0, WIDTH + 40.0)] {
-            draw_rectangle(side, -40.0, inward - side, tall, WALL);
-            for i in 0..4_u8 {
-                let x = side + 20.0 + f32::from(i) * 80.0;
-                draw_rectangle(x, -40.0, 34.0, tall, STRIPE);
-            }
-        }
-        // The wool box, in a wooden frame.
-        draw_rectangle(LEFT, TOP, RIGHT - LEFT, tall, BOX);
-        for edge in [LEFT - 20.0, RIGHT] {
-            draw_rectangle(edge, -40.0, 20.0, tall, palette::INK);
-            draw_rectangle(edge + 4.0, -40.0, 12.0, tall, palette::WOOD);
-        }
-        draw_lid();
-        // The line the wool must not cross, as a row of stitches. It
-        // wobbles when the wool comes near.
-        for i in 0..22_u8 {
-            let x = LEFT + 8.0 + f32::from(i) * 29.5;
-            let (lift, thick, colour) = if self.sim.danger() {
-                let wave = (self.clock * 9.0 + f32::from(i) * 0.9).sin();
-                (wave * 5.0, 7.0, palette::GOLD)
-            } else {
-                (0.0, 4.0, palette::CORAL)
-            };
-            draw_rectangle(x, LINE_Y + lift - thick / 2.0, 16.0, thick, colour);
-        }
-        draw::panel(
-            Rect::new(NEXT.x - 42.0, NEXT.y - 34.0, 84.0, 100.0),
-            20.0,
-            FAINT,
-        );
-    }
-
     /// Dots along the start of the loaded ball's flight. The rest is up to you.
     fn draw_guide(&self) {
         if !self.sim.ready() || self.slide > 0.0 {
@@ -364,7 +424,8 @@ impl PatchesPop {
         // The dots creep forward, to show which way it goes.
         let first = 8 + (self.clock * 12.0) as usize % 6;
         for dot in self.sim.guide().iter().skip(first).step_by(6) {
-            draw::poly(dot.x, dot.y, 8, 4.0, 0.0, yarn(self.sim.loaded));
+            draw::disc(dot.x, dot.y, 5.6, palette::INK);
+            draw::disc(dot.x, dot.y, 4.0, yarn(self.sim.loaded));
         }
     }
 }
@@ -426,16 +487,28 @@ impl Game for PatchesPop {
             self.hear(event, kit);
         }
         self.step_loose(kit);
+        self.step_party(kit);
+        self.evenings.step(self.sim.number, STEP);
+        match self.sim.flying {
+            Some((flight, _)) => self.trail.push_front(flight.at),
+            None => _ = self.trail.pop_back(),
+        }
+        self.trail.truncate(TRAIL);
     }
 
     fn draw(&self, kit: &Kit) {
-        kit.screen.opaque(|| {
-            self.draw_room();
-        });
+        self.evenings.draw(&kit.screen, self.clock);
+        kit.screen
+            .opaque(|| evenings::draw_line_of_stitches(self.sim.danger(), self.clock));
+        panels::draw_coming(kit, &self.sim, self.clock);
+        if let Some(firefly) = self.sim.firefly {
+            evenings::draw_firefly(firefly.at(), self.clock);
+        }
         let aim = self.sim.angle + std::f32::consts::FRAC_PI_2;
         self.moves.draw(&self.patches, self.sim.danger(), aim);
         // Over Patches, who would hide a shot to the left.
         self.draw_guide();
+        kit.screen.opaque(|| self.draw_trail());
         // All the wool, then all the badges, so each goes to the GPU in one go.
         let balls = self.balls();
         wool::draw_wool(&self.wool, &balls);
@@ -443,16 +516,13 @@ impl Game for PatchesPop {
         kit.screen.opaque(|| {
             // The top of the box hides wool that is still sliding in.
             if self.slide > 0.0 {
-                draw_lid();
+                self.evenings.draw_lid();
             }
             kit.bursts.draw();
         });
         self.ruby.draw(&kit.screen, panels::RIGHT_WALL);
         panels::draw_key(kit, &self.sim.board, &self.wool);
         panels::draw_status(kit, &self.sim, self.swing);
-        let (x, y) = (NEXT.x, NEXT.y + 50.0);
-        kit.screen
-            .text("Next", x, y, 24.0, palette::PAPER, Align::Centre);
         self.points.draw(&kit.screen);
     }
 
@@ -475,10 +545,4 @@ impl Game for PatchesPop {
             self.sim.over().then_some(End::Lost)
         }
     }
-}
-
-/// The top of the box, which wool slides out from under.
-fn draw_lid() {
-    draw_rectangle(LEFT, -40.0, RIGHT - LEFT, TOP + 36.0, palette::WOOD);
-    draw_rectangle(LEFT, TOP - 4.0, RIGHT - LEFT, 4.0, palette::INK);
 }

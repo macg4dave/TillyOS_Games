@@ -394,6 +394,29 @@ pub fn shaded(area: Rect, radius: f32, top: Color, bottom: Color) {
     });
 }
 
+/// A dark plate, so that what is on it can be read over any picture.
+pub fn plate(area: Rect) {
+    let edge = Rect::new(area.x - 3.0, area.y - 3.0, area.w + 6.0, area.h + 6.0);
+    panel(edge, 23.0, Color::from_hex(0x6B4766));
+    shaded(area, 20.0, Color::from_hex(0x3A2D48), palette::INK);
+}
+
+/// What is not filled yet, on a plate.
+pub const EMPTY: Color = Color::from_hex(0x4D4159);
+
+/// How far up a bar is, from 0 to 1, in the colour given.
+pub fn bar(area: Rect, full: f32, colour: Color) {
+    let round = area.h / 2.0;
+    panel(area, round, EMPTY);
+    if full > 0.0 {
+        let filled = Rect {
+            w: (area.w * full).max(area.h),
+            ..area
+        };
+        shaded(filled, round, mix(colour, palette::PAPER, 0.35), colour);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

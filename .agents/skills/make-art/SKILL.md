@@ -12,6 +12,7 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 | A character | An image generator, with the prompt and references in its brief |
 | The wool, ball, Dusty's trophy, big fish, cat clock, plant, mug, books, mouse or app icon | Change the code in `crates/artist`, then run `cargo run -p artist -- target/art`. It writes to `assets`, and larger check pictures to `target/art` |
 | The rooms of the Wool Chase, their views and hanging lamps | Change `crates/artist/src/rooms`, and run it as above. What moves in them is drawn by the game, in `wool_chase/rooms/scenery.rs` |
+| The window in Patches Pop, from sunset to snow | Change `crates/artist/src/rooms/evenings.rs`, and run it as above. What moves outside is drawn by the game, in `patches_pop/evenings.rs` |
 | Another prop, or a simple background | Shapes drawn by the game, or by `crates/artist` if it spins or moves. Use greys if the game chooses the colour |
 
 ## Style and characters

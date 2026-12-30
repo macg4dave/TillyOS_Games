@@ -318,7 +318,7 @@ impl Game for WoolChase {
                     let at = vec2(self.on_screen(x), y - 30.0);
                     kit.bursts.ring(at, 260.0, palette::GOLD);
                     kit.bursts.throw(at, 30, 420.0, palette::GOLD);
-                    self.points.add_score(at, TREAT_POINTS);
+                    self.points.add_score(at, TREAT_POINTS, "");
                 }
                 Event::Yuck => {
                     kit.sounds.play(Sound::Yuck);

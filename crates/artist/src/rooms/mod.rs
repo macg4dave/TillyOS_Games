@@ -1,5 +1,6 @@
 //! The rooms of the Wool Chase: each one's far wall, what its windows look out
 //! on, and what hangs from its ceiling nearer by.
+//! Also the window that Patches sits in, in Patches Pop.
 //!
 //! The walls stay softer than what Dusty runs on and into: middling colours that
 //! a black cat stands out from.
@@ -7,6 +8,7 @@
 mod attic;
 mod bedroom;
 mod brush;
+mod evenings;
 mod hanging;
 mod kitchen;
 mod plant_room;
@@ -50,8 +52,17 @@ const fn hanging(file: &'static str, svg: fn() -> String) -> Still {
     }
 }
 
+const fn evening(file: &'static str, svg: fn() -> String) -> Still {
+    Still {
+        file,
+        size: evenings::SIZE,
+        width: 2040,
+        svg,
+    }
+}
+
 /// These fill their pictures to the edge.
-pub const SCENES: [Still; 11] = [
+pub const SCENES: [Still; 15] = [
     wall("rooms/study.png", study::wall),
     wall("rooms/kitchen.png", kitchen::wall),
     wall("rooms/bedroom.png", bedroom::wall),
@@ -63,6 +74,10 @@ pub const SCENES: [Still; 11] = [
     view("views/sea.png", views::sea),
     view("views/garden.png", views::garden),
     view("views/roofs.png", views::roofs),
+    evening("evenings/sunset.png", evenings::sunset),
+    evening("evenings/dusk.png", evenings::dusk),
+    evening("evenings/moonlight.png", evenings::moonlight),
+    evening("evenings/snowfall.png", evenings::snowfall),
 ];
 
 pub const HANGING: [Still; 6] = [

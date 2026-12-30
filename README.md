@@ -21,9 +21,11 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 ![Patches aiming at a board of wool](crates/pack/linux/screenshots/patches-pop.png)
 
-Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most, but both wear down while you wait to fire, the quick-shot bonus fastest. Bounces off the walls, tight gaps and big drops earn extra.
+Help Patches aim and fire balls of wool to join three or more alike. They pop, and any wool left hanging falls for double points. Pop with every shot to build a streak, and fire again quickly to build a quick-shot bonus. The two add up, to eight times the points at most, but both wear down while you wait to fire, the quick-shot bonus fastest. Bounces off the walls, tight gaps, big drops and bringing the wool back from the line at the last moment earn extra.
 
-Watch the cat clock: each time it runs out, a row of black balls comes down and pushes the wool lower. Those rows score nothing, and stay until you have cleared all the other wool. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock, from 30 seconds down to 20, and a shorter aiming guide than the last.
+All the wool you pop or drop fills the ring of beads beside Patches. When it is full, the next ball is **rainbow wool**, which pops every group it touches, however small. Swap to save it for the right moment, even for the next board. Now and then a firefly crosses the window: hit it on the way to your target for 150 points and another bead.
+
+Watch the cat clock: each time it runs out, a row of black balls comes down and pushes the wool lower. Those rows score nothing, and stay until you have cleared all the other wool. If the wool crosses the stitched line, the game is over. The line wobbles when the wool comes near. Clear thirty-two puzzle boards to win, with more points for each second left on the clock and each shot under par. Each one has a faster clock, from 18 seconds down to 10, and a shorter aiming guide than the last. Outside the window the evening goes on, from sunset to a snowy night.
 
 Some balls are special. A small lesson board brings in each kind, and three boards are puzzles with a short way through for those who look first:
 

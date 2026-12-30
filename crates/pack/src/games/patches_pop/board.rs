@@ -30,6 +30,9 @@ pub const HOP: f32 = 5.0;
 /// squeeze through a gap that looks wide enough.
 const TOUCH: f32 = 0.82;
 
+/// The colour of a rainbow ball, which is past those of all the wool.
+pub const RAINBOW: usize = 6;
+
 pub type Place = (usize, usize);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -216,11 +219,15 @@ impl Board {
     /// Puts a plain ball in an empty place and takes out all that pops or drops.
     pub fn put(&mut self, place: Place, colour: usize) -> Outcome {
         self.cells[place.0][place.1] = Some(Ball::plain(colour));
-        let mut popped = self.joined(vec![place], |near| {
-            self.get(near).is_some_and(|ball| ball.matches(colour))
-        });
+        let mut popped = if colour == RAINBOW {
+            self.rainbow(place)
+        } else {
+            self.joined(vec![place], |near| {
+                self.get(near).is_some_and(|ball| ball.matches(colour))
+            })
+        };
         let matching = popped.len();
-        if matching < 3 {
+        if matching < 3 && colour != RAINBOW {
             popped.clear();
         }
         self.ring(&mut popped);
@@ -237,6 +244,22 @@ impl Board {
             dropped,
             matching,
         }
+    }
+
+    /// A rainbow ball, with every group of matching wool that it touches,
+    /// however small.
+    fn rainbow(&self, place: Place) -> Vec<Place> {
+        let mut popped = vec![place];
+        for near in self.neighbours(place) {
+            let Some(touched) = self.get(near).filter(|_| !popped.contains(&near)) else {
+                continue;
+            };
+            popped.extend(self.joined(vec![near], |near| {
+                self.get(near)
+                    .is_some_and(|ball| ball.matches(touched.colour))
+            }));
+        }
+        popped
     }
 
     /// Adds the neighbours of every bell that pops. One bell can ring another.
@@ -588,5 +611,32 @@ mod tests {
         assert_eq!((outcome.popped.len(), outcome.dyed), (3, vec![(0, 2)]));
         assert_eq!(board.get((0, 2)), Some(Ball::plain(1)));
         assert_eq!(board.get((0, 3)), Some(Ball::plain(3)));
+    }
+
+    #[test]
+    fn a_rainbow_ball_takes_every_group_it_touches() {
+        // Between a pair of 1s and a single 2; the 3 is out of reach.
+        let mut board = Board::of(&["11.23........"]);
+        let outcome = board.put((0, 2), RAINBOW);
+        assert_eq!((outcome.popped.len(), outcome.dropped.len()), (4, 0));
+        assert_eq!(board.get((0, 4)), Some(Ball::plain(3)));
+        assert_eq!(board.balls().count(), 1);
+
+        // Two of the balls it touches are in the same group, which goes once.
+        let mut board = Board::of(&[".11.........."]);
+        assert_eq!(board.put((1, 1), RAINBOW).popped.len(), 3);
+    }
+
+    #[test]
+    fn a_rainbow_ball_never_stays_even_among_wool_it_cannot_take() {
+        let mut board = Board::of(&["1.2.........."]);
+        for (column, kind) in [(0, Kind::Black), (2, Kind::Tangled)] {
+            board.cells[0][column].as_mut().unwrap().kind = kind;
+        }
+        let outcome = board.put((0, 1), RAINBOW);
+        assert_eq!(outcome.popped.len(), 1);
+        // It still loosens the string, as any pop does.
+        assert_eq!(outcome.loosened, [(0, 2)]);
+        assert_eq!(board.balls().count(), 2);
     }
 }

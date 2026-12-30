@@ -9,7 +9,7 @@ const HIGH: f32 = 300.0;
 pub const SIZE: (f32, f32) = (680.0, HIGH * 2.0);
 
 /// Draws something at every place it is seen, so that it repeats.
-fn again(drawing: &str) -> String {
+pub fn again(drawing: &str) -> String {
     (-1..=2_i8)
         .map(|i| {
             format!(
@@ -32,7 +32,7 @@ fn view(sky: [&str; 3], above: &str, land: &str) -> String {
     )
 }
 
-fn cloud(x: f32, y: f32, size: f32, colour: &str) -> String {
+pub fn cloud(x: f32, y: f32, size: f32, colour: &str) -> String {
     let puffs = [
         (0.0, 0.0, 20.0),
         (24.0, -13.0, 25.0),
@@ -56,7 +56,7 @@ fn cloud(x: f32, y: f32, size: f32, colour: &str) -> String {
 }
 
 /// Rolling ground that meets itself again at the other side.
-fn ground(y: f32, swell: f32, turn: f32, colour: &str) -> String {
+pub fn ground(y: f32, swell: f32, turn: f32, colour: &str) -> String {
     let line: String = (0..=42_u8)
         .map(|i| {
             let x = f32::from(i) * 10.0;
@@ -68,7 +68,7 @@ fn ground(y: f32, swell: f32, turn: f32, colour: &str) -> String {
     path(&format!("M-1 {HIGH}{line}h1V{HIGH}Z"), colour)
 }
 
-fn house(x: f32, y: f32, wide: f32, tall: f32, wall: &str, roof: &str, panes: &str) -> String {
+pub fn house(x: f32, y: f32, wide: f32, tall: f32, wall: &str, roof: &str, panes: &str) -> String {
     let mut drawing = rect(x, y, wide, HIGH - y, 0.0, wall)
         + &rect(
             x + wide * 0.7,
@@ -100,7 +100,7 @@ fn house(x: f32, y: f32, wide: f32, tall: f32, wall: &str, roof: &str, panes: &s
     drawing
 }
 
-fn tree(x: f32, y: f32, size: f32, colour: &str) -> String {
+pub fn tree(x: f32, y: f32, size: f32, colour: &str) -> String {
     rect(
         x - 3.0 * size,
         y - 10.0 * size,
