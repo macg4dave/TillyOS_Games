@@ -108,7 +108,7 @@ impl Kit {
         rand::srand(macroquad::miniquad::date::now() as u64);
         let muted = demo.is_some() || saves.flag("muted", false);
         Ok(Kit {
-            screen: Screen::new()?,
+            screen: Screen::new(saves.flag(CALM, false))?,
             sounds: Sounds::load(&saves, muted).await?,
             full_screen: saves.flag("full-screen", true),
             saves,
@@ -132,6 +132,17 @@ impl Kit {
         self.full_screen = !self.full_screen;
         set_fullscreen(self.full_screen);
         self.saves.set_flag("full-screen", self.full_screen);
+    }
+
+    /// Whether the player wants nothing but what must move to do so. Then the
+    /// screen never shakes, and games leave out what else can make people sick.
+    pub fn calm(&self) -> bool {
+        self.screen.calm
+    }
+
+    pub fn toggle_calm(&mut self) {
+        self.screen.calm = !self.screen.calm;
+        self.saves.set_flag(CALM, self.screen.calm);
     }
 
     pub fn toggle_mute(&mut self) {
@@ -231,6 +242,9 @@ fn newly_earned(
     counted.extend(new.iter().map(|badge| badge.id));
     new
 }
+
+/// What calm motion is saved under.
+const CALM: &str = "calm-motion";
 
 /// Seconds to show a new badge.
 const NEWS: f32 = 3.0;

@@ -185,13 +185,6 @@ impl WoolChase {
         self.falling.push(Falling::new(kind, foot, speed));
     }
 
-    /// Which way up the world is, for `Screen::tumble`.
-    fn tall(&self) -> f32 {
-        let topsy = self.sim.topsy;
-        let turned = (topsy / TURN).min((TOPSY - topsy) / TURN).clamp(0.0, 1.0);
-        (turned * PI).cos()
-    }
-
     /// Ruby pops up in the corner to announce a big fish, below where it comes on.
     fn draw_ruby(&self, kit: &Kit) {
         let left = self.ruby_left;
@@ -305,7 +298,6 @@ impl Game for WoolChase {
                 }
                 Event::Zoomies => {
                     kit.sounds.play(Sound::Power);
-                    kit.screen.shake(8.0);
                     kit.bursts.ring(paws, 210.0, palette::GOLD);
                     kit.bursts.throw(paws, 30, 420.0, palette::LEAF);
                 }
@@ -326,7 +318,6 @@ impl Game for WoolChase {
                 }
                 Event::Smash { kind, x, y } => {
                     kit.sounds.play(knock(kind));
-                    kit.screen.shake(10.0);
                     let at = vec2(self.on_screen(x), y - 30.0);
                     kit.bursts.throw(at, 24, 520.0, palette::CORAL);
                     self.points.add(at, SMASH_POINTS);
@@ -337,17 +328,14 @@ impl Game for WoolChase {
                     self.knock_off(kind, vec2(x, y), vec2(1.5, -430.0));
                     if hurts {
                         kit.sounds.play(Sound::Hurt);
-                        kit.screen.shake(16.0);
-                        kit.bursts.throw(paws, 20, 380.0, palette::MULBERRY);
-                    } else {
                         kit.screen.shake(5.0);
+                        kit.bursts.throw(paws, 20, 380.0, palette::MULBERRY);
                     }
                 }
                 Event::Pounce { kind, x, y, points } => {
                     self.spring.land();
                     kit.sounds.play(knock(kind));
                     kit.sounds.play(Sound::Spring);
-                    kit.screen.shake(7.0);
                     let at = vec2(self.on_screen(x), y - 60.0);
                     kit.bursts.ring(at, 80.0, palette::PAPER);
                     kit.bursts.throw(at, 16, 380.0, palette::GOLD);
@@ -364,7 +352,7 @@ impl Game for WoolChase {
                 }
                 Event::Fall => {
                     kit.sounds.play(Sound::Fall);
-                    kit.screen.shake(12.0);
+                    kit.screen.shake(4.0);
                 }
             }
         }
@@ -373,7 +361,7 @@ impl Game for WoolChase {
     fn draw(&self, kit: &Kit) {
         let start = self.sim.travelled - DUSTY_X;
         // The status stays the right way up.
-        kit.screen.tumble(self.tall(), || {
+        kit.screen.tumble(tall(self.sim.topsy, kit.calm()), || {
             self.rooms.draw(kit, &self.scenes, start, self.clock);
             for surface in &self.sim.level.surfaces {
                 let left = self.on_screen(surface.start);
@@ -389,7 +377,7 @@ impl Game for WoolChase {
                     things::draw(thing, x, &self.pictures, self.clock);
                 }
             }
-            if self.sim.zoomies > 0.0 {
+            if self.sim.zoomies > 0.0 && !kit.calm() {
                 draw_wind(self.clock);
             }
             for falling in &self.falling {
@@ -422,6 +410,16 @@ impl Game for WoolChase {
             self.sim.over().then_some(End::Lost)
         }
     }
+}
+
+/// Which way up the world is, for `Screen::tumble`. With calm motion, a lemon
+/// only makes her pull a face.
+fn tall(topsy: f32, calm: bool) -> f32 {
+    if calm {
+        return 1.0;
+    }
+    let turned = (topsy / TURN).min((TOPSY - topsy) / TURN).clamp(0.0, 1.0);
+    (turned * PI).cos()
 }
 
 /// Streaks of wind that rush past while she has the zoomies.
@@ -530,5 +528,13 @@ mod tests {
         let on_piano = keys(Ground::Piano);
         assert!((400..=600).contains(&on_piano), "{on_piano} of 10,000");
         assert_eq!(keys(Ground::Wood), 0);
+    }
+
+    #[test]
+    fn a_lemon_never_turns_the_world_over_with_calm_motion() {
+        assert_eq!((tall(3.0, false), tall(0.0, false)), (-1.0, 1.0));
+        for topsy in [TOPSY, 5.8, 3.0, 0.2, 0.0] {
+            assert_eq!(tall(topsy, true), 1.0);
+        }
     }
 }

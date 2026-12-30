@@ -19,7 +19,7 @@ impl Stage {
         match page {
             Page::Playing => Stage::Playing,
             Page::Paused(row) => Stage::Paused(short_menu().on(row)),
-            Page::Settings => Stage::Settings(Settings::new(440.0, 290.0, 400.0)),
+            Page::Settings => Stage::Settings(Settings::new(440.0, 242.0, 400.0)),
             Page::Over { best } => Stage::Over(short_menu(), best),
         }
     }

@@ -45,6 +45,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 - Draw in the 1280×720 virtual screen from `kit`. Never use window pixels.
 - Everything works from the keyboard alone, and with the touchpad where it makes sense. There is no gamepad requirement and no hover-only control.
 - Never rely on colour alone to tell pieces apart.
+- Go easy on players who get motion sick. Never change how fast the world moves all at once, keep screen shake small and rare, and leave out anything else that moves the whole picture when `Kit::calm` says so.
 - Pausing, settings, restarting, leaving, relaxed games, progress and badges are the same in every game because `kit` does them.
 
 ## The laptop we target

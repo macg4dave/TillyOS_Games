@@ -79,7 +79,7 @@ Each game starts with a choice:
 
 To start Patches Pop on any board, hold Shift as you click it in the launcher, or as you press Enter on it, and type the number. These games have their own best score, and leave your badges and the board to continue from alone.
 
-There are 36 badges to earn, twelve in each game, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds, and can reset your badges. It asks first, and keeps your scores and progress.
+There are 36 badges to earn, twelve in each game, listed under **Badges** in the launcher. Relaxed games do not count towards them. **Settings**, there and in the pause menu, has separate levels for music and sounds, and can reset your badges. If moving pictures make you feel sick, turn on **Calm motion** there: nothing shakes, and in Wool Chase the walls stand still and lemons no longer turn the world upside down. Your scores and badges count as usual. It asks first, and keeps your scores and progress.
 
 ## Build and play
 

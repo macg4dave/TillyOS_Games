@@ -54,6 +54,8 @@ pub struct Screen {
     scale: f32,
     /// Where the canvas goes in the window.
     place: Rect,
+    /// Never shakes, as the player asked for calm motion.
+    pub(crate) calm: bool,
     shake: f32,
     /// How far the shake moves this frame.
     jolt: Vec2,
@@ -69,7 +71,7 @@ fn canvas(scale: f32) -> RenderTarget {
 }
 
 impl Screen {
-    pub(crate) fn new() -> Result<Screen, macroquad::Error> {
+    pub(crate) fn new(calm: bool) -> Result<Screen, macroquad::Error> {
         let font = include_bytes!("../../../assets/fonts/LilitaOne-Regular.ttf");
         let blit = load_material(
             ShaderSource::Glsl {
@@ -91,6 +93,7 @@ impl Screen {
             // Not a real size, so the first frame prepares everything.
             scale: 0.0,
             place: Rect::new(0.0, 0.0, WIDTH, HEIGHT),
+            calm,
             shake: 0.0,
             jolt: Vec2::ZERO,
             tall: Cell::new(1.0),
@@ -211,7 +214,9 @@ impl Screen {
 
     /// Shakes the picture by up to this many pixels, fading quickly.
     pub fn shake(&mut self, pixels: f32) {
-        self.shake = self.shake.max(pixels);
+        if !self.calm {
+            self.shake = self.shake.max(pixels);
+        }
     }
 
     pub fn mouse(&self) -> Vec2 {

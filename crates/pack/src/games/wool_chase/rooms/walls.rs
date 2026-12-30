@@ -12,8 +12,9 @@ use kit::{Ground, WIDTH, draw};
 use macroquad::prelude::*;
 
 /// How far each layer moves for each step Dusty takes.
-const DISTANT: f32 = 0.2;
-const NEARER: f32 = 0.42;
+/// Slowly, as a whole wall that rushes by makes some players feel sick.
+const DISTANT: f32 = 0.12;
+const NEARER: f32 = 0.24;
 /// How much of a window's own movement what is behind it keeps up with. At 1 it
 /// would be endlessly far off.
 const LAND: f32 = 0.82;

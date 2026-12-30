@@ -124,9 +124,11 @@ impl Rooms {
 
     /// `start` is where the left of the screen is in the level.
     pub fn draw(&self, kit: &Kit, scenes: &[Scene], start: f32, clock: f32) {
+        // With calm motion the walls stand still, for the eye to rest on.
+        let moved = if kit.calm() { 0.0 } else { start };
         let show = |room: usize| {
             if let Some(scene) = scenes.get(room) {
-                ROOMS[room].draw(scene, start, clock);
+                ROOMS[room].draw(scene, moved, clock);
             }
         };
         let here = self.index_at(start);

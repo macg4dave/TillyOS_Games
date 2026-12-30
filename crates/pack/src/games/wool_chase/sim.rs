@@ -42,6 +42,10 @@ const SETTLE: f32 = 400.0;
 const DIZZY: f32 = 2.6;
 const RECOVERS: f32 = 1.2;
 const SLOWEST: f32 = 0.55;
+/// Seconds to slow down when dizzy, and to speed up or down for the zoomies. A
+/// world that changes speed all at once makes some players feel sick.
+const SLOWS: f32 = 0.45;
+const SPEEDS_UP: f32 = 0.6;
 /// How far from the end of a desk she is back at full speed, and how far before
 /// that she begins to be, in seconds of running.
 const RUN_UP: f32 = 0.35;
@@ -153,6 +157,8 @@ pub struct Sim {
     early: f32,
     pub safe: f32,
     pub zoomies: f32,
+    /// How much of the zoomies' extra speed she has, from 0 to 1.
+    rush: f32,
     /// Seconds left upside down.
     pub topsy: f32,
     /// Seconds left of being dizzy after a bump.
@@ -197,6 +203,7 @@ impl Sim {
             early: 0.0,
             safe: 0.0,
             zoomies: 0.0,
+            rush: 0.0,
             topsy: 0.0,
             dizzy: 0.0,
             diving: false,
@@ -218,8 +225,7 @@ impl Sim {
     }
 
     pub fn pace(&self) -> f32 {
-        let boost = if self.zoomies > 0.0 { 1.35 } else { 1.0 };
-        pace_at(self.travelled) * boost * self.vigour()
+        pace_at(self.travelled) * (1.0 + 0.35 * self.rush) * self.vigour()
     }
 
     /// The share of her pace she manages while dizzy: 1 when she is not.
@@ -228,11 +234,12 @@ impl Sim {
             return 1.0;
         }
         let left = (self.dizzy / RECOVERS).min(1.0);
+        let into = ((DIZZY - self.dizzy) / SLOWS).min(1.0);
         let room = self.desk().map_or(0.0, |desk| {
             let seconds = (desk.end - self.travelled) / pace_at(self.travelled);
             ((seconds - RUN_UP) / HURRIES).clamp(0.0, 1.0)
         });
-        1.0 - (1.0 - SLOWEST) * left * room
+        1.0 - (1.0 - SLOWEST) * into * left * room
     }
 
     pub fn multiplier(&self) -> u32 {
@@ -279,6 +286,8 @@ impl Sim {
         for timer in [&mut self.late, &mut self.early, &mut self.safe] {
             *timer = (*timer - STEP).max(0.0);
         }
+        let change = if self.zoomies > 0.0 { STEP } else { -STEP };
+        self.rush = (self.rush + change / SPEEDS_UP).clamp(0.0, 1.0);
         self.dizzy = (self.dizzy - STEP).max(0.0);
         // Once she is off at full speed, she does not slow down again.
         if self.zoomies > 0.0 || self.vigour() >= 1.0 {
@@ -912,9 +921,11 @@ mod tests {
         }
         assert_eq!(sim.lives, LIVES - 1);
         assert!(sim.level.things.is_empty());
+        // She eases down to it.
+        run(&mut sim, SLOWS + 2.0 * STEP, Input::default());
         assert!(sim.pace() < full * 0.6);
         let mut last = sim.pace();
-        let mut seconds = 0.0;
+        let mut seconds = SLOWS;
         while sim.dizzy > 0.0 {
             sim.step(Input::default());
             assert!(sim.pace() >= last - 0.01, "slowed down again");
@@ -1315,6 +1326,37 @@ mod tests {
         ];
         for badge in harder {
             assert!(sim.earned(badge), "{badge}");
+        }
+    }
+
+    #[test]
+    fn the_world_never_lurches_when_she_is_bumped_or_gets_the_zoomies() {
+        for kind in [Kind::Plant, Kind::Catnip] {
+            let mut sim = Sim::new(Start::default());
+            sim.level = Level::of(vec![Surface {
+                start: 0.0,
+                end: 20_000.0,
+                top: 560.0,
+                shelf: false,
+            }]);
+            sim.level.things = vec![Thing {
+                x: sim.travelled + 200.0,
+                y: 560.0,
+                kind,
+                look: 0,
+            }];
+            let usual = sim.pace();
+            let (mut last, mut least, mut most) = (usual, usual, usual);
+            for _ in 0..(9.0 / STEP) as u32 {
+                sim.step(Input::default());
+                let pace = sim.pace();
+                // Under two hundredths of her pace in a sixtieth of a second.
+                assert!((pace - last).abs() < usual * 0.01, "{last} to {pace}");
+                (last, least, most) = (pace, least.min(pace), most.max(pace));
+            }
+            // It still slows her down, or speeds her up, and then wears off.
+            assert!(least < usual * 0.7 || most > usual * 1.3, "{kind:?}");
+            assert!((last / pace_at(sim.travelled) - 1.0).abs() < 0.01);
         }
     }
 }

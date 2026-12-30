@@ -1,4 +1,4 @@
-//! Loudness, full screen and resetting the badges, shown from the launcher and
+//! Loudness, full screen, calm motion and resetting the badges, shown from the launcher and
 //! the pause menu.
 
 use crate::input::{Action, pressed};
@@ -20,6 +20,7 @@ enum Change {
     Music(u32),
     Effects(u32),
     FullScreen,
+    CalmMotion,
     /// Asks first.
     ResetBadges,
 }
@@ -40,6 +41,7 @@ fn change(row: usize, touch: Touch, (music, effects): (u32, u32), muted: bool) -
         0 => Change::Music(moved(music, touch)),
         1 => Change::Effects(moved(effects, touch)),
         2 if matches!(touch, Touch::Pick) => Change::FullScreen,
+        3 if matches!(touch, Touch::Pick) => Change::CalmMotion,
         RESET if matches!(touch, Touch::Pick) => Change::ResetBadges,
         _ => Change::Nothing,
     }
@@ -57,8 +59,8 @@ fn needs_sample(touch: Touch, change: &Change) -> bool {
 }
 
 /// The rows to reset the badges and to go back.
-const RESET: usize = 3;
-const BACK: usize = 4;
+const RESET: usize = 4;
+const BACK: usize = 5;
 
 /// The answers to "Are you sure?". It opens on the first, the safe one.
 const SURE: [&str; 2] = ["No, keep them", "Yes, reset them"];
@@ -125,9 +127,15 @@ impl Settings {
         } else {
             "Full screen: off"
         };
-        let picked = self
-            .menu
-            .show(kit, &[&music, &effects, screen, "Reset badges", "Back"]);
+        let calm = if kit.calm() {
+            "Calm motion: on"
+        } else {
+            "Calm motion: off"
+        };
+        let picked = self.menu.show(
+            kit,
+            &[&music, &effects, screen, calm, "Reset badges", "Back"],
+        );
         let (music, effects) = (kit.sounds.music_level(), kit.sounds.effects_level());
         let touch = if picked.is_some() {
             Some(Touch::Pick)
@@ -145,6 +153,7 @@ impl Settings {
                 Change::Music(music) => kit.sounds.set_levels(music, effects, &mut kit.saves),
                 Change::Effects(effects) => kit.sounds.set_levels(music, effects, &mut kit.saves),
                 Change::FullScreen => kit.toggle_full_screen(),
+                Change::CalmMotion => kit.toggle_calm(),
                 Change::ResetBadges => self.ask(true),
             }
             if needs_sample(touch, &change) {
@@ -197,6 +206,8 @@ mod tests {
         // Left and Right do nothing to a switch, and "Back" changes nothing.
         assert_eq!(change(2, Touch::Pick, levels, true), Change::FullScreen);
         assert_eq!(change(2, Touch::Left, levels, false), Change::Nothing);
+        assert_eq!(change(3, Touch::Pick, levels, false), Change::CalmMotion);
+        assert_eq!(change(3, Touch::Right, levels, false), Change::Nothing);
         assert_eq!(
             change(RESET, Touch::Pick, levels, false),
             Change::ResetBadges
