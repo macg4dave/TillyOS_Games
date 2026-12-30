@@ -32,9 +32,9 @@ pub const INFO: GameInfo = GameInfo {
     name: "Patches Pop",
     blurb: "Help Patches pop three balls of wool!",
     controls: &[
-        "Pointer, or Left and Right: aim",
-        "Click, Space or Up: fire",
-        "Two-finger tap or Down: swap",
+        "Pointer, {left} and {right}, or arrows: aim",
+        "Click, {main} or Up: fire",
+        "Two-finger tap, {swap} or Down: swap",
         "Fireflies help earn rainbow wool",
     ],
     relaxed: "No clock, no rush",

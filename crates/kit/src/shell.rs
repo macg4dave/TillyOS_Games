@@ -2,7 +2,7 @@
 
 use crate::cast::{Actor, Trophy};
 use crate::demo::{Demo, Run};
-use crate::input::{self, Action, pressed};
+use crate::input::{self, Action, Keys, pressed};
 use crate::mode::Mode;
 use crate::pace::{Beat, Pace};
 use crate::pages::{Next, Stage};
@@ -59,6 +59,7 @@ pub struct GameInfo {
     pub id: &'static str,
     pub name: &'static str,
     pub blurb: &'static str,
+    /// With the names of keys as in `{main}`: see `input.rs`.
     pub controls: &'static [&'static str],
     /// What is different in a relaxed game.
     pub relaxed: &'static str,
@@ -106,6 +107,7 @@ impl Kit {
         prevent_quit();
         // Otherwise Ruby says the same things in the same order every time.
         rand::srand(macroquad::miniquad::date::now() as u64);
+        input::set_keys(Keys::load(&saves));
         let muted = demo.is_some() || saves.flag("muted", false);
         Ok(Kit {
             screen: Screen::new(saves.flag(CALM, false))?,
@@ -143,6 +145,12 @@ impl Kit {
     pub fn toggle_calm(&mut self) {
         self.screen.calm = !self.screen.calm;
         self.saves.set_flag(CALM, self.screen.calm);
+    }
+
+    /// Changes the keys, in every game.
+    pub(crate) fn set_keys(&mut self, keys: Keys) {
+        input::set_keys(keys);
+        keys.save(&mut self.saves);
     }
 
     pub fn toggle_mute(&mut self) {

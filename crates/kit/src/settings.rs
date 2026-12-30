@@ -1,7 +1,7 @@
-//! Loudness, full screen, calm motion and resetting the badges, shown from the launcher and
-//! the pause menu.
+//! Loudness, full screen, calm motion, the keys and resetting the badges, shown
+//! from the launcher and the pause menu.
 
-use crate::input::{Action, pressed};
+use crate::input::{self, Action, CHOICES, Keys, Picked, pressed};
 use crate::{Kit, Menu, Sound, sounds};
 
 /// What the player did to the chosen row.
@@ -21,6 +21,8 @@ enum Change {
     Effects(u32),
     FullScreen,
     CalmMotion,
+    /// Opens the page of keys.
+    Keys,
     /// Asks first.
     ResetBadges,
 }
@@ -42,6 +44,7 @@ fn change(row: usize, touch: Touch, (music, effects): (u32, u32), muted: bool) -
         1 => Change::Effects(moved(effects, touch)),
         2 if matches!(touch, Touch::Pick) => Change::FullScreen,
         3 if matches!(touch, Touch::Pick) => Change::CalmMotion,
+        KEYS if matches!(touch, Touch::Pick) => Change::Keys,
         RESET if matches!(touch, Touch::Pick) => Change::ResetBadges,
         _ => Change::Nothing,
     }
@@ -58,9 +61,17 @@ fn needs_sample(touch: Touch, change: &Change) -> bool {
     }
 }
 
-/// The rows to reset the badges and to go back.
-const RESET: usize = 4;
-const BACK: usize = 5;
+/// The rows to change the keys, to reset the badges and to go back.
+const KEYS: usize = 4;
+const RESET: usize = 5;
+const BACK: usize = 6;
+/// From the top of one row to the next.
+const TALL: f32 = 54.0;
+/// How wide the page of keys is, and the rows in each of its two columns.
+const WIDE: f32 = 560.0;
+const ROWS: usize = 7;
+/// Left of the page of keys, at least.
+const MARGIN: f32 = 70.0;
 
 /// The answers to "Are you sure?". It opens on the first, the safe one.
 const SURE: [&str; 2] = ["No, keep them", "Yes, reset them"];
@@ -73,45 +84,125 @@ fn answer(picked: Option<usize>, pause: bool) -> Option<bool> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Choices,
+    /// Whether the player is sure about the badges.
+    Asking,
+    /// The keys, and the action that waits for a new one.
+    Keys(Option<Action>),
+}
+
 pub struct Settings {
     menu: Menu,
-    /// Whether the player is being asked if they are sure.
-    asking: bool,
+    page: Page,
+    /// Where the settings themselves are.
+    corner: (f32, f32),
+    width: f32,
 }
 
 impl Settings {
     /// Starts at the top left of this width, like a [`Menu`].
     pub fn new(x: f32, y: f32, width: f32) -> Settings {
         Settings {
-            menu: Menu::new(x, y, width),
-            asking: false,
+            menu: Menu::new(x, y, width).tight(TALL),
+            page: Page::Choices,
+            corner: (x, y),
+            width,
         }
     }
 
     /// What to write above the choices: a title and a line below it.
     pub fn heading(&self) -> [&'static str; 2] {
-        if self.asking {
-            ["Are you sure?", "Every badge will be lost"]
-        } else {
-            ["Settings", "Left and Right change them"]
+        match self.page {
+            Page::Choices => ["Settings", "Left and Right change them"],
+            Page::Asking => ["Are you sure?", "Every badge will be lost"],
+            Page::Keys(None) => ["Keys", "Pick one to change it"],
+            Page::Keys(Some(_)) => ["Keys", "Press a key, or Escape to stop"],
         }
     }
 
-    /// Asks whether the player is sure, or goes back to the settings.
-    fn ask(&mut self, asking: bool) {
-        self.asking = asking;
-        self.menu = self.menu.again(if asking { 0 } else { RESET });
+    /// How wide the page is now.
+    pub(crate) fn width(&self) -> f32 {
+        match self.page {
+            Page::Keys(_) => WIDE,
+            _ => self.width,
+        }
+    }
+
+    /// Opens another page, or goes back to the row of the settings it was
+    /// opened from.
+    fn open(&mut self, page: Page) {
+        let ((x, y), width) = (self.corner, self.width);
+        let settings = Menu::new(x, y, width).tight(TALL);
+        self.menu = match (page, self.page) {
+            (Page::Keys(_), _) => {
+                let left = (x + width / 2.0 - WIDE / 2.0).max(MARGIN);
+                Menu::new(left, y, WIDE).tight(TALL).folded(ROWS)
+            }
+            (Page::Asking, _) => settings,
+            (Page::Choices, Page::Asking) => settings.on(RESET),
+            (Page::Choices, _) => settings.on(KEYS),
+        };
+        self.page = page;
+    }
+
+    /// The page of keys. The arrows, Enter and Escape are not on it, as they
+    /// always work.
+    fn show_keys(&mut self, kit: &mut Kit, waiting: Option<Action>) {
+        let mut keys = input::keys();
+        let mut names: Vec<String> = CHOICES
+            .iter()
+            .map(|choice| {
+                if waiting == Some(choice.action) {
+                    format!("{}: ...", choice.name)
+                } else {
+                    format!("{}: {}", choice.name, keys.name(choice.action))
+                }
+            })
+            .collect();
+        names.extend(["Usual keys".to_owned(), "Back".to_owned()]);
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        if let Some(action) = waiting {
+            // The menu hears no keys now, and is only drawn.
+            self.menu.show(kit, &names);
+            let Some(picked) = input::picked() else {
+                return;
+            };
+            if let Picked::Key(key) = picked {
+                keys.choose(action, key);
+                kit.set_keys(keys);
+            }
+            kit.sounds.play(Sound::Select);
+            self.page = Page::Keys(None);
+            self.menu = self.menu.again(self.menu.selected());
+            return;
+        }
+        match self.menu.show(kit, &names) {
+            Some(row) if row < CHOICES.len() => {
+                self.page = Page::Keys(Some(CHOICES[row].action));
+                input::start_picking();
+            }
+            Some(row) if row == CHOICES.len() => kit.set_keys(Keys::USUAL),
+            Some(_) => self.open(Page::Choices),
+            None if pressed(Action::Pause) => self.open(Page::Choices),
+            None => {}
+        }
     }
 
     /// Draws the choices and changes what is picked. Returns whether the
     /// player is done.
     pub fn show(&mut self, kit: &mut Kit) -> bool {
-        if self.asking {
+        if let Page::Keys(waiting) = self.page {
+            self.show_keys(kit, waiting);
+            return false;
+        }
+        if self.page == Page::Asking {
             if let Some(sure) = answer(self.menu.show(kit, &SURE), pressed(Action::Pause)) {
                 if sure {
                     kit.reset_badges();
                 }
-                self.ask(false);
+                self.open(Page::Choices);
             }
             return false;
         }
@@ -134,7 +225,15 @@ impl Settings {
         };
         let picked = self.menu.show(
             kit,
-            &[&music, &effects, screen, calm, "Reset badges", "Back"],
+            &[
+                &music,
+                &effects,
+                screen,
+                calm,
+                "Keys",
+                "Reset badges",
+                "Back",
+            ],
         );
         let (music, effects) = (kit.sounds.music_level(), kit.sounds.effects_level());
         let touch = if picked.is_some() {
@@ -154,7 +253,8 @@ impl Settings {
                 Change::Effects(effects) => kit.sounds.set_levels(music, effects, &mut kit.saves),
                 Change::FullScreen => kit.toggle_full_screen(),
                 Change::CalmMotion => kit.toggle_calm(),
-                Change::ResetBadges => self.ask(true),
+                Change::Keys => self.open(Page::Keys(None)),
+                Change::ResetBadges => self.open(Page::Asking),
             }
             if needs_sample(touch, &change) {
                 kit.sounds.play(Sound::Select);
@@ -208,12 +308,20 @@ mod tests {
         assert_eq!(change(2, Touch::Left, levels, false), Change::Nothing);
         assert_eq!(change(3, Touch::Pick, levels, false), Change::CalmMotion);
         assert_eq!(change(3, Touch::Right, levels, false), Change::Nothing);
+        assert_eq!(change(KEYS, Touch::Pick, levels, false), Change::Keys);
+        assert_eq!(change(KEYS, Touch::Left, levels, false), Change::Nothing);
         assert_eq!(
             change(RESET, Touch::Pick, levels, false),
             Change::ResetBadges
         );
         assert_eq!(change(RESET, Touch::Left, levels, false), Change::Nothing);
         assert_eq!(change(BACK, Touch::Pick, levels, false), Change::Nothing);
+    }
+
+    #[test]
+    fn the_page_of_keys_fills_both_columns() {
+        // The last two are the usual keys, and back.
+        assert_eq!(CHOICES.len() + 2, ROWS * 2);
     }
 
     #[test]

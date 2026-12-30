@@ -1,6 +1,6 @@
 //! What is shown over a game: how to play, the pause menu and the end screen.
 
-use crate::input::{Action, pressed};
+use crate::input::{Action, pressed, with_keys};
 use crate::mode::Mode;
 use crate::shell::{End, Game};
 use crate::{Align, GameInfo, HEIGHT, Kit, Menu, Saves, Settings, Sound, WIDTH, draw, palette};
@@ -43,7 +43,7 @@ impl Stage {
             Stage::Paused(menu) => paused(kit, game, menu),
             Stage::Settings(settings) => {
                 let [title, line] = settings.heading();
-                dialog(kit, TALL, title, line);
+                wide_dialog(kit, TALL, settings.width() + 100.0, title, line);
                 from_settings(settings.show(kit))
             }
             Stage::Over(menu, best) => over(kit, game, menu, *best),
@@ -75,6 +75,10 @@ pub enum Next {
 
 /// Darkens the game and draws a panel as far from the top as from the bottom.
 fn dialog(kit: &Kit, top: f32, title: &str, line: &str) {
+    wide_dialog(kit, top, 500.0, title, line);
+}
+
+fn wide_dialog(kit: &Kit, top: f32, wide: f32, title: &str, line: &str) {
     draw_rectangle(
         -40.0,
         -40.0,
@@ -83,7 +87,7 @@ fn dialog(kit: &Kit, top: f32, title: &str, line: &str) {
         palette::INK.with_alpha(0.55),
     );
     draw::panel(
-        Rect::new(390.0, top, 500.0, HEIGHT - top * 2.0),
+        Rect::new((WIDTH - wide) / 2.0, top, wide, HEIGHT - top * 2.0),
         32.0,
         palette::LAVENDER,
     );
@@ -145,8 +149,9 @@ fn ready(kit: &mut Kit, info: &GameInfo, menu: &mut Menu, mode: &mut Mode) -> Ne
     let line = if relaxed { info.relaxed } else { info.blurb };
     dialog(kit, TALL, info.name, line);
     for (line, y) in info.controls.iter().zip((268..).step_by(38)) {
+        let line = with_keys(line);
         kit.screen
-            .text(line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
+            .text(&line, WIDTH / 2.0, y as f32, 26.0, WHITE, Align::Centre);
     }
     let reached = kit.saves.progress(&kit.playing);
     let choices = Choice::all(reached);

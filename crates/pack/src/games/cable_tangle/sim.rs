@@ -12,8 +12,8 @@ use kit::{STEP, Start};
 use macroquad::rand::RandGenerator;
 use std::collections::VecDeque;
 
-/// How many tiles wait to be placed, with the one in hand.
-pub const QUEUE: usize = 4;
+/// The tile in hand and the next one.
+pub const QUEUE: usize = 2;
 pub const FUSES: u32 = 3;
 /// Seconds for each tile once the player has pressed the switch.
 const FAST: f32 = 0.12;
@@ -39,7 +39,10 @@ pub struct Input {
     /// Places a tile, turns one, presses the switch on the socket, or shoos
     /// Dusty.
     pub press: bool,
-    /// Takes a tile back, or on an empty square swaps the next two.
+    /// Quarter turns to the right, for the tile on the square, or on an empty
+    /// one for the tile in hand.
+    pub turn: usize,
+    /// Takes a tile back.
     pub lift: bool,
 }
 
@@ -54,7 +57,6 @@ pub enum Event {
         seconds: u8,
     },
     Lift(Place),
-    Swap,
     /// Dusty has gone to sit somewhere else.
     Hop {
         from: Place,
@@ -353,14 +355,20 @@ impl Sim {
         if self.cursor != before {
             self.events.push(Event::Move);
         }
-        if input.press || input.lift {
+        if input.press || input.lift || input.turn > 0 {
             let joined = self.board.cable().arrives;
-            let event = if input.press {
-                self.press()
-            } else {
-                self.lift()
-            };
-            self.events.push(event);
+            // In this order, so that turning and placing in one go does both.
+            if input.turn > 0 {
+                let event = self.turn(input.turn);
+                self.events.push(event);
+            }
+            if input.press {
+                let event = self.press();
+                self.events.push(event);
+            } else if input.lift {
+                let event = self.lift();
+                self.events.push(event);
+            }
             let cable = self.board.cable();
             let reached = |place: &Place| cable.legs.iter().any(|leg| leg.place == *place);
             if let Some(place) = self.board.alarm.filter(reached)
@@ -406,10 +414,7 @@ impl Sim {
                 }
                 Event::Put(place)
             }
-            Cell::Tile(tile) if !tile.fixed && !self.powered(place) => {
-                self.board.set(place, Cell::Tile(tile.turned(1)));
-                Event::Turn(place)
-            }
+            Cell::Tile(_) => self.turn(1),
             // The switch, which only helps once, on a finished cable.
             Cell::Socket if self.board.cable().arrives && !self.fast() => {
                 self.early |= self.clock() >= EARLY;
@@ -418,6 +423,23 @@ impl Sim {
                 Event::PowerOn
             }
             Cell::DUSTY => self.shoo(place),
+            _ => Event::Refuse,
+        }
+    }
+
+    fn turn(&mut self, quarters: usize) -> Event {
+        let place = self.cursor;
+        match self.board.get(place) {
+            Cell::Tile(tile) if !tile.fixed && !self.powered(place) => {
+                self.board.set(place, Cell::Tile(tile.turned(quarters)));
+                Event::Turn(place)
+            }
+            Cell::Empty => {
+                if let Some(tile) = self.queue.front_mut() {
+                    *tile = tile.turned(quarters);
+                }
+                Event::Turn(place)
+            }
             _ => Event::Refuse,
         }
     }
@@ -443,10 +465,6 @@ impl Sim {
                 self.board.set(place, Cell::Empty);
                 self.queue.push_front(tile);
                 Event::Lift(place)
-            }
-            Cell::Empty => {
-                self.queue.swap(0, 1);
-                Event::Swap
             }
             _ => Event::Refuse,
         }
@@ -554,7 +572,14 @@ impl Sim {
                 continue;
             };
             match self.board.get(leg.place) {
-                Cell::Tile(tile) if tile.way_out(from) != Some(to) => return at(leg.place),
+                Cell::Tile(tile) if tile.way_out(from) != Some(to) => {
+                    let left = tile.turned(3).way_out(from) == Some(to);
+                    return Input {
+                        point: Some(leg.place),
+                        turn: if left { 3 } else { 1 },
+                        ..Input::default()
+                    };
+                }
                 Cell::Empty => gaps.push((leg.place, from, to)),
                 _ => {}
             }
@@ -570,14 +595,7 @@ impl Sim {
         if let Some((place, ..)) = gap_for(self.queue[0]) {
             return at(*place);
         }
-        if gap_for(self.queue[1]).is_some() {
-            return Input {
-                point: Some(gaps[0].0),
-                lift: true,
-                ..Input::default()
-            };
-        }
-        // Neither will do, so put one out of the way.
+        // It will not do, so put one out of the way.
         let spare = self.board.cells().find(|(place, cell)| {
             *cell == Cell::Empty && gaps.iter().all(|(gap, ..)| gap != place)
         });
@@ -601,6 +619,7 @@ mod tests {
         point: None,
         go: None,
         press: true,
+        turn: 0,
         lift: false,
     };
     fn game(tiles: &[Tile]) -> Sim {
@@ -630,11 +649,12 @@ mod tests {
         let tile = Cell::Tile(tile);
         sim.board.set((3, 3), tile);
         sim.cursor = (3, 3);
-        for press in [true, false] {
+        for (press, turn, lift) in [(true, 0, false), (false, 1, false), (false, 0, true)] {
             sim.events.clear();
             sim.step(Input {
                 press,
-                lift: !press,
+                turn,
+                lift,
                 ..Input::default()
             });
             assert_eq!(sim.events, [Event::Refuse]);
@@ -755,6 +775,45 @@ mod tests {
         });
         assert_eq!(sim.board.get((3, 3)), Cell::Empty);
         assert_eq!(sim.queue[0], tile.turned(1));
+    }
+
+    #[test]
+    fn a_tile_turns_both_ways_in_hand_and_on_the_board() {
+        let turn = |turn| Input {
+            turn,
+            ..Input::default()
+        };
+        let mut sim = game(&[]);
+        sim.cursor = (3, 3);
+        let corner = Tile::joining(UP, RIGHT);
+        sim.queue[0] = corner;
+        sim.step(turn(1));
+        assert_eq!(sim.queue[0], Tile::joining(RIGHT, DOWN));
+        sim.step(turn(3));
+        sim.step(turn(3));
+        assert_eq!(sim.queue[0], Tile::joining(LEFT, UP));
+        // Turned and placed in one go, it lands turned.
+        sim.step(Input { turn: 1, ..PRESS });
+        let mut corner = corner;
+        corner.fresh = false;
+        assert_eq!(sim.board.get((3, 3)), Cell::Tile(corner));
+        let next = sim.queue[0];
+        sim.step(turn(3));
+        let left = Cell::Tile(corner.turned(3));
+        assert_eq!(sim.board.get((3, 3)), left);
+        assert_eq!(sim.queue[0], next);
+    }
+
+    #[test]
+    fn there_is_nothing_to_take_back_from_an_empty_square() {
+        let mut sim = game(&[]);
+        sim.cursor = (3, 3);
+        let queue = sim.queue.clone();
+        sim.step(Input {
+            lift: true,
+            ..Input::default()
+        });
+        assert_eq!((sim.queue, sim.events), (queue, vec![Event::Refuse]));
     }
 
     #[test]

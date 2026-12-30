@@ -14,8 +14,8 @@ Run across desks and shelves, grab the wool and jump over whatever is in the way
 
 | Key | Does |
 | --- | --- |
-| Space, Up or click | Jump. Hold for a higher jump, and press again in the air for a second one |
-| Down or two-finger tap, held | Dive, and pounce on whatever is below |
+| Space, W, Up or click | Jump. Hold for a higher jump, and press again in the air for a second one |
+| S, Down or two-finger tap, held | Dive, and pounce on whatever is below |
 
 ### Patches Pop
 
@@ -40,15 +40,15 @@ Bells and dye do nothing if they fall.
 
 | Touchpad | Key | Does |
 | --- | --- | --- |
-| Move the pointer | Left and Right | Aim |
-| Click | Space or Up | Fire |
-| Two-finger tap | Down or X | Swap the ball with the next one |
+| Move the pointer | A and D, or Left and Right | Aim |
+| Click | Space, W or Up | Fire |
+| Two-finger tap | X, S or Down | Swap the ball with the next one |
 
 ### Cable Tangle
 
-![Power reaching Ruby's PC, with a fan running beside the cable](crates/pack/linux/screenshots/cable-tangle.png)
+![Power reaching Ruby's PC, with the radio playing beside the cable](crates/pack/linux/screenshots/cable-tangle.png)
 
-Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the board. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
+Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, look at which comes next, and work around Dusty and the clutter on the board. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
 
 Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for five more. Neither helps once the power is on.
 
@@ -62,9 +62,10 @@ There is more to a board than the shortest way:
 
 | Touchpad | Key | Does |
 | --- | --- | --- |
-| Move the pointer | Arrow keys, held to keep going | Pick a square |
+| Move the pointer | W, A, S and D or arrow keys, held to keep going | Pick a square |
 | Click | Space or Enter | Place a tile, or turn the one there |
-| Two-finger tap | X | Take a tile back, or on an empty square swap it with the next one |
+| | Q and E | Turn a tile left or right: the one there, or on an empty square the one in your hand |
+| Two-finger tap | X | Take a tile back |
 | Click the socket | The same, on the socket | Switch on early, once the cable reaches the PC |
 | Click Dusty | The same, on Dusty | Shoo her to another square |
 
@@ -77,7 +78,7 @@ There is more to a board than the shortest way:
 | M | Mute, or sound back on |
 | F or F11 | Full screen on or off |
 
-W, A, S and D work as arrow keys too.
+These tables show the usual keys. To change them, pick **Keys** in the settings: every game uses the same ones, and shows them before it starts. If a key you choose is taken, the two trade places. Arrow keys, Enter, Escape and F11 always work as well.
 
 Each game starts with a choice:
 

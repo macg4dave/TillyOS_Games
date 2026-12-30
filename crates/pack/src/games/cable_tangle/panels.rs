@@ -51,7 +51,7 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     for (i, tile) in sim.queue.iter().enumerate().take(QUEUE) {
         let (at, size) = match i {
             0 => (vec2(RIGHT_X, 98.0), 84.0),
-            _ => (vec2(RIGHT_X + (i as f32 - 2.0) * 60.0, 197.0), 54.0),
+            _ => (vec2(RIGHT_X, 199.0), 58.0),
         };
         pieces::tile(at, size, *tile, pieces::PLATE);
     }

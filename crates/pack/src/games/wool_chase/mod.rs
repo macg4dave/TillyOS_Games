@@ -29,10 +29,10 @@ pub const INFO: GameInfo = GameInfo {
     name: "Dusty's Wool Chase",
     blurb: "Run, jump and grab the wool!",
     controls: &[
-        "Space, Up or tap: jump",
+        "{main}, {up}, Up or tap: jump",
         "Hold for a higher jump",
         "Press again in the air: double jump",
-        "Down: dive, and pounce on things",
+        "{down} or Down: dive, and pounce",
     ],
     relaxed: "Bumps never cost a heart",
     boards: 0,

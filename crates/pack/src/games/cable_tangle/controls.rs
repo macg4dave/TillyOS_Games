@@ -39,7 +39,9 @@ pub struct Touch {
     /// With two fingers.
     pub tap: bool,
     pub confirm: bool,
-    pub swap: bool,
+    /// Quarter turns to the right.
+    pub turn: usize,
+    pub lift: bool,
 }
 
 impl Touch {
@@ -49,11 +51,12 @@ impl Touch {
         // gone since, and beside the board it does nothing.
         let touch = (self.click || self.tap) && self.under.is_some();
         let press = self.confirm || self.click && touch;
-        let lift = self.swap || self.tap && touch;
+        let lift = self.lift || self.tap && touch;
         Input {
             point: self.under.filter(|_| self.moved || touch).or(waiting.point),
             go: go.or(waiting.go),
             press: waiting.press || press,
+            turn: (waiting.turn + self.turn) % 4,
             lift: waiting.lift || lift,
         }
     }
@@ -115,6 +118,18 @@ mod tests {
         assert_eq!((input.point, input.go, input.press), (None, Some(UP), true));
         touch.moved = true;
         assert_eq!(touch.add_to(input, None).point, Some((2, 3)));
+    }
+
+    #[test]
+    fn turns_wait_for_the_next_step_and_add_up() {
+        let turn = |turn| Touch {
+            turn,
+            ..Touch::default()
+        };
+        let waiting = turn(1).add_to(Input::default(), None);
+        assert_eq!(turn(1).add_to(waiting, None).turn, 2);
+        // Right and then left is no turn at all.
+        assert_eq!(turn(3).add_to(waiting, None).turn, 0);
     }
 
     #[test]
