@@ -6,16 +6,52 @@ pub const DUSTY: Puppet = Puppet {
     name: "dusty",
     picture: include_bytes!("../../../../assets/pictures/parts/dusty.png"),
     parts: DUSTY_PARTS,
+    bodies: DUSTY_BODIES,
+    limbs: DUSTY_LIMBS,
     features: Features {
-        eyes: [(-5.0, 36.5), (27.5, 37.5)],
-        irises: [2.5, 1.0],
+        eyes: [(-4.5, 36.5), (23.5, 37.5)],
+        irises: [2.0, 1.0],
         roam: (2.5, 1.2),
-        mouth: (14.5, 15.5),
+        mouth: (14.0, 15.5),
     },
     far_tone: 0.72,
     actions: DUSTY_ACTIONS,
     ..CAT
 };
+
+const DUSTY_BODIES: &[Body] = &[
+    Body {
+        part: "long",
+        neck: (1.0, 10.0),
+        tail: (0.0, 10.0),
+        near: [(0.86, -8.0), (0.14, -6.0)],
+        far: [(0.94, -8.0), (0.24, -6.0)],
+    },
+    Body {
+        part: "sitting",
+        neck: (0.95, 0.0),
+        tail: (0.0, 16.0),
+        near: [(0.42, -14.0), (0.0, 0.0)],
+        far: [(0.42, -26.0), (0.0, 0.0)],
+    },
+];
+
+const DUSTY_LIMBS: [Limb; 2] = [
+    Limb {
+        part: "front leg",
+        knee: 0.36,
+        ankle: 0.76,
+        bend: [-1.0, -1.0],
+        merge: 12.0,
+    },
+    Limb {
+        part: "back leg",
+        knee: 0.36,
+        ankle: 0.76,
+        bend: [1.0, 1.0],
+        merge: 14.0,
+    },
+];
 
 const DUSTY_PARTS: &[Part] = &[
     head("ears up", 92.0, 67.0),
@@ -516,15 +552,16 @@ const ACTIONS: &[&Action] = &[
 
 /// Dusty stands taller on longer, slimmer legs than `CAT`.
 const DUSTY_STAND: Pose = Pose {
-    hips: (-36.0, 62.0),
-    near: [Some((24.0, 0.0)), Some((-35.0, 0.0))],
-    far: [Some((38.0, 0.0)), Some((-21.0, 0.0))],
+    hips: (-36.0, 66.0),
+    near: [Some((22.0, 0.0)), Some((-30.0, 0.0))],
+    far: [Some((34.0, 0.0)), Some((-18.0, 0.0))],
+    tail: [35.0, 110.0, 15.0],
     ..STAND
 };
 
 const DUSTY_REACH: Pose = Pose {
-    near: [Some((42.0, 0.0)), Some((-35.0, 0.0))],
-    far: [Some((54.0, 0.0)), Some((-21.0, 0.0))],
+    near: [Some((40.0, 0.0)), Some((-30.0, 0.0))],
+    far: [Some((52.0, 0.0)), Some((-18.0, 0.0))],
     ..DUSTY_STAND
 };
 
@@ -671,11 +708,11 @@ const DUSTY_STANDING: Action = Action {
 
 const fn dusty_step(rise: f32, near: [f32; 2], far: [f32; 2], up: [f32; 4]) -> Pose {
     Pose {
-        hips: (-36.0, 61.0 + rise),
+        hips: (-36.0, 65.0 + rise),
         nod: rise,
         near: [Some((near[0], up[0])), Some((near[1], up[1]))],
         far: [Some((far[0], up[2])), Some((far[1], up[3]))],
-        tail: [40.0 + rise * 6.0, 90.0, 60.0 - rise * 12.0],
+        tail: [35.0 + rise * 6.0, 110.0, 15.0 - rise * 8.0],
         ..DUSTY_STAND
     }
 }

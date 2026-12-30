@@ -1,11 +1,9 @@
-MASCOT PARTS: remaining parts for Dusty, and finished parts for Patches and Ruby
+MASCOT PARTS: finished parts for Patches and Ruby
 
 Every part is a picture of its own, in art/parts/<mascot>/<kind>/<name>.png. All
-of them are 512 x 512 with a clear background. Dusty's heads, eyes, irises,
-mouths and bodies are finished; her front leg, back leg and tail still use the
-earlier temporary parts (waiting for image generation quota). Those of Patches
-and Ruby are simple shapes drawn from code, to be painted over one by one or
-several at a time.
+of them are 512 x 512 with a clear background. Dusty's parts are finished (to
+review). Those of Patches and Ruby are simple shapes drawn from code, to be
+painted over one by one or several at a time.
 
 ONE PART
 Attach the part as it is now, for its SHAPE AND PLACE, and one clean picture of

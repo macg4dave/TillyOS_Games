@@ -143,6 +143,21 @@ fn flat_ribs(long: f32, middle: Vec2, up: Vec2) -> [Rib; 2] {
     })
 }
 
+/// How solid a limb's peeled join is along it: clear above the root so it never
+/// paints over the body's back or rump outline, solid across the body's edge,
+/// and fading out where the limb's own outline begins.
+fn limb_join(along: f32, merge: f32) -> f32 {
+    let past = ((along - merge) / SOFT).clamp(0.0, 1.0);
+    (along / SOFT).clamp(0.0, 1.0) * (1.0 - past)
+}
+
+/// How solid a tail's peeled join is along it: fading out inside the body before
+/// the root, solid over the rump outline, and fading out past `merge`.
+fn tail_join(along: f32, merge: f32) -> f32 {
+    let past = ((along - merge) / SOFT).clamp(0.0, 1.0);
+    ((along + SOFT) / SOFT).clamp(0.0, 1.0) * (1.0 - past)
+}
+
 /// Which picture of a part to use, and how solid it is at a place along it.
 type Look<'a> = &'a dyn Fn(f32) -> f32;
 
@@ -232,12 +247,12 @@ impl Doll {
         brush.draw(pose.body, &spine, 1.0, false, whole);
         let merge = puppet.tail.merge;
         if merge > 0.0 {
-            let join = |along| 1.0 - past(along, merge);
+            let join = |along: f32| tail_join(along, merge);
             brush.draw(puppet.tail.part, &tail_ribs, 1.0, true, &join);
         }
         for (limb, ribs) in &near {
             if limb.merge > 0.0 {
-                let join = |along| 1.0 - past(along, limb.merge);
+                let join = |along: f32| limb_join(along, limb.merge);
                 brush.draw(limb.part, ribs, 1.0, true, &join);
                 brush.draw(limb.part, ribs, 1.0, false, &|along| {
                     past(along, limb.merge)
@@ -410,6 +425,17 @@ mod tests {
             let long = part.long * (1.0 - limb.ankle);
             assert!((ankle.at.distance(sole.at) - long).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn a_limb_join_does_not_paint_above_its_root() {
+        assert_eq!(limb_join(-12.0, 14.0), 0.0);
+        assert_eq!(limb_join(0.0, 14.0), 0.0);
+        assert_eq!(limb_join(10.0, 14.0), 1.0);
+        assert_eq!(limb_join(14.0 + SOFT, 14.0), 0.0);
+        assert_eq!(tail_join(-SOFT, 8.0), 0.0);
+        assert_eq!(tail_join(0.0, 8.0), 1.0);
+        assert_eq!(tail_join(8.0 + SOFT, 8.0), 0.0);
     }
 
     #[test]
