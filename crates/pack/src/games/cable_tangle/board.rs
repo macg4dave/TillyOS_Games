@@ -60,13 +60,13 @@ const fn level(seconds: f32, flow: f32, blocks: usize, given: usize) -> Level {
 
 /// Nine boards, one for each of a cat's lives, each a little harder.
 pub const LEVELS: [Level; 9] = [
-    level(17.0, 1.6, 4, 5),
-    level(16.0, 1.5, 5, 5),
-    level(15.0, 1.4, 7, 4),
-    level(14.0, 1.3, 8, 4),
-    level(12.0, 1.2, 10, 4),
-    level(11.0, 1.1, 11, 3),
-    level(10.0, 1.0, 12, 3),
+    level(15.0, 1.6, 4, 5),
+    level(14.0, 1.5, 5, 5),
+    level(13.0, 1.4, 7, 4),
+    level(12.0, 1.3, 8, 4),
+    level(11.0, 1.2, 10, 4),
+    level(10.0, 1.1, 11, 3),
+    level(9.0, 1.0, 12, 3),
     level(8.0, 0.9, 13, 2),
     level(7.0, 0.8, 14, 2),
 ];
@@ -82,11 +82,9 @@ fn worth(nth: usize) -> u32 {
 pub struct Tile {
     /// One bit for each side that the cable reaches.
     links: u8,
-    /// Screwed down: it can be neither turned nor taken away. It always fits
+    /// Screwed down from the start: not even a patch removes it. It always fits
     /// the sure route as it is, so it never makes a board impossible.
     pub fixed: bool,
-    /// Not placed yet. Each tile adds time once, however often it is moved.
-    pub fresh: bool,
 }
 
 impl Tile {
@@ -94,14 +92,12 @@ impl Tile {
         Tile {
             links: 1 << a | 1 << b,
             fixed: false,
-            fresh: true,
         }
     }
 
     pub const CROSS: Tile = Tile {
         links: 0b1111,
         fixed: false,
-        fresh: true,
     };
 
     pub fn has(self, side: Side) -> bool {
@@ -135,11 +131,6 @@ impl Tile {
             let to = self.way_out(from)?;
             (from < to).then_some((from, to))
         })
-    }
-
-    /// Whether some way of turning it joins these sides.
-    pub fn can_join(self, a: Side, b: Side) -> bool {
-        (0..4).any(|quarters| self.turned(quarters).way_out(a) == Some(b))
     }
 }
 

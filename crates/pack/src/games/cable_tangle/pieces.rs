@@ -6,6 +6,9 @@ use macroquad::prelude::*;
 
 pub const PLATE: Color = Color::from_hex(0xD9CDE8);
 pub const OFF: Color = Color::from_hex(0x8B7FA8);
+/// The thread that holds the tiles the player has placed.
+const SEAM: Color = Color::from_hex(0x7A4E9E);
+pub const CLOTH: Color = Color::from_hex(0xC2476F);
 const DARK_SCREEN: Color = Color::from_hex(0x3D4460);
 
 /// The sides a piece of cable joins. With one missing, it ends in the middle.
@@ -87,9 +90,46 @@ pub fn plate(at: Vec2, size: f32, colour: Color) {
     );
 }
 
-pub fn tile(at: Vec2, size: f32, tile: Tile, colour: Color) {
+/// Stitches round a square of cloth or a tile.
+fn stitches(at: Vec2, size: f32, colour: Color) {
+    let (reach, long) = (size * 0.385, size * 0.1);
+    for side in 0..4 {
+        let (out, along) = (way(side), way(side).perp());
+        for nth in [-1.5, -0.5, 0.5, 1.5] {
+            let middle = at + out * reach + along * nth * size * 0.18;
+            let (a, b) = (middle - along * long / 2.0, middle + along * long / 2.0);
+            draw::line(a.x, a.y, b.x, b.y, size * 0.04, colour);
+        }
+    }
+}
+
+/// A patch with a paw print, which removes a tile. Grey once they are used up.
+pub fn patch(at: Vec2, size: f32, left: bool) {
+    let cloth = if left { CLOTH } else { OFF };
+    plate(at, size, cloth);
+    stitches(at, size, palette::PAPER);
+    let paw = if left { palette::PAPER } else { palette::INK };
+    draw::oval(at.x, at.y + size * 0.1, size * 0.15, size * 0.12, 0.0, paw);
+    for (x, y) in [(-0.17, -0.03), (-0.06, -0.14), (0.06, -0.14), (0.17, -0.03)] {
+        draw::disc(at.x + size * x, at.y + size * y, size * 0.055, paw);
+    }
+}
+
+/// What keeps a tile where it is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Held {
+    Loose,
+    /// Placed by the player, so a patch removes it.
+    Sewn,
+    Screwed,
+}
+
+pub fn tile(at: Vec2, size: f32, tile: Tile, held: Held, colour: Color) {
     plate(at, size, colour);
-    if tile.fixed {
+    if held == Held::Sewn {
+        stitches(at, size, SEAM);
+    }
+    if held == Held::Screwed {
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let screw = at + vec2(x, y) * size * 0.37;
             draw::poly(screw.x, screw.y, 12, size * 0.065, 0.0, palette::INK);

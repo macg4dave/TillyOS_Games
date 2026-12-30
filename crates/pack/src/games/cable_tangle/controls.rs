@@ -41,7 +41,7 @@ pub struct Touch {
     pub confirm: bool,
     /// Quarter turns to the right.
     pub turn: usize,
-    pub lift: bool,
+    pub patch: bool,
 }
 
 impl Touch {
@@ -51,13 +51,13 @@ impl Touch {
         // gone since, and beside the board it does nothing.
         let touch = (self.click || self.tap) && self.under.is_some();
         let press = self.confirm || self.click && touch;
-        let lift = self.lift || self.tap && touch;
+        let patch = self.patch || self.tap && touch;
         Input {
             point: self.under.filter(|_| self.moved || touch).or(waiting.point),
             go: go.or(waiting.go),
             press: waiting.press || press,
             turn: (waiting.turn + self.turn) % 4,
-            lift: waiting.lift || lift,
+            patch: waiting.patch || patch,
         }
     }
 }
@@ -95,14 +95,14 @@ mod tests {
                 ..Touch::default()
             };
             let input = touch.add_to(Input::default(), None);
-            assert!(!input.press && !input.lift && input.point.is_none());
+            assert!(!input.press && !input.patch && input.point.is_none());
             let on_board = Touch {
                 under: Some((2, 3)),
                 moved: false,
                 ..touch
             };
             let input = on_board.add_to(Input::default(), None);
-            assert_eq!((input.press, input.lift), (click, tap));
+            assert_eq!((input.press, input.patch), (click, tap));
             assert_eq!(input.point, Some((2, 3)));
         }
     }

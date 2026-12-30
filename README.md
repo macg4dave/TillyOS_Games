@@ -46,9 +46,9 @@ Bells and dye do nothing if they fall.
 
 ### Cable Tangle
 
-![Power reaching Ruby's PC, with the radio playing beside the cable](crates/pack/linux/screenshots/cable-tangle.png)
+![Power reaching Ruby's PC, with the lamp and radio on beside the cable](crates/pack/linux/screenshots/cable-tangle.png)
 
-Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, look at which comes next, and work around Dusty and the clutter on the board. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
+Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Turn each tile in your hand, place it, look at which comes next, and work around Dusty and the clutter on the board. A tile you place is sewn down for good, unless you use a patch. Tiles with screws never move, but there is always a way through that uses them as they are.
 
 Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for five more. Neither helps once the power is on.
 
@@ -56,6 +56,7 @@ Once the power is on you can keep building ahead of it, but a gap blows a fuse, 
 
 There is more to a board than the shortest way:
 
+- **Patches**: you start each board with three, and get three more for another go after a blown fuse. Each one removes a tile you have placed, as long as the power has not reached it. The tile is gone for good, and spare patches are not kept for the next board. In a relaxed game they never run out.
 - **Gadgets**: run the cable right beside the lamp, the radio or the fan, and it comes on as the power passes. The first on a board earns 20 points, the second 40 and the third 60.
 - **Ruby's wishes**: on each board she asks for one thing, such as passing the fish, a cable that crosses itself or finishing early. The board always has room for it. Light the PC that way without blowing a fuse on that board, and she gives you a star. Five stars mend a blown fuse, or wait until one blows. With five stars and no blown fuse, each wish is worth 20 points instead.
 - **Dusty**: press her and she hops out of the way, but she picks where. She never sits on the last way through.
@@ -63,9 +64,9 @@ There is more to a board than the shortest way:
 | Touchpad | Key | Does |
 | --- | --- | --- |
 | Move the pointer | W, A, S and D or arrow keys, held to keep going | Pick a square |
-| Click | Space or Enter | Place a tile, or turn the one there |
-| | Q and E | Turn a tile left or right: the one there, or on an empty square the one in your hand |
-| Two-finger tap | X | Take a tile back |
+| Two-finger tap on an empty square | Q and E, or X on an empty square | Turn the tile in your hand |
+| Click | Space or Enter | Place it for good |
+| Two-finger tap on a tile you placed | X, on that tile | Use a patch to remove it |
 | Click the socket | The same, on the socket | Switch on early, once the cable reaches the PC |
 | Click Dusty | The same, on Dusty | Shoo her to another square |
 

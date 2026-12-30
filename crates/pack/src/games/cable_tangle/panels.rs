@@ -1,5 +1,5 @@
-//! What is written beside the board: scores, fuses, the time, the next tiles and
-//! what Ruby wishes for.
+//! What is written beside the board: scores, fuses, the time, the next tile, the
+//! patches and what Ruby wishes for.
 
 use super::board::BOARDS;
 use super::pieces;
@@ -13,6 +13,9 @@ use macroquad::prelude::*;
 const LEFT_X: f32 = 116.0;
 pub const RIGHT_X: f32 = WIDTH - LEFT_X;
 const WIDE: f32 = 192.0;
+/// The next tile and the patches share a row.
+const NEXT_X: f32 = RIGHT_X - 52.0;
+const PATCH_X: f32 = RIGHT_X + 32.0;
 /// The row of stars, which ends in the fuse that they mend.
 const STARS_Y: f32 = 325.0;
 const FUSES_Y: f32 = 228.0;
@@ -51,10 +54,11 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     for (i, tile) in sim.queue.iter().enumerate().take(QUEUE) {
         let (at, size) = match i {
             0 => (vec2(RIGHT_X, 98.0), 84.0),
-            _ => (vec2(RIGHT_X, 199.0), 58.0),
+            _ => (vec2(NEXT_X, 199.0), 58.0),
         };
-        pieces::tile(at, size, *tile, pieces::PLATE);
+        pieces::tile(at, size, *tile, pieces::Held::Loose, pieces::PLATE);
     }
+    pieces::patch(vec2(PATCH_X, 199.0), 50.0, sim.patches > 0);
     kit.clock.draw(dial, sim.time_left(), sim.hurry(), swing);
     let write = |text: &str, x: f32, y: f32, size: f32, colour: Color| {
         kit.screen.text(text, x, y, size, colour, Align::Centre);
@@ -80,7 +84,12 @@ pub fn draw_status(kit: &Kit, sim: &Sim, swing: f32) {
     let text = format!("Worth {worth}");
     write(&text, LEFT_X, 682.0, 28.0, palette::GOLD);
     write("Now", RIGHT_X, 46.0, 25.0, palette::PAPER);
-    write("Next", RIGHT_X, 162.0, 21.0, palette::PAPER);
+    write("Next", NEXT_X, 162.0, 21.0, palette::PAPER);
+    write("Patches", PATCH_X + 12.0, 162.0, 21.0, palette::PAPER);
+    if !sim.relaxed {
+        let left = sim.patches.to_string();
+        write(&left, PATCH_X + 41.0, 208.0, 28.0, palette::PAPER);
+    }
 }
 
 /// What Ruby wishes for on this board, and the stars for those she has had.

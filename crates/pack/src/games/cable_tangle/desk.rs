@@ -3,7 +3,7 @@
 
 use super::board::{BOARDS, COLUMNS, Cell, LEFT, Leg, Place, RIGHT, ROWS};
 use super::gadgets::gadget;
-use super::pieces;
+use super::pieces::{self, Held};
 use super::sim::Sim;
 use kit::cast::Prop;
 use kit::props::Props;
@@ -122,12 +122,16 @@ pub fn draw_lights(sim: &Sim, clock: f32) {
 pub fn draw_tiles(sim: &Sim, now: &Moment) {
     let empty = sim.board.get(sim.cursor) == Cell::Empty;
     if let Some(tile) = sim.queue.front().filter(|_| empty && !sim.resting()) {
-        pieces::tile(middle(sim.cursor), SIZE * 0.84, *tile, GHOST);
+        pieces::tile(middle(sim.cursor), SIZE * 0.84, *tile, Held::Loose, GHOST);
     }
     for (place, cell) in sim.board.cells() {
         if let (Cell::Tile(tile), Some(at)) = (cell, now.at(place)) {
-            let plate = if tile.fixed { SCREWED } else { pieces::PLATE };
-            pieces::tile(at, now.size(place), tile, plate);
+            let (held, plate) = if tile.fixed {
+                (Held::Screwed, SCREWED)
+            } else {
+                (Held::Sewn, pieces::PLATE)
+            };
+            pieces::tile(at, now.size(place), tile, held, plate);
         }
     }
     if now.laid < LAID {

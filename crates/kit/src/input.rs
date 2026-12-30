@@ -110,7 +110,7 @@ pub(crate) const CHOICES: [Choice; 12] = [
     choice(Action::TurnLeft, "turn-left", "Turn left", 'Q'),
     choice(Action::TurnRight, "turn-right", "Turn right", 'E'),
     choice(Action::Main, "main", "Jump or place", ' '),
-    choice(Action::Swap, "swap", "Swap or take back", 'X'),
+    choice(Action::Swap, "swap", "Swap or patch", 'X'),
     choice(Action::Pause, "pause", "Pause", 'P'),
     choice(Action::Restart, "restart", "Start again", 'R'),
     choice(Action::Mute, "mute", "Mute", 'M'),

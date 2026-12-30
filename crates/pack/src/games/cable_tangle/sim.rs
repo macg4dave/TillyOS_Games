@@ -15,6 +15,8 @@ use std::collections::VecDeque;
 /// The tile in hand and the next one.
 pub const QUEUE: usize = 2;
 pub const FUSES: u32 = 3;
+/// Patches to begin each go at a board with. Any left over are not kept.
+pub const PATCHES: u32 = 3;
 /// Seconds for each tile once the player has pressed the switch.
 const FAST: f32 = 0.12;
 /// Seconds to look at what happened before carrying on.
@@ -36,27 +38,28 @@ pub struct Input {
     pub point: Option<Place>,
     /// Moves the cursor by one square.
     pub go: Option<Side>,
-    /// Places a tile, turns one, presses the switch on the socket, or shoos
+    /// Places a tile for good, presses the switch on the socket, or shoos
     /// Dusty.
     pub press: bool,
-    /// Quarter turns to the right, for the tile on the square, or on an empty
-    /// one for the tile in hand.
+    /// Quarter turns to the right, for the tile in hand.
     pub turn: usize,
-    /// Takes a tile back.
-    pub lift: bool,
+    /// Uses a patch to remove a tile the player has placed. On an empty square
+    /// it turns the tile in hand, so that the touchpad can do that too.
+    pub patch: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Event {
     Move,
     Put(Place),
-    Turn(Place),
+    Turn,
     /// Time added to the clock.
     Time {
         place: Place,
         seconds: u8,
     },
-    Lift(Place),
+    /// A patch has removed the tile here.
+    Patched(Place),
     /// Dusty has gone to sit somewhere else.
     Hop {
         from: Place,
@@ -120,6 +123,9 @@ pub struct Sim {
     /// Points on this board, which count only once the PC is on.
     pub won_here: u32,
     pub fuses: u32,
+    /// Patches left. A relaxed game never runs out, or a board could be spoiled
+    /// for good with no clock to end it.
+    pub patches: u32,
     pub wish: Wish,
     /// Wishes kept since the last fuse was mended, up to `STARS`.
     pub stars: usize,
@@ -163,6 +169,7 @@ impl Sim {
             power: 0.0,
             won_here: 0,
             fuses: FUSES,
+            patches: PATCHES,
             wish,
             stars: 0,
             spare: false,
@@ -193,6 +200,7 @@ impl Sim {
         self.power = 0.0;
         self.won_here = 0;
         self.spare = false;
+        self.patches = PATCHES;
         self.cursor = self.board.route[1].place;
         if self.relaxed {
             self.board.alarm = None;
@@ -355,7 +363,7 @@ impl Sim {
         if self.cursor != before {
             self.events.push(Event::Move);
         }
-        if input.press || input.lift || input.turn > 0 {
+        if input.press || input.patch || input.turn > 0 {
             let joined = self.board.cable().arrives;
             // In this order, so that turning and placing in one go does both.
             if input.turn > 0 {
@@ -365,8 +373,8 @@ impl Sim {
             if input.press {
                 let event = self.press();
                 self.events.push(event);
-            } else if input.lift {
-                let event = self.lift();
+            } else if input.patch {
+                let event = self.patch();
                 self.events.push(event);
             }
             let cable = self.board.cable();
@@ -403,18 +411,14 @@ impl Sim {
         let place = self.cursor;
         match self.board.get(place) {
             Cell::Empty => {
-                let Some(mut tile) = self.queue.pop_front() else {
+                let Some(tile) = self.queue.pop_front() else {
                     return Event::Refuse;
                 };
-                let fresh = std::mem::take(&mut tile.fresh);
                 self.board.set(place, Cell::Tile(tile));
                 self.deal();
-                if fresh {
-                    self.add_time(place, TILE_SECONDS);
-                }
+                self.add_time(place, TILE_SECONDS);
                 Event::Put(place)
             }
-            Cell::Tile(_) => self.turn(1),
             // The switch, which only helps once, on a finished cable.
             Cell::Socket if self.board.cable().arrives && !self.fast() => {
                 self.early |= self.clock() >= EARLY;
@@ -428,20 +432,17 @@ impl Sim {
     }
 
     fn turn(&mut self, quarters: usize) -> Event {
-        let place = self.cursor;
-        match self.board.get(place) {
-            Cell::Tile(tile) if !tile.fixed && !self.powered(place) => {
-                self.board.set(place, Cell::Tile(tile.turned(quarters)));
-                Event::Turn(place)
-            }
-            Cell::Empty => {
-                if let Some(tile) = self.queue.front_mut() {
-                    *tile = tile.turned(quarters);
-                }
-                Event::Turn(place)
-            }
-            _ => Event::Refuse,
-        }
+        let Some(tile) = self.queue.front_mut() else {
+            return Event::Refuse;
+        };
+        *tile = tile.turned(quarters);
+        Event::Turn
+    }
+
+    /// Whether a patch would remove the tile on a square.
+    fn can_patch(&self, place: Place) -> bool {
+        let placed = matches!(self.board.get(place), Cell::Tile(tile) if !tile.fixed);
+        placed && self.patches > 0 && !self.powered(place)
     }
 
     /// Sends Dusty off to another square.
@@ -458,16 +459,19 @@ impl Sim {
         Event::Hop { from, to }
     }
 
-    fn lift(&mut self) -> Event {
+    fn patch(&mut self) -> Event {
         let place = self.cursor;
-        match self.board.get(place) {
-            Cell::Tile(tile) if !tile.fixed && !self.powered(place) => {
-                self.board.set(place, Cell::Empty);
-                self.queue.push_front(tile);
-                Event::Lift(place)
-            }
-            _ => Event::Refuse,
+        if self.board.get(place) == Cell::Empty {
+            return self.turn(1);
         }
+        if !self.can_patch(place) {
+            return Event::Refuse;
+        }
+        self.board.set(place, Cell::Empty);
+        if !self.relaxed {
+            self.patches -= 1;
+        }
+        Event::Patched(place)
     }
 
     fn tick(&mut self, before: f32) {
@@ -572,11 +576,10 @@ impl Sim {
                 continue;
             };
             match self.board.get(leg.place) {
-                Cell::Tile(tile) if tile.way_out(from) != Some(to) => {
-                    let left = tile.turned(3).way_out(from) == Some(to);
+                Cell::Tile(tile) if tile.way_out(from) != Some(to) && self.can_patch(leg.place) => {
                     return Input {
                         point: Some(leg.place),
-                        turn: if left { 3 } else { 1 },
+                        patch: true,
                         ..Input::default()
                     };
                 }
@@ -591,9 +594,23 @@ impl Sim {
                 at(self.board.route[0].place)
             };
         }
-        let gap_for = |tile: Tile| gaps.iter().find(|(_, from, to)| tile.can_join(*from, *to));
-        if let Some((place, ..)) = gap_for(self.queue[0]) {
-            return at(*place);
+        // The tile in hand as it is, and turned one way, the other and right round.
+        for turn in [0, 1, 3, 2] {
+            let tile = self.queue[0].turned(turn);
+            let gap = gaps
+                .iter()
+                .find(|(_, from, to)| tile.way_out(*from) == Some(*to));
+            match gap {
+                Some((place, ..)) if turn == 0 => return at(*place),
+                Some((place, ..)) => {
+                    return Input {
+                        point: Some(*place),
+                        turn: if turn == 3 { 3 } else { 1 },
+                        ..Input::default()
+                    };
+                }
+                None => {}
+            }
         }
         // It will not do, so put one out of the way.
         let spare = self.board.cells().find(|(place, cell)| {
@@ -620,7 +637,12 @@ mod tests {
         go: None,
         press: true,
         turn: 0,
-        lift: false,
+        patch: false,
+    };
+    const PATCH: Input = Input {
+        press: false,
+        patch: true,
+        ..PRESS
     };
     fn game(tiles: &[Tile]) -> Sim {
         let mut sim = Sim::new(from_seed(1));
@@ -642,24 +664,24 @@ mod tests {
     }
 
     #[test]
-    fn a_screwed_tile_cannot_be_turned_or_taken() {
+    fn a_screwed_tile_cannot_be_turned_or_patched() {
         let mut sim = game(&[]);
         let mut tile = straight();
         tile.fixed = true;
         let tile = Cell::Tile(tile);
         sim.board.set((3, 3), tile);
         sim.cursor = (3, 3);
-        for (press, turn, lift) in [(true, 0, false), (false, 1, false), (false, 0, true)] {
+        for (press, patch) in [(true, false), (false, true)] {
             sim.events.clear();
             sim.step(Input {
                 press,
-                turn,
-                lift,
+                patch,
                 ..Input::default()
             });
             assert_eq!(sim.events, [Event::Refuse]);
             assert_eq!(sim.board.get((3, 3)), tile);
         }
+        assert_eq!(sim.patches, PATCHES);
     }
 
     #[test]
@@ -699,21 +721,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_tile_adds_time_only_once() {
+    fn each_tile_placed_adds_time_and_a_patch_does_not() {
         let mut sim = game(&[]);
         sim.cursor = (3, 3);
-        let lift = Input {
-            press: false,
-            lift: true,
-            ..PRESS
-        };
         let start = sim.clock();
         sim.step(PRESS);
         let placed = sim.clock();
         assert!((placed - start - f32::from(TILE_SECONDS)).abs() < 0.1);
-        for input in [lift, PRESS, lift, PRESS] {
-            sim.step(input);
-        }
+        sim.step(PATCH);
         assert!(sim.clock() < placed);
     }
 
@@ -727,15 +742,18 @@ mod tests {
         sim.step(PRESS);
         assert!(sim.board.alarm.is_some());
         sim.cursor = (0, 2);
+        sim.step(PATCH);
+        sim.queue[0] = straight();
         sim.step(PRESS);
         assert_eq!(sim.board.alarm, None);
-        let added = f32::from(ALARM_SECONDS + TILE_SECONDS);
+        let added = f32::from(ALARM_SECONDS + 2 * TILE_SECONDS);
         assert!((sim.clock() - start - added).abs() < 0.1);
-        // Turning it away and back again adds no more.
+        // Taking the tile away and joining it up again adds only for the tile.
         let before = sim.clock();
+        sim.step(PATCH);
+        sim.queue[0] = straight();
         sim.step(PRESS);
-        sim.step(PRESS);
-        assert!(sim.clock() < before);
+        assert!(sim.clock() - before < f32::from(TILE_SECONDS));
     }
 
     #[test]
@@ -758,27 +776,69 @@ mod tests {
     }
 
     #[test]
-    fn a_tile_can_be_placed_turned_and_taken_back() {
+    fn a_placed_tile_stays_as_it_is_until_a_patch_removes_it() {
         let mut sim = game(&[]);
-        let mut tile = sim.queue[0];
-        tile.fresh = false;
+        let tile = sim.queue[0];
         sim.cursor = (3, 3);
         sim.step(PRESS);
-        assert_eq!(sim.board.get((3, 3)), Cell::Tile(tile));
-        assert_eq!(sim.queue.len(), QUEUE);
+        let (placed, next) = (sim.board.get((3, 3)), sim.queue[0]);
+        assert_eq!((placed, sim.queue.len()), (Cell::Tile(tile), QUEUE));
+        // Pressing it does nothing, and turning turns the one in hand.
         sim.step(PRESS);
-        assert_eq!(sim.board.get((3, 3)), Cell::Tile(tile.turned(1)));
         sim.step(Input {
-            press: false,
-            lift: true,
-            ..PRESS
+            turn: 1,
+            ..Input::default()
         });
+        assert_eq!(sim.board.get((3, 3)), placed);
+        assert_eq!(sim.queue[0], next.turned(1));
+        sim.step(PATCH);
         assert_eq!(sim.board.get((3, 3)), Cell::Empty);
-        assert_eq!(sim.queue[0], tile.turned(1));
+        // It is gone, not back in hand.
+        assert_eq!((sim.queue[0], sim.queue.len()), (next.turned(1), QUEUE));
+        assert_eq!(sim.patches, PATCHES - 1);
+    }
+
+    /// Places a tile on each of these squares, and then patches it.
+    fn patch_all(sim: &mut Sim, columns: std::ops::Range<usize>) {
+        for x in columns {
+            sim.cursor = (3, x);
+            sim.step(PRESS);
+            sim.step(PATCH);
+        }
     }
 
     #[test]
-    fn a_tile_turns_both_ways_in_hand_and_on_the_board() {
+    fn patches_run_out_and_come_back_with_every_go_at_a_board() {
+        let mut sim = game(&[straight(); 3]);
+        let some = PATCHES as usize;
+        patch_all(&mut sim, 0..some);
+        assert_eq!(sim.patches, 0);
+        patch_all(&mut sim, some..some + 1);
+        assert!(sim.events.contains(&Event::Refuse));
+        assert_ne!(sim.board.get((3, some)), Cell::Empty);
+        // Another go after a blown fuse, and then a new board.
+        wait(&mut sim, Sim::resting);
+        wait(&mut sim, |sim| !sim.resting());
+        assert_eq!((sim.number, sim.patches), (0, PATCHES));
+        sim.board = Board::in_a_row(&[straight(); 7]);
+        sim.patches = 0;
+        wait(&mut sim, |sim| sim.number == 1);
+        assert_eq!(sim.patches, PATCHES);
+    }
+
+    #[test]
+    fn a_relaxed_game_never_runs_out_of_patches() {
+        let mut sim = Sim::new(Start {
+            relaxed: true,
+            ..from_seed(1)
+        });
+        sim.board = Board::in_a_row(&[]);
+        patch_all(&mut sim, 0..8);
+        assert!((0..8).all(|x| sim.board.get((3, x)) == Cell::Empty));
+    }
+
+    #[test]
+    fn a_tile_turns_both_ways_in_hand() {
         let turn = |turn| Input {
             turn,
             ..Input::default()
@@ -792,42 +852,46 @@ mod tests {
         sim.step(turn(3));
         sim.step(turn(3));
         assert_eq!(sim.queue[0], Tile::joining(LEFT, UP));
+        // With the touchpad too, which uses no patch on an empty square.
+        sim.step(PATCH);
+        assert_eq!((sim.queue[0], sim.patches), (corner, PATCHES));
         // Turned and placed in one go, it lands turned.
         sim.step(Input { turn: 1, ..PRESS });
-        let mut corner = corner;
-        corner.fresh = false;
-        assert_eq!(sim.board.get((3, 3)), Cell::Tile(corner));
-        let next = sim.queue[0];
-        sim.step(turn(3));
-        let left = Cell::Tile(corner.turned(3));
-        assert_eq!(sim.board.get((3, 3)), left);
-        assert_eq!(sim.queue[0], next);
+        let turned = Cell::Tile(corner.turned(1));
+        assert_eq!(sim.board.get((3, 3)), turned);
     }
 
     #[test]
-    fn there_is_nothing_to_take_back_from_an_empty_square() {
-        let mut sim = game(&[]);
-        sim.cursor = (3, 3);
-        let queue = sim.queue.clone();
-        sim.step(Input {
-            lift: true,
-            ..Input::default()
-        });
-        assert_eq!((sim.queue, sim.events), (queue, vec![Event::Refuse]));
-    }
-
-    #[test]
-    fn powered_tiles_stay_put_but_the_next_ones_can_change() {
+    fn powered_tiles_stay_put_but_the_next_ones_can_be_patched() {
         let mut sim = game(&[straight(); 7]);
         wait(&mut sim, |sim| sim.power > 2.5);
-        let turn = |place| Input {
+        let patch = |place| Input {
             point: Some(place),
-            ..PRESS
+            ..PATCH
         };
-        sim.step(turn((0, 2)));
+        sim.step(patch((0, 2)));
         assert_eq!(sim.board.get((0, 2)), Cell::Tile(straight()));
-        sim.step(turn((0, 3)));
-        assert_eq!(sim.board.get((0, 3)), Cell::Tile(straight().turned(1)));
+        sim.step(patch((0, 3)));
+        assert_eq!(sim.board.get((0, 3)), Cell::Empty);
+    }
+
+    #[test]
+    fn the_autopilot_patches_a_tile_that_is_in_the_way() {
+        let mut sim = Sim::new(from_seed(3));
+        let mut route = sim
+            .board
+            .route
+            .iter()
+            .filter_map(|leg| Some((leg, leg.from?)));
+        let empty = |place| sim.board.get(place) == Cell::Empty;
+        let (leg, from) = route.find(|(leg, _)| empty(leg.place)).unwrap();
+        // One that does not let the cable in at all.
+        let wrong = (0..4).map(|turn| straight().turned(turn));
+        let wrong = wrong.clone().find(|tile| tile.way_out(from).is_none());
+        let place = leg.place;
+        sim.board.set(place, Cell::Tile(wrong.unwrap()));
+        let input = sim.autopilot();
+        assert!(input.patch && input.point == Some(place));
     }
 
     #[test]

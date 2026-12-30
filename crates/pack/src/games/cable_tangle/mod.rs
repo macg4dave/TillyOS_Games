@@ -28,9 +28,9 @@ pub const INFO: GameInfo = GameInfo {
     name: "Cable Tangle",
     blurb: "Five stars mend a fuse!",
     controls: &[
-        "Pointer or {up}{left}{down}{right}: pick a square",
-        "Click or {main}: place.  {turn-left} and {turn-right}: turn",
-        "Two-finger tap or {swap}: take back",
+        "Pointer or {up}{left}{down}{right}: pick.  {turn-left} and {turn-right}: turn",
+        "Click or {main}: place it for good",
+        "Two-finger tap or {swap}: turn, or patch",
         "Socket: finish early. Dusty: shoo!",
     ],
     relaxed: "No clock, no rush",
@@ -169,10 +169,7 @@ impl CableTangle {
                 kit.sounds.play(Sound::Thump);
                 kit.bursts.throw(middle(place), 5, 120.0, pieces::PLATE);
             }
-            Event::Turn(place) => {
-                self.touched = (place, 0.0);
-                kit.sounds.play(Sound::Tick);
-            }
+            Event::Turn => kit.sounds.play(Sound::Tick),
             Event::Time { place, seconds } => {
                 self.points.add(middle(place), format!("{seconds}s"));
                 if seconds > 1 {
@@ -181,7 +178,13 @@ impl CableTangle {
                     kit.bursts.throw(middle(place), 16, 300.0, JOINED);
                 }
             }
-            Event::Lift(_) => kit.sounds.play(Sound::Rustle),
+            Event::Patched(place) => {
+                self.ruby
+                    .cheer_from(&["Patched up!", "All mended!", "Good as new!"]);
+                kit.sounds.play(Sound::Rustle);
+                kit.bursts.throw(middle(place), 12, 260.0, pieces::CLOTH);
+                kit.bursts.ring(middle(place), 64.0, pieces::CLOTH);
+            }
             Event::Hop { from, .. } => {
                 self.hopped = (from, 0.0);
                 self.ruby
@@ -400,7 +403,7 @@ impl Game for CableTangle {
             confirm: pressed(Action::Confirm),
             turn: usize::from(pressed(Action::TurnRight))
                 + 3 * usize::from(pressed(Action::TurnLeft)),
-            lift: pressed(Action::Swap) && !pressed(Action::Down) && !tap,
+            patch: pressed(Action::Swap) && !pressed(Action::Down) && !tap,
         };
         self.input = touch.add_to(self.input, go);
     }
