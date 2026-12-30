@@ -9,7 +9,7 @@ The owner says what they want in the game, in their own words. Noticing that it 
 
 ## Until there is a picture
 
-1. **See if it needs a picture at all.** A new action can often be made from parts: see `make-art`.
+1. **See if it needs a picture at all.** A new action, or a face made of eyes and a mouth that exist, needs none: see `make-art`.
 2. **Finish the job with a placeholder.** Use a picture from `assets/pictures` or `../My_Mascots` of the right character, never another one. `draw::Bend` can lean and squash a still picture, and code can move it. The `make-art` skill says how to add a pose or cut a picture out. Put it where the finished one will go, under the same name, so nothing else changes later. Where it is loaded or listed, add a comment starting `Placeholder:` that names the brief.
 3. **Queue the finished picture** in [art/todo](../../../art/todo/README.md), if new art would be plainly better: a brief like the others, and a row. Ask for as few pictures as will do, and three at most.
 4. **Match the brief to the My_Mascots rules**, which may have changed: `AGENTS.md`, `STYLE.md`, `USAGE.md` and the `CHARACTER.md` of everyone in it.

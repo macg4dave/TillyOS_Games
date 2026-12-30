@@ -1,6 +1,7 @@
 //! Draws a pose: bends each part along its curve, and hides the joins.
 
 use super::bones::{Bones, Curve, solve};
+use super::face::{Face, IRISES};
 use super::{CELL, FINE, GRID, Limb, Part, Pose, Puppet};
 use crate::draw::Bend;
 use macroquad::prelude::*;
@@ -73,13 +74,13 @@ fn ribs(curve: &[Vec2], (from, to): (f32, f32)) -> Vec<Rib> {
         .collect();
     // No sudden steps in the outline.
     for at in 0..PIECES {
-        for side in 0..2 {
+        for (side, iris_name) in IRISES.into_iter().enumerate() {
             let next = ribs[at + 1].room[side];
             ribs[at].room[side] = ribs[at].room[side].min(next + each);
         }
     }
     for at in (0..PIECES).rev() {
-        for side in 0..2 {
+        for (side, iris_name) in IRISES.into_iter().enumerate() {
             let last = ribs[at].room[side];
             ribs[at + 1].room[side] = ribs[at + 1].room[side].min(last + each);
         }
@@ -131,6 +132,17 @@ fn plain_ribs(long: f32, curve: &Curve) -> Vec<Rib> {
     capped(ribs(curve, (0.0, long)), long, [true, true])
 }
 
+/// The ribs of a part that is painted level and does not bend, with its middle
+/// here. Its size changes with how long `up` is.
+fn flat_ribs(long: f32, middle: Vec2, up: Vec2) -> [Rib; 2] {
+    [-CELL / 2.0, CELL / 2.0].map(|off| Rib {
+        along: long / 2.0 + off,
+        at: middle - up.perp() * off,
+        left: up,
+        room: [f32::MAX; 2],
+    })
+}
+
 /// Which picture of a part to use, and how solid it is at a place along it.
 type Look<'a> = &'a dyn Fn(f32) -> f32;
 
@@ -174,18 +186,18 @@ impl Doll {
         Doll { puppet, parts }
     }
 
-    /// Draws her in a pose, with any of her heads, standing on `feet`. `size` is
+    /// Draws her in a pose, with any face, standing on `feet`. `size` is
     /// how many virtual pixels a unit is.
     ///
     /// What joins the body goes behind it whole, and then in front of it without
     /// the outline of the join. So the outline runs around both as if they were
     /// drawn together, wherever the limb is.
-    pub fn draw(&self, pose: &Pose, head: &str, feet: Vec2, size: f32, bend: Bend) {
+    pub fn draw(&self, pose: &Pose, face: &Face, feet: Vec2, size: f32, bend: Bend) {
         let puppet = self.puppet;
-        let (bones, _) = solve(puppet, pose, head);
+        let (bones, _) = solve(puppet, pose, face.head);
         let Bones {
             body,
-            head: face,
+            head,
             tail,
             near,
             far,
@@ -234,8 +246,9 @@ impl Doll {
                 brush.draw(limb.part, ribs, 1.0, false, whole);
             }
         }
-        let face = plain_ribs(puppet.part(head).1.long, face);
-        brush.draw(head, &face, 1.0, false, whole);
+        let head_ribs = plain_ribs(puppet.part(face.head).1.long, head);
+        brush.draw(face.head, &head_ribs, 1.0, false, whole);
+        brush.draw_face(face, head);
     }
 }
 
@@ -259,6 +272,31 @@ impl Brush<'_> {
         let mirror = if flip_x { -1.0 } else { 1.0 };
         let at = vec2(at.x * squash * mirror, -at.y / squash) * self.size;
         self.feet + Vec2::from_angle(tilt).rotate(at)
+    }
+
+    /// Puts eyes and a mouth on a head, which lies along this curve.
+    fn draw_face(&self, face: &Face, head: &Curve) {
+        let up = (head[1] - head[0]).normalize_or(Vec2::Y);
+        let features = &self.doll.puppet.features;
+        let put = |name: &str, (right, above): (f32, f32), size: f32, open: bool| {
+            let at = head[0] - up.perp() * right + up * above;
+            let long = self.doll.puppet.part(name).1.long;
+            self.draw(name, &flat_ribs(long, at, up * size), 1.0, open, &|_| 1.0);
+        };
+        for (side, iris_name) in IRISES.into_iter().enumerate() {
+            let at = features.eyes[side];
+            put(face.eyes[side], at, 1.0, false);
+            if face.iris > 0.0 {
+                let (right, above) = face.gaze;
+                let right = features.irises[side] + features.roam.0 * right.clamp(-1.0, 1.0);
+                let above = features.roam.1 * above.clamp(-1.0, 1.0);
+                let iris = (at.0 + right, at.1 + above);
+                put(iris_name, iris, face.iris, false);
+                // Her lids and lashes go over it.
+                put(face.eyes[side], at, 1.0, true);
+            }
+        }
+        put(face.mouth, features.mouth, 1.0, false);
     }
 
     /// Draws a part, whole or without its outline. macroquad puts parts together
@@ -323,15 +361,6 @@ fn on_picture(
     (corner + 0.5 + off / CELL) / size
 }
 
-/// The head to show for a mascot who feels like `head`: now and then she blinks.
-pub fn blinking(clock: f32, head: &'static str) -> &'static str {
-    if clock.rem_euclid(4.2) > 4.04 {
-        "blink"
-    } else {
-        head
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::ALL;
@@ -356,7 +385,7 @@ mod tests {
             near: [Some((4.0, 10.0)), Some((-60.0, 0.0))],
             ..STAND
         };
-        let (bones, _) = solve(&DUSTY, &pose, "happy");
+        let (bones, _) = solve(&DUSTY, &pose, "ears up");
         for (limb, curve) in DUSTY.limbs.iter().zip(&bones.near) {
             let part = DUSTY.part(limb.part).1;
             let ribs = limb_ribs(limb, part.long, curve.as_ref().unwrap());
@@ -384,18 +413,29 @@ mod tests {
     }
 
     #[test]
-    fn every_mascot_has_the_heads_that_games_use() {
+    fn irises_stay_in_the_eyes_wherever_she_looks() {
         for puppet in ALL {
-            let heads: Vec<_> = puppet.heads().collect();
-            for head in ["happy", "blink", "worried", "laugh"] {
-                assert!(heads.contains(&head), "{} has no {head} head", puppet.name);
+            let picture = Image::from_file_with_format(puppet.picture, Some(ImageFormat::Png));
+            let picture = picture.unwrap();
+            // How far from the middle of its square there is anything, in units.
+            let reach = |name: &str| {
+                let place = puppet.place(name).unwrap();
+                let size = (CELL * FINE) as u32;
+                let (left, top) = (place % GRID, place / GRID);
+                let (left, top) = (left as u32 * size, top as u32 * size);
+                let seen = (0..size * size).filter(|at| {
+                    let (x, y) = (left + at % size, top + at / size);
+                    picture.get_pixel(x, y).a > 0.5
+                });
+                let off = seen.map(|at| (at % size).abs_diff(size / 2));
+                off.max().unwrap() as f32 / FINE
+            };
+            for (side, iris) in IRISES.into_iter().enumerate() {
+                let features = &puppet.features;
+                let iris = reach(iris) + features.irises[side].abs() + features.roam.0;
+                let eye = reach(super::super::face::OPEN[side]);
+                assert!(iris <= eye, "{}: {iris} is over {eye}", puppet.name);
             }
         }
-    }
-
-    #[test]
-    fn she_blinks_now_and_then_whatever_she_feels() {
-        let blinks = (0..420).filter(|at| blinking(*at as f32 / 100.0, "laugh") == "blink");
-        assert!((10..25).contains(&blinks.count()));
     }
 }

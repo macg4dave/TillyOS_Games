@@ -1,20 +1,39 @@
-//! Takes painted sheets to pieces, and puts the parts straight, at the same scale,
-//! where `kit::puppet` looks for them.
+//! Cuts painted parts out, makes cards of them, and gets cards ready for the
+//! games.
 
+use super::CARD;
 use crate::Failure;
 use crate::canvas::place;
-use crate::cut::{bounds, clear, shrink};
-use kit::puppet::{CELL, FINE, GRID, Part, Puppet};
+use crate::cut::{bounds, clear};
+use kit::puppet::{CELL, FINE, GRID, Kind, Part};
 use resvg::tiny_skia::{
-    FilterQuality, IntRect, Pixmap, PixmapPaint, PremultipliedColorU8, Transform,
+    ColorU8, FilterQuality, IntRect, Pixmap, PixmapPaint, PremultipliedColorU8, Transform,
 };
-use std::collections::BTreeMap;
 
 /// Darker than any fur, so it must be outline.
 const DARK: u32 = 28;
 
-/// Finds everything on the sheet that hangs together: its pixels, and its place.
-fn islands(sheet: &Pixmap) -> Vec<(Vec<usize>, usize)> {
+/// Something on a picture that hangs together.
+struct Island {
+    pixels: Vec<usize>,
+    /// The left, top, right and bottom of the box around it.
+    low: (usize, usize),
+    high: (usize, usize),
+}
+
+impl Island {
+    fn size(&self) -> usize {
+        (self.high.0 - self.low.0 + 1) * (self.high.1 - self.low.1 + 1)
+    }
+
+    fn middle(&self) -> (usize, usize) {
+        let [x, y] = [(self.low.0, self.high.0), (self.low.1, self.high.1)]
+            .map(|(low, high)| low.midpoint(high));
+        (x, y)
+    }
+}
+
+fn islands(sheet: &Pixmap) -> Vec<Island> {
     let (wide, tall) = (sheet.width() as usize, sheet.height() as usize);
     let mut left: Vec<bool> = sheet.pixels().iter().map(|at| at.alpha() > 40).collect();
     let mut islands = Vec::new();
@@ -22,10 +41,10 @@ fn islands(sheet: &Pixmap) -> Vec<(Vec<usize>, usize)> {
         if !std::mem::take(&mut left[start]) {
             continue;
         }
-        let mut island = vec![start];
+        let mut pixels = vec![start];
         let mut done = 0;
         let (mut low, mut high) = ((wide, tall), (0, 0));
-        while let Some(at) = island.get(done).copied() {
+        while let Some(at) = pixels.get(done).copied() {
             done += 1;
             let (x, y) = (at % wide, at / wide);
             low = (low.0.min(x), low.1.min(y));
@@ -33,41 +52,138 @@ fn islands(sheet: &Pixmap) -> Vec<(Vec<usize>, usize)> {
             for y in y.saturating_sub(1)..(y + 2).min(tall) {
                 for x in x.saturating_sub(1)..(x + 2).min(wide) {
                     if std::mem::take(&mut left[y * wide + x]) {
-                        island.push(y * wide + x);
+                        pixels.push(y * wide + x);
                     }
                 }
             }
         }
-        let column = (low.0 + high.0) / 2 * GRID / wide;
-        let row = (low.1 + high.1) / 2 * GRID / tall;
-        islands.push((island, row * GRID + column));
+        islands.push(Island { pixels, low, high });
     }
     islands
 }
 
-/// Cuts out what is in one place on the sheet.
-fn cut(sheet: &Pixmap, islands: &[(Vec<usize>, usize)], spot: usize) -> Result<Pixmap, Failure> {
-    let mine = || {
-        let here = islands.iter().filter(|(_, at)| *at == spot);
-        here.map(|(island, _)| island)
+/// Cuts this many parts out of a painted picture, in reading order.
+pub fn cut(picture: &Pixmap, count: usize) -> Result<Vec<Pixmap>, Failure> {
+    let picture = clear(picture)?;
+    let mut parts = islands(&picture);
+    parts.sort_by_key(|island| std::cmp::Reverse(island.size()));
+    if parts.len() < count {
+        return Err(format!("the picture has {} parts, but {count} named", parts.len()).into());
+    }
+    // Loose whiskers and lashes belong to whatever is nearest.
+    let loose = parts.split_off(count);
+    let least = parts.last().map_or(0, Island::size);
+    if loose.first().is_some_and(|next| next.size() * 2 > least) {
+        return Err(format!("the picture has more parts than the {count} named").into());
+    }
+    for loose in loose {
+        let (x, y) = loose.middle();
+        let away = |part: &&mut Island| {
+            let outside = |at: usize, low: usize, high: usize| at.abs_diff(at.clamp(low, high));
+            outside(x, part.low.0, part.high.0) + outside(y, part.low.1, part.high.1)
+        };
+        if let Some(nearest) = parts.iter_mut().min_by_key(away) {
+            nearest.pixels.extend(loose.pixels);
+        }
+    }
+    // Rows from top to bottom, and each from left to right.
+    parts.sort_by_key(|island| island.middle().1);
+    let (mut row, mut last) = (0, 0);
+    let mut placed = Vec::new();
+    for island in parts {
+        let (x, y) = island.middle();
+        if y - last > picture.height() as usize / 8 {
+            row += 1;
+        }
+        last = y;
+        placed.push((row, x, island));
+    }
+    placed.sort_by_key(|(row, x, _)| (*row, *x));
+
+    let mut cut = Vec::new();
+    for (_, _, island) in placed {
+        let mut alone = Pixmap::new(picture.width(), picture.height()).ok_or("empty picture")?;
+        for at in island.pixels {
+            alone.pixels_mut()[at] = picture.pixels()[at];
+        }
+        let seen = bounds(&alone).ok_or("an empty part")?;
+        let edge = IntRect::from_xywh(1, 1, picture.width() - 2, picture.height() - 2);
+        if !edge.is_some_and(|edge| edge.contains(&seen)) {
+            return Err("a part is cut off at the edge of the picture".into());
+        }
+        cut.push(alone.clone_rect(seen).ok_or("an empty part")?);
+    }
+    Ok(cut)
+}
+
+/// Halves a picture until it is no more than twice too large, so that no detail
+/// is skipped. Also gives how much is left to do.
+fn halved(mut picture: Pixmap, mut zoom: f32) -> Result<(Pixmap, f32), Failure> {
+    let smooth = PixmapPaint {
+        quality: FilterQuality::Bilinear,
+        ..Default::default()
     };
-    let mut sizes: Vec<usize> = mine().map(Vec::len).collect();
-    sizes.sort_unstable();
-    let largest = sizes.pop().ok_or("its place on the sheet is empty")?;
-    // Loose whiskers are fine.
-    if sizes.pop().is_some_and(|second| second * 5 > largest) {
-        return Err("there are two things in its place on the sheet".into());
+    while zoom <= 0.5 {
+        let half = |length: u32| length.div_ceil(2);
+        let mut smaller =
+            Pixmap::new(half(picture.width()), half(picture.height())).ok_or("too small")?;
+        let scale = Transform::from_scale(0.5, 0.5);
+        smaller.draw_pixmap(0, 0, picture.as_ref(), &smooth, scale, None);
+        picture = smaller;
+        zoom *= 2.0;
     }
-    let mut alone = Pixmap::new(sheet.width(), sheet.height()).ok_or("an empty sheet")?;
-    for at in mine().flatten() {
-        alone.pixels_mut()[*at] = sheet.pixels()[*at];
-    }
-    let seen = bounds(&alone).ok_or("its place on the sheet is empty")?;
-    let edge = IntRect::from_xywh(1, 1, sheet.width() - 2, sheet.height() - 2);
-    if !edge.is_some_and(|edge| edge.contains(&seen)) {
-        return Err("it is cut off at the edge of the sheet".into());
-    }
-    Ok(alone.clone_rect(seen).ok_or("an empty part")?)
+    Ok((picture, zoom))
+}
+
+/// Draws a picture on a clear square so that `from` in it, in shares of its width
+/// and height, is at `to` in the square, in pixels.
+fn squared(
+    picture: Pixmap,
+    size: u32,
+    zoom: f32,
+    from: (f32, f32),
+    to: (f32, f32),
+) -> Result<Pixmap, Failure> {
+    let (picture, zoom) = halved(picture, zoom)?;
+    let mut square = Pixmap::new(size, size).ok_or("an empty square")?;
+    let smooth = PixmapPaint {
+        quality: FilterQuality::Bicubic,
+        ..Default::default()
+    };
+    let (x, y) = (
+        from.0 * picture.width() as f32,
+        from.1 * picture.height() as f32,
+    );
+    let transform = Transform::from_translate(-x, -y)
+        .post_scale(zoom, zoom)
+        .post_translate(to.0, to.1);
+    square.draw_pixmap(0, 0, picture.as_ref(), &smooth, transform, None);
+    Ok(square)
+}
+
+/// Makes a card of a painted part, in the same place as the one it replaces and
+/// as large. The end where it joins the rest stays where it is.
+pub fn fit(picture: Pixmap, model: &Pixmap, part: &Part) -> Result<Pixmap, Failure> {
+    let old = bounds(model).ok_or("the old card is empty")?;
+    let joint = match part.kind {
+        Kind::Eye | Kind::Mouth | Kind::Body => (0.5, 0.5),
+        Kind::Head | Kind::Limb | Kind::Tail => {
+            let (sin, cos) = part.way.to_radians().sin_cos();
+            (0.5 - cos / 2.0, 0.5 + sin / 2.0)
+        }
+    };
+    let to = (
+        old.left() as f32 + old.width() as f32 * joint.0,
+        old.top() as f32 + old.height() as f32 * joint.1,
+    );
+    let longest = picture.width().max(picture.height()) as f32;
+    let zoom = old.width().max(old.height()) as f32 / longest;
+    squared(picture, CARD, zoom, joint, to)
+}
+
+fn brightness(pixel: PremultipliedColorU8) -> u32 {
+    let colour = pixel.demultiply();
+    (u32::from(colour.red()) * 3 + u32::from(colour.green()) * 6 + u32::from(colour.blue())) / 10
 }
 
 /// How many units inside the outline a rim of light can be.
@@ -78,11 +194,6 @@ const RIM: f32 = 2.0;
 fn peel(whole: &Pixmap, rim: usize) -> Pixmap {
     let (wide, tall) = (whole.width() as usize, whole.height() as usize);
     let mut open = whole.clone();
-    let brightness = |pixel: PremultipliedColorU8| {
-        let colour = pixel.demultiply();
-        (u32::from(colour.red()) * 3 + u32::from(colour.green()) * 6 + u32::from(colour.blue()))
-            / 10
-    };
     let mut gone: Vec<bool> = whole.pixels().iter().map(|at| at.alpha() < 250).collect();
     let mut next: Vec<usize> = (0..gone.len()).filter(|at| gone[*at]).collect();
     let around = |at: usize| {
@@ -114,44 +225,40 @@ fn peel(whole: &Pixmap, rim: usize) -> Pixmap {
     open
 }
 
-/// Puts a part in the middle of a square of its own, with its line straight.
-/// `scale` is how many of its pixels there are to a unit.
-fn straighten(mut picture: Pixmap, part: &Part, mut scale: f32) -> Result<Pixmap, Failure> {
-    // Large steps would skip detail.
-    while scale > FINE * 2.0 {
-        let width = picture.width();
-        let smaller = shrink(picture, width / 2 + 2)?;
-        scale *= (smaller.width() - 2) as f32 / width as f32;
-        picture = smaller;
+/// Makes a hole where the white of an eye is, and leaves its lids and lashes. A
+/// shadow on the white stays, as a shadow on the iris.
+fn hollow(whole: &Pixmap) -> Pixmap {
+    let mut rim = whole.clone();
+    for pixel in rim.pixels_mut() {
+        let colour = pixel.demultiply();
+        let light = (200.0 - brightness(*pixel) as f32) / 150.0;
+        let alpha = f32::from(colour.alpha()) * light.clamp(0.0, 1.0);
+        // What is left of a mix of outline and white is outline.
+        let dark = |part: u8| part.min(DARK as u8);
+        let [red, green, blue] = [colour.red(), colour.green(), colour.blue()].map(dark);
+        *pixel = ColorU8::from_rgba(red, green, blue, alpha as u8).premultiply();
     }
-    let (wide, tall) = (picture.width() as f32, picture.height() as f32);
-    let (root, tip) = (part.root, part.tip);
-    let line = ((tip.0 - root.0) * wide, (root.1 - tip.1) * tall);
-    let turn = line.1.atan2(line.0).to_degrees() - part.way;
-    let long = part.long * scale / 2.0;
-    let way = line.0.hypot(line.1).max(1.0);
-    let middle = (
-        root.0 * wide + line.0 / way * long,
-        root.1 * tall - line.1 / way * long,
-    );
+    rim
+}
 
+/// Makes a card as large as the games need it: whole, and as it goes over a join
+/// or an iris.
+pub fn ready(card: &Pixmap, part: &Part) -> Result<[Pixmap; 2], Failure> {
+    if (card.width(), card.height()) != (CARD, CARD) {
+        let (wide, tall) = (card.width(), card.height());
+        return Err(format!("it is {wide} x {tall}, not {CARD} x {CARD}").into());
+    }
+    if card.pixel(0, 0).is_none_or(|corner| corner.alpha() > 0) {
+        return Err("its background is not clear".into());
+    }
     let size = (CELL * FINE) as u32;
-    let mut square = Pixmap::new(size, size).ok_or("an empty square")?;
-    let zoom = FINE / scale;
     let half = size as f32 / 2.0;
-    let smooth = PixmapPaint {
-        quality: FilterQuality::Bicubic,
-        ..Default::default()
-    };
-    let transform = Transform::from_translate(-middle.0, -middle.1)
-        .post_scale(zoom, zoom)
-        .post_rotate(turn)
-        .post_translate(half, half);
-    square.draw_pixmap(0, 0, picture.as_ref(), &smooth, transform, None);
+    let zoom = size as f32 / CARD as f32 / part.kind.zoom();
+    let whole = squared(card.clone(), size, zoom, (0.5, 0.5), (half, half))?;
 
     // The game only looks this far to either side of the line.
     let (sin, cos) = part.way.to_radians().sin_cos();
-    for (at, pixel) in square.pixels().iter().enumerate() {
+    for (at, pixel) in whole.pixels().iter().enumerate() {
         if pixel.alpha() > 100 {
             let x = (at as u32 % size) as f32 + 0.5 - half;
             let y = half - (at as u32 / size) as f32 - 0.5;
@@ -161,41 +268,23 @@ fn straighten(mut picture: Pixmap, part: &Part, mut scale: f32) -> Result<Pixmap
             }
         }
     }
-    Ok(square)
+    let over = match part.kind {
+        Kind::Eye => hollow(&whole),
+        _ => peel(&whole, (RIM * FINE).ceil() as usize),
+    };
+    Ok([whole, over])
 }
 
-/// Makes the picture of all the parts of a mascot from her sheets: whole in the
-/// left half, and without outlines in the right half.
-pub fn arrange(puppet: &Puppet, sheets: &[Pixmap]) -> Result<Pixmap, Failure> {
-    let size = (CELL * FINE) as u32;
-    let rows = puppet.parts.len().div_ceil(GRID) as u32;
-    let mut all = Pixmap::new(size * 2 * GRID as u32, size * rows).ok_or("no parts")?;
-    let on_sheets = puppet.parts.chunks(GRID * GRID).zip(sheets);
-    // Pixels on the sheet to a unit.
-    let mut scales = BTreeMap::new();
-    for (number, (parts, sheet)) in on_sheets.enumerate() {
-        let sheet = clear(sheet)?;
-        let islands = islands(&sheet);
-        for (spot, part) in parts.iter().enumerate() {
-            let wrong = |problem: Failure| format!("{} {}: {problem}", puppet.name, part.name);
-            let picture = cut(&sheet, &islands, spot).map_err(wrong)?;
-            // Heads share the size of the first, as ears and mouths move.
-            let scale = match part.sized_as {
-                Some(other) => *scales.get(other).ok_or("a part is sized as a later one")?,
-                None => {
-                    let across = (part.tip.0 - part.root.0) * picture.width() as f32;
-                    let down = (part.tip.1 - part.root.1) * picture.height() as f32;
-                    across.hypot(down) / part.long
-                }
-            };
-            scales.insert(part.name, scale);
-            let whole = straighten(picture, part, scale).map_err(wrong)?;
-            let open = peel(&whole, (RIM * FINE).ceil() as usize);
-            let spot = (number * GRID * GRID + spot) as u32;
-            let (x, y) = (spot % GRID as u32 * size, spot / GRID as u32 * size);
-            place(&mut all, &whole, x as i32, y as i32);
-            place(&mut all, &open, (x + size * GRID as u32) as i32, y as i32);
-        }
+/// Puts parts on one picture: whole in the left half, and as they go over
+/// something else in the right half.
+pub fn arrange(parts: &[[Pixmap; 2]]) -> Result<Pixmap, Failure> {
+    let (size, grid) = ((CELL * FINE) as u32, GRID as u32);
+    let rows = parts.len().div_ceil(GRID) as u32;
+    let mut all = Pixmap::new(size * 2 * grid, size * rows).ok_or("no parts")?;
+    for (at, [whole, over]) in (0..).zip(parts) {
+        let (x, y) = (at % grid * size, at / grid * size);
+        place(&mut all, whole, x as i32, y as i32);
+        place(&mut all, over, (x + size * grid) as i32, y as i32);
     }
     Ok(all)
 }
@@ -203,6 +292,53 @@ pub fn arrange(puppet: &Puppet, sheets: &[Pixmap]) -> Result<Pixmap, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kit::puppet::cats::DUSTY;
+
+    fn paint(shapes: &str, back: &str) -> Pixmap {
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="{back}"/>{shapes}</svg>"##
+        );
+        crate::canvas::paint(&svg, (512.0, 512.0), CARD).unwrap()
+    }
+
+    /// Two rows, with a loose lash beside the second part.
+    const FOUR: &str = r##"<g fill="#0E0810"><rect x="30" y="60" width="100" height="100"/>
+        <rect x="300" y="50" width="60" height="90"/><rect x="370" y="80" width="12" height="4"/>
+        <rect x="40" y="300" width="80" height="70"/><rect x="300" y="310" width="140" height="80"/></g>"##;
+
+    #[test]
+    fn parts_come_out_in_reading_order_with_what_is_loose_beside_them() {
+        let parts = cut(&paint(FOUR, "#00FF00"), 4).unwrap();
+        let widths: Vec<_> = parts.iter().map(Pixmap::width).collect();
+        for (width, wanted) in widths.iter().zip([100, 82, 80, 140]) {
+            assert!(width.abs_diff(wanted) <= 2, "{widths:?}");
+        }
+    }
+
+    #[test]
+    fn a_picture_with_another_number_of_parts_is_refused() {
+        let picture = paint(FOUR, "#00FF00");
+        assert!(cut(&picture, 3).is_err());
+        assert!(cut(&picture, 9).is_err());
+    }
+
+    #[test]
+    fn a_new_leg_hangs_from_the_same_place_and_is_as_long() {
+        let leg = DUSTY.parts.iter().find(|part| part.name == "front leg");
+        let old = paint(
+            r##"<rect x="200" y="100" width="80" height="240"/>"##,
+            "none",
+        );
+        // Painted much larger, and wider for its length.
+        let new = paint(
+            r##"<rect x="60" y="20" width="200" height="480"/>"##,
+            "none",
+        );
+        let new = new.clone_rect(bounds(&new).unwrap()).unwrap();
+        let card = bounds(&fit(new, &old, leg.unwrap()).unwrap()).unwrap();
+        assert!(card.top().abs_diff(100) <= 1 && card.height().abs_diff(240) <= 2);
+        assert!((card.left() + card.right()).abs_diff(480) <= 2);
+    }
 
     #[test]
     fn a_join_shows_neither_the_outline_nor_the_light_inside_it() {

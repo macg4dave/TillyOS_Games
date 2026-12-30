@@ -1,51 +1,53 @@
 //! Ruby. Her arms are the front limbs, her legs the back ones, and her ponytail
 //! is a tail that hangs from her head.
 
-use super::{Action, Body, Limb, Part, Pose, Puppet, Tail};
+use super::{Action, Body, Features, Kind, Limb, Part, Pose, Puppet, Tail, eye, head, mouth};
 
 pub const RUBY: Puppet = Puppet {
     name: "ruby",
     picture: include_bytes!("../../../../assets/pictures/parts/ruby.png"),
     parts: &[
-        head("happy", None),
-        head("blink", Some("happy")),
-        head("worried", Some("happy")),
-        head("laugh", Some("happy")),
+        head("ears up", 88.0, 50.0),
+        // Her ears do not move, but it could have a frown.
+        head("ears back", 88.0, 50.0),
+        eye("open left"),
+        eye("open right"),
+        eye("iris left"),
+        eye("iris right"),
+        eye("shut left"),
+        eye("shut right"),
+        eye("laughing left"),
+        eye("laughing right"),
+        mouth("open mouth"),
+        mouth("smile"),
+        mouth("worried mouth"),
         Part {
             name: "standing",
-            root: (0.5, 0.86),
-            tip: (0.5, 0.06),
+            kind: Kind::Body,
             way: 90.0,
             long: 62.0,
             wide: 40.0,
-            sized_as: None,
         },
         Part {
             name: "arm",
-            root: (0.45, 0.1),
-            tip: (0.45, 1.0),
+            kind: Kind::Limb,
             way: -90.0,
             long: 72.0,
             wide: 24.0,
-            sized_as: None,
         },
         Part {
             name: "leg",
-            root: (0.4, 0.12),
-            tip: (0.4, 1.0),
+            kind: Kind::Limb,
             way: -90.0,
             long: 88.0,
             wide: 34.0,
-            sized_as: None,
         },
         Part {
             name: "ponytail",
-            root: (0.6, 0.12),
-            tip: (0.4, 1.0),
+            kind: Kind::Tail,
             way: -96.0,
             long: 78.0,
             wide: 40.0,
-            sized_as: None,
         },
     ],
     bodies: &[Body {
@@ -76,21 +78,15 @@ pub const RUBY: Puppet = Puppet {
         on_head: true,
         merge: 0.0,
     },
+    features: Features {
+        eyes: [(-8.0, 38.0), (13.0, 38.5)],
+        irises: [0.5, 0.0],
+        roam: (2.5, 2.0),
+        mouth: (3.0, 18.0),
+    },
     far_tone: 0.9,
     actions: &[&STANDING, &WAVE, &CHEER],
 };
-
-const fn head(name: &'static str, sized_as: Option<&'static str>) -> Part {
-    Part {
-        name,
-        root: (0.5, 0.97),
-        tip: (0.5, 0.0),
-        way: 90.0,
-        long: 88.0,
-        wide: 50.0,
-        sized_as,
-    }
-}
 
 /// Start other poses from this.
 const STAND: Pose = Pose {

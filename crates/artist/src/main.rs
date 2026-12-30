@@ -7,8 +7,8 @@
 //! `cargo run -p artist -- cast ../My_Mascots` makes every pose of the cats, listed
 //! in `cast.rs`, from the originals, and `art/cast.png`, which shows them all.
 //!
-//! `cargo run -p artist -- puppets ../My_Mascots` makes the parts that the games put
-//! mascots together from. See `puppets/mod.rs`.
+//! `cargo run -p artist -- puppets` makes the parts that the games put
+//! mascots together from, and `-- part` adds one. See `puppets/mod.rs`.
 //!
 //! `cargo run -p artist -- cut IN.png OUT.png WIDTH` cuts a character out of a
 //! generated picture. The background must be plain white or bright green.
@@ -101,11 +101,10 @@ fn main() -> Result<(), Failure> {
             println!("{to}: {} x {}", picture.width(), picture.height());
             Ok(picture.save_png(to)?)
         }
-        ["puppets", mascots] => puppets::make(
-            Path::new(mascots),
-            &repository("assets/pictures/parts"),
-            &repository("target/art/puppets"),
-        ),
+        ["puppets"] => puppets::make(),
+        ["part", from, mascot, names @ ..] if !names.is_empty() => {
+            puppets::add(from, mascot, names)
+        }
         ["cast", mascots] => cast::make(
             Path::new(mascots),
             &repository("assets/pictures"),
@@ -113,8 +112,8 @@ fn main() -> Result<(), Failure> {
         ),
         [folder] => draw(Path::new(folder)),
         _ => Err(
-            "usage: artist CHECK-FOLDER, artist cast MY_MASCOTS, artist puppets MY_MASCOTS \
-             or artist cut IN OUT WIDTH"
+            "usage: artist CHECK-FOLDER, artist cast MY_MASCOTS, artist puppets, \
+             artist part IN MASCOT NAME... or artist cut IN OUT WIDTH"
                 .into(),
         ),
     }

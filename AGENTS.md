@@ -35,8 +35,9 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | `crates/artist` | Paints the rooms of the Wool Chase, the evenings outside the window in Patches Pop, and the room behind Cable Tangle, and draws the wool, ball, Dusty's trophy, big fish, cat clock, small props, clockwork mouse and app icon from code, makes the cats' poses from the originals in My_Mascots, gets the parts of all three mascots ready for `kit::puppet` (`src/puppets`), and cuts characters out of plain backgrounds. Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences, changelog and screenshots |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
+| `art/parts` | The parts of the mascots, each a picture of 512×512, in folders by mascot and kind. The originals of what `kit::puppet` puts together. See the `make-art` skill |
 | `art/cast.png` | Every pose of the cats, with placeholders in dashed frames. Made by `artist` |
-| `art/todo` | The queue of pictures still to make. Finished originals live in My_Mascots |
+| `art/todo` | The queue of pictures still to make. Other finished originals live in My_Mascots |
 | `CREDITS.md` | Origin and licence of every borrowed asset or piece of code |
 
 ## Games

@@ -36,9 +36,19 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 
 ## New actions and faces, from parts
 
-Dusty, Patches and Ruby can be put together from parts while a game runs: `kit::puppet`. Prefer this for anything that moves. The games hold one picture of parts for each mascot, and no frames. The parts are made to be bent and joined, so the rule against cutting up pictures is not about them.
+Dusty, Patches and Ruby can be put together from parts while a game runs: `kit::puppet`. Prefer this for anything that moves. The parts are made to be bent and joined, so the rule against cutting up pictures is not about them.
 
-See everything they can do, moving, with any head:
+Every part is a picture of its own, 512×512 with a clear background:
+
+```text
+art/parts/<dusty|patches|ruby>/
+  heads/   blank, as eyes and mouths go on them    ears-up  ears-back
+  eyes/    one eye or iris each, 3 times larger    open-left  iris-left  shut-left ...
+  mouths/  also 3 times larger                     open-mouth  smile  worried-mouth
+  bodies/  limbs/  tails/
+```
+
+See them all together, moving, with any face, and eyes that follow the pointer:
 
 ```sh
 cargo run --release -p kit --example puppets
@@ -46,16 +56,18 @@ cargo run --release -p kit --example puppets
 
 Add `dusty worried 1.5 target/dusty.png` for a picture of one moment instead.
 
-- **A new action** needs no picture. In `crates/kit/src/puppet/cats.rs` (both cats get it) or `ruby.rs`, add an `Action` and list it in `ACTIONS`: a few key poses, each started from `STAND` or `SIT`, and how many beats until the next. Say where the soles of the paws are, not how the legs bend. `mod.rs` explains every number. The tests in `tween.rs` say which paw slides, sinks or cannot reach, and when.
-- **A new face** is one part, and then goes with every action. Add it to `parts`, and to `drafts.rs` in the artist. A sheet holds nine parts, and the tenth starts a second sheet, `<name>-2.png`. Heads painted on the same sheet are `sized_as` its first head, which has a size of its own.
-- **In a game**, keep a `Doll`, and each frame draw `ACTION.at(beat)` with the name of a head. `Pose::towards` blends from one action into another. If the ground moves, move her by `stride` for each beat. `wool_chase/dusty.rs` does all of this.
-- **After changing a sheet**, make the parts again:
+- **To change a part**, give its new picture and its name to the artist. It takes away a plain green or white background, makes it as large as the part it replaces, puts it in the same place, and updates the games:
   ```sh
-  cargo run --release -p artist -- puppets ../My_Mascots
+  cargo run --release -p artist -- part IN.png dusty "ears up"
   ```
-  It says which part is missing, cut off or too wide. If a joint is off, move `root` or `tip` of that part.
+  With several names, it cuts that many parts out of the picture, in reading order. If you change a file in `art/parts` by hand instead, run `artist -- puppets` after it. Everything stays 512×512, and a joint stays where it is.
+- **To add a part**, first list it for the mascot in `crates/kit/src/puppet` (`cats.rs` is for both cats, so both need the picture), such as `mouth("tongue out")`. Then do the same. It starts as large as another of its kind.
+- **A new face** is a `Face` in `face.rs`: which head, eyes and mouth, and how large the irises are. It needs a picture only for a part that no face has yet, and it goes with every action.
+- **A new action** needs no picture. In `cats.rs` (both cats get it) or `ruby.rs`, add an `Action` and list it in `ACTIONS`: a few key poses, each started from `STAND` or `SIT`, and how many beats until the next. Say where the soles of the paws are, not how the legs bend. `mod.rs` explains every number. The tests in `tween.rs` say which paw slides, sinks or cannot reach, and when.
+- **In a game**, keep a `Doll`, and each frame draw `ACTION.at(beat)` with a face, such as `HAPPY.looking((1.0, 0.0)).blinking(clock)`. Eyes that look where she goes, or at what matters, bring her to life. `Pose::towards` blends from one action into another. If the ground moves, move her by `stride` for each beat. `wool_chase/dusty.rs` does all of this.
+- **If eyes or a mouth sit in the wrong place** on a head, change `features` of that mascot, not the art.
 
-While a mascot has only a draft sheet, do not mix her with finished pictures.
+While a mascot has only simple parts, do not mix her with finished pictures. `art/todo/mascot-parts.txt` has the prompts.
 
 ## Poses of the cats
 

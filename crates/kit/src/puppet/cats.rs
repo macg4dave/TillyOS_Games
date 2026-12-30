@@ -1,6 +1,6 @@
 //! Dusty and Patches. They have the same bones, so what one can do, both can.
 
-use super::{Action, Body, Limb, Part, Pose, Puppet, Tail};
+use super::{Action, Body, Features, Kind, Limb, Part, Pose, Puppet, Tail, eye, head, mouth};
 
 pub const DUSTY: Puppet = Puppet {
     name: "dusty",
@@ -21,54 +21,54 @@ const CAT: Puppet = Puppet {
     name: "cat",
     picture: &[],
     parts: &[
-        head("happy", None),
-        head("blink", Some("happy")),
-        head("worried", Some("happy")),
-        head("laugh", Some("happy")),
+        // The root is the chin.
+        head("ears up", 92.0, 67.0),
+        head("ears back", 92.0, 67.0),
+        eye("open left"),
+        eye("open right"),
+        eye("iris left"),
+        eye("iris right"),
+        eye("shut left"),
+        eye("shut right"),
+        eye("laughing left"),
+        eye("laughing right"),
+        mouth("open mouth"),
+        mouth("smile"),
+        mouth("worried mouth"),
         Part {
             name: "long",
-            root: (0.18, 0.5),
-            tip: (0.82, 0.5),
+            kind: Kind::Body,
             way: 0.0,
             long: 74.0,
             wide: 40.0,
-            sized_as: None,
         },
         Part {
             name: "sitting",
-            root: (0.42, 0.82),
-            tip: (0.62, 0.1),
+            kind: Kind::Body,
             way: 78.0,
             long: 68.0,
             wide: 56.0,
-            sized_as: None,
         },
         Part {
             name: "front leg",
-            root: (0.4, 0.2),
-            tip: (0.4, 1.0),
+            kind: Kind::Limb,
             way: -90.0,
             long: 54.0,
             wide: 32.0,
-            sized_as: None,
         },
         Part {
             name: "back leg",
-            root: (0.42, 0.26),
-            tip: (0.42, 1.0),
+            kind: Kind::Limb,
             way: -90.0,
             long: 54.0,
             wide: 32.0,
-            sized_as: None,
         },
         Part {
             name: "tail",
-            root: (0.92, 0.5),
-            tip: (0.0, 0.5),
+            kind: Kind::Tail,
             way: 180.0,
             long: 82.0,
             wide: 32.0,
-            sized_as: None,
         },
     ],
     bodies: &[
@@ -108,22 +108,15 @@ const CAT: Puppet = Puppet {
         on_head: false,
         merge: 8.0,
     },
+    features: Features {
+        eyes: [(-12.0, 38.0), (26.0, 39.0)],
+        irises: [2.0, 0.0],
+        roam: (3.0, 2.5),
+        mouth: (16.0, 13.0),
+    },
     far_tone: 1.0,
     actions: ACTIONS,
 };
-
-/// Every head ends at the chin, or the bell.
-const fn head(name: &'static str, sized_as: Option<&'static str>) -> Part {
-    Part {
-        name,
-        root: (0.47, 0.95),
-        tip: (0.47, 0.0),
-        way: 90.0,
-        long: 92.0,
-        wide: 67.0,
-        sized_as,
-    }
-}
 
 /// On all fours. Start other poses from this.
 pub const STAND: Pose = Pose {

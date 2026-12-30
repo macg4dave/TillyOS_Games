@@ -1,10 +1,12 @@
 //! How Dusty looks as she runs, jumps and lands.
 
+use super::level::Thing;
 use super::sim::{DUSTY_X, Sim};
 use kit::draw::{self, Bend};
 use kit::palette;
 use kit::puppet::cats::{LEAP, RUN};
-use kit::puppet::{Doll, Pose, blinking};
+use kit::puppet::face::{Face, HAPPY, LAUGH, WORRIED};
+use kit::puppet::{Doll, Pose};
 use macroquad::prelude::*;
 
 /// Virtual pixels in one unit of the puppet.
@@ -20,6 +22,12 @@ const FASTEST_DOWN: f32 = 800.0;
 const CHANGES: f32 = 0.09;
 /// Seconds a squash or stretch takes to settle.
 const SETTLES: f32 = 0.18;
+/// She looks at the first thing this far ahead of her.
+const SEES: std::ops::Range<f32> = 60.0..620.0;
+/// How high her eyes are above her paws.
+const EYES: f32 = 80.0;
+/// How quickly her eyes move to something else, in a second.
+const GLANCES: f32 = 9.0;
 
 /// The squash and stretch of her landings and jumps, and how she changes from
 /// running to leaping and back.
@@ -27,6 +35,8 @@ pub struct Spring {
     /// How she was when she last left the ground or landed, and since when.
     before: Pose,
     now: Pose,
+    /// Where she looks: right, then up.
+    gaze: Vec2,
     grounded: bool,
     changed: f32,
     /// Seconds since the last of each.
@@ -39,6 +49,7 @@ impl Spring {
         Spring {
             before: RUN.at(0.0),
             now: RUN.at(0.0),
+            gaze: Vec2::X,
             grounded: true,
             changed: CHANGES,
             landed: SETTLES,
@@ -63,6 +74,7 @@ impl Spring {
         }
         let share = (self.changed / CHANGES).min(1.0);
         self.now = self.before.towards(&pose(sim), share);
+        self.gaze = self.gaze.lerp(gaze(sim), (GLANCES * seconds).min(1.0));
         self.landed += seconds;
         self.jumped += seconds;
     }
@@ -82,14 +94,28 @@ fn pose(sim: &Sim) -> Pose {
     LEAP.at(through.clamp(0.0, 1.0) * last)
 }
 
+/// Where the next thing on her way is, from her eyes. With nothing near, she
+/// looks straight ahead.
+fn gaze(sim: &Sim) -> Vec2 {
+    let ahead = |thing: &&Thing| SEES.contains(&(thing.x - sim.travelled));
+    let things = sim.level.things.iter().filter(ahead);
+    let next = things.min_by(|one, two| one.x.total_cmp(&two.x));
+    next.map_or(Vec2::X, |thing| {
+        let middle = thing.y - thing.kind.size().1 / 2.0;
+        // Always to the right, where she is going.
+        vec2(1.0, ((sim.y - EYES - middle) / 90.0).clamp(-1.0, 1.0))
+    })
+}
+
 /// Her face shows how she feels.
-fn head(sim: &Sim, clock: f32) -> &'static str {
+fn face(sim: &Sim, gaze: Vec2, clock: f32) -> Face {
     if sim.zoomies > 0.0 {
-        "laugh"
+        LAUGH
     } else if sim.dizzy > 0.0 {
-        "worried"
+        // Her eyes go round with the stars.
+        WORRIED.looking(Vec2::from_angle(clock * -5.5).into())
     } else {
-        blinking(clock, "happy")
+        HAPPY.looking(gaze.into()).blinking(clock)
     }
 }
 
@@ -113,7 +139,7 @@ fn draw_cat(dusty: &Doll, sim: &Sim, spring: &Spring, clock: f32) {
     if sim.zoomies <= 0.0 && sim.safe > 0.0 && (sim.safe * 12.0) as u32 % 2 == 1 {
         return;
     }
-    let head = head(sim, clock);
+    let face = face(sim, spring.gaze, clock);
     let bend = Bend {
         squash: spring.squash(),
         ..Default::default()
@@ -128,10 +154,10 @@ fn draw_cat(dusty: &Doll, sim: &Sim, spring: &Spring, clock: f32) {
                 tint: colour,
                 ..bend
             };
-            dusty.draw(&spring.now, head, feet - vec2(back, 0.0), SIZE, bend);
+            dusty.draw(&spring.now, &face, feet - vec2(back, 0.0), SIZE, bend);
         }
     }
-    dusty.draw(&spring.now, head, feet, SIZE, bend);
+    dusty.draw(&spring.now, &face, feet, SIZE, bend);
 }
 
 /// Stars that go round her head while she is dizzy, the far ones behind her.
@@ -155,10 +181,10 @@ fn draw_stars(sim: &Sim, clock: f32, front: bool) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::level::Kind;
     use super::super::sim::Input;
     use super::*;
     use kit::Start;
-    use kit::puppet::cats::DUSTY;
 
     fn start() -> Sim {
         Sim::new(Start {
@@ -194,14 +220,31 @@ mod tests {
     #[test]
     fn her_face_shows_how_she_feels() {
         let mut sim = start();
-        assert_eq!(head(&sim, 0.0), "happy");
+        let name = |sim: &Sim| face(sim, Vec2::X, 0.0).name;
+        assert_eq!(name(&sim), "happy");
         sim.dizzy = 1.0;
-        assert_eq!(head(&sim, 0.0), "worried");
+        assert_eq!(name(&sim), "worried");
         sim.zoomies = 1.0;
-        assert_eq!(head(&sim, 0.0), "laugh");
-        for name in ["happy", "blink", "worried", "laugh"] {
-            assert!(DUSTY.place(name).is_some(), "she has no {name} head");
-        }
+        assert_eq!(name(&sim), "laugh");
+    }
+
+    #[test]
+    fn she_looks_where_she_is_going_and_at_what_comes_next() {
+        let mut sim = start();
+        let thing = |ahead: f32, y: f32| Thing {
+            kind: Kind::Wool,
+            x: sim.travelled + ahead,
+            y,
+            look: 0,
+        };
+        let (high, low) = (thing(200.0, sim.y - 260.0), thing(400.0, sim.y));
+        let passed = thing(-200.0, sim.y);
+        sim.level.things = vec![low, passed, high];
+        assert!(gaze(&sim).x > 0.0 && gaze(&sim).y > 0.5);
+        sim.level.things = vec![low, passed];
+        assert!(gaze(&sim).x > 0.0 && gaze(&sim).y < -0.5);
+        sim.level.things = vec![passed];
+        assert_eq!(gaze(&sim), Vec2::X);
     }
 
     #[test]
