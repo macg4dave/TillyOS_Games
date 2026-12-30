@@ -319,6 +319,27 @@ pub fn heart(x: f32, y: f32, size: f32, colour: Color) {
     poly(x, y, 4, reach, 0.0, colour);
 }
 
+/// A star with five points, turned by `turn` radians.
+pub fn star(x: f32, y: f32, size: f32, turn: f32, colour: Color) {
+    let middle = vec2(x, y);
+    let tips: Vec<Vec2> = around(5, turn).map(|way| way * size).collect();
+    // Its middle, then a point on each side.
+    let dents = |i: usize| -(tips[(i + 3) % 5]) * 0.5;
+    let inner: Vec<Vec2> = (0..5).map(|i| middle + dents(i)).collect();
+    shape(&inner, colour);
+    for (i, tip) in tips.iter().enumerate() {
+        shape(
+            &[
+                middle,
+                middle + dents(i),
+                middle + *tip,
+                middle + dents((i + 4) % 5),
+            ],
+            colour,
+        );
+    }
+}
+
 /// A speech bubble. Its tail points `way`: right, or down.
 pub fn bubble(area: Rect, way: Vec2) {
     let root = area.center() + way * (area.size() / 2.0 - 2.0);

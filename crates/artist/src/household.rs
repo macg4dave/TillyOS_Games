@@ -1,4 +1,5 @@
-//! Things around the house: the cat clock, a plant, a mug and some books.
+//! Things around the house: the cat clock, a plant, a mug, some books and a
+//! clockwork mouse.
 //!
 //! Each is designed at the size it is drawn in the games, and painted 1.5 times
 //! as large. Things that stand have their foot 2 above the bottom.
@@ -6,7 +7,13 @@
 use crate::canvas::Still;
 use crate::prizes::head;
 
-pub const ALL: [Still; 5] = [
+pub const ALL: [Still; 6] = [
+    Still {
+        file: "mouse.png",
+        size: (96.0, 70.0),
+        width: 144,
+        svg: mouse,
+    },
     Still {
         file: "clock/calm.png",
         size: (170.0, 264.0),
@@ -150,4 +157,29 @@ fn books() -> String {
     })
     .collect();
     format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="66">{books}</svg>"##)
+}
+
+/// Running to the right, on wheels, with a key in its back. The game draws the
+/// tail, which waves.
+fn mouse() -> String {
+    const BODY: &str = "M14 56C10 32 30 20 50 22C70 24 86 40 90 52Q91 57 84 57H18Q14 58 14 56Z";
+    let wheels: String = [32.0, 66.0]
+        .map(|x| {
+            format!(
+                r##"<circle cx="{x}" cy="58" r="8" fill="#FFD166" stroke="{LINE}" stroke-width="4"/><circle cx="{x}" cy="58" r="2" fill="{LINE}"/>"##
+            )
+        })
+        .concat();
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="70">
+<path d="M34 26V14" stroke="{LINE}" stroke-width="9" stroke-linecap="round"/><path d="M34 26V14" stroke="#DE9A2E" stroke-width="3"/>
+<g fill="#FFD166" stroke="{LINE}" stroke-width="3.5"><ellipse cx="26" cy="10" rx="8" ry="6"/><ellipse cx="42" cy="10" rx="8" ry="6"/></g>
+<clipPath id="body"><path d="{BODY}"/></clipPath>
+<path d="{BODY}" fill="#7E8FB0"/><path d="M8 48C6 26 30 14 52 18C70 22 84 36 88 46C60 36 30 38 8 60Z" fill="#A9B8D6" clip-path="url(#body)"/>
+<path d="{BODY}" fill="none" stroke="{LINE}" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="58" cy="27" r="11" fill="#A9B8D6" stroke="{LINE}" stroke-width="4"/><circle cx="59" cy="28" r="5.5" fill="#F29BB8"/>
+<ellipse cx="74" cy="42" rx="3.6" ry="4.6" fill="{LINE}"/><circle cx="73" cy="40" r="1.4" fill="#FFF"/>
+<circle cx="90" cy="51" r="4" fill="#F29BB8" stroke="{LINE}" stroke-width="2.5"/>{wheels}
+</svg>"##
+    )
 }

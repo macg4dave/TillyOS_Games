@@ -71,7 +71,13 @@ pub fn paws_land(before: f32, now: f32) -> bool {
         && matches!(Dusty::running(now / POSE), Dusty::Run1 | Dusty::Run4)
 }
 
-pub fn draw(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring) {
+pub fn draw(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring, clock: f32) {
+    draw_stars(sim, clock, false);
+    draw_cat(dusty, sim, spring);
+    draw_stars(sim, clock, true);
+}
+
+fn draw_cat(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring) {
     // She blinks while a bump cannot hurt her, but not during zoomies.
     if sim.zoomies <= 0.0 && sim.safe > 0.0 && (sim.safe * 12.0) as u32 % 2 == 1 {
         return;
@@ -97,6 +103,25 @@ pub fn draw(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring) {
         }
     }
     dusty.draw(pose, feet, WIDE, bend);
+}
+
+/// Stars that go round her head while she is dizzy, the far ones behind her.
+fn draw_stars(sim: &Sim, clock: f32, front: bool) {
+    if sim.dizzy <= 0.0 {
+        return;
+    }
+    // They shrink away as she gets over it.
+    let size = 13.0 * (sim.dizzy / 0.5).min(1.0);
+    for i in 0..4_u8 {
+        let turn = clock * 5.5 + f32::from(i) * std::f32::consts::FRAC_PI_2;
+        if (turn.sin() > 0.0) == front {
+            let at =
+                vec2(DUSTY_X + 40.0, sim.y - 122.0) + vec2(turn.cos() * 52.0, turn.sin() * 13.0);
+            for (size, colour) in [(size + 4.5, palette::INK), (size, palette::GOLD)] {
+                draw::star(at.x, at.y, size, clock * 2.0, colour);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

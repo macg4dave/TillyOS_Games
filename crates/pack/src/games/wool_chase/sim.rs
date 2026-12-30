@@ -36,6 +36,34 @@ const MOST_SPRING: f32 = 600.0;
 /// Landing slower than this, she just stops.
 const SETTLE: f32 = 400.0;
 
+/// A bump leaves her dizzy, and slow, for this many seconds. She picks up speed
+/// again over the last of them, and before any gap: every gap can be jumped at
+/// full speed only. The slowest is this share of her pace.
+const DIZZY: f32 = 2.6;
+const RECOVERS: f32 = 1.2;
+const SLOWEST: f32 = 0.55;
+/// How far from the end of a desk she is back at full speed, and how far before
+/// that she begins to be, in seconds of running.
+const RUN_UP: f32 = 0.35;
+const HURRIES: f32 = 0.6;
+
+/// Diving onto something knocks it off, if her paws are no deeper in it than
+/// this. She bounces up again at this speed.
+const POUNCE_DEPTH: f32 = 28.0;
+const POUNCE_BOUNCE: f32 = 720.0;
+/// Points for a pounce. Each one more before she lands is worth as much again,
+/// up to so many times.
+const POUNCE_POINTS: u32 = 100;
+const MOST_POUNCES: u32 = 5;
+
+/// A mouse runs off when she is this near, in seconds of running, at this share
+/// of her pace, and stops short of the end of its desk.
+const MOUSE_NOTICES: f32 = 0.85;
+const MOUSE_PACE: f32 = 0.35;
+const MOUSE_STOPS: f32 = 50.0;
+/// Points for catching one. A pounce is worth three times as much.
+const MOUSE_POINTS: u32 = 100;
+
 /// Grace periods, in seconds, so near misses go the player's way.
 const LATE_JUMP: f32 = 0.12;
 const EARLY_JUMP: f32 = 0.12;
@@ -72,8 +100,26 @@ pub enum Event {
         x: f32,
         y: f32,
     },
+    /// She ran into something, and knocked it off. While she is safe it does not
+    /// hurt.
     Bump {
         kind: Kind,
+        x: f32,
+        y: f32,
+        hurts: bool,
+    },
+    /// She dived onto something, and knocked it off on purpose.
+    Pounce {
+        kind: Kind,
+        x: f32,
+        y: f32,
+        points: u32,
+    },
+    /// She caught a mouse.
+    Catch {
+        x: f32,
+        y: f32,
+        points: u32,
     },
     /// She missed, and comes back up from below.
     Fall,
@@ -109,6 +155,12 @@ pub struct Sim {
     pub zoomies: f32,
     /// Seconds left upside down.
     pub topsy: f32,
+    /// Seconds left of being dizzy after a bump.
+    pub dizzy: f32,
+    /// Coming down with the button for it held.
+    diving: bool,
+    /// Pounces since she last landed.
+    pounces: u32,
     pub lives: u32,
     /// Hearts to fill, whether full or empty.
     pub hearts: u32,
@@ -146,6 +198,9 @@ impl Sim {
             safe: 0.0,
             zoomies: 0.0,
             topsy: 0.0,
+            dizzy: 0.0,
+            diving: false,
+            pounces: 0,
             lives: LIVES,
             hearts: LIVES,
             streak: 0,
@@ -164,7 +219,20 @@ impl Sim {
 
     pub fn pace(&self) -> f32 {
         let boost = if self.zoomies > 0.0 { 1.35 } else { 1.0 };
-        pace_at(self.travelled) * boost
+        pace_at(self.travelled) * boost * self.vigour()
+    }
+
+    /// The share of her pace she manages while dizzy: 1 when she is not.
+    fn vigour(&self) -> f32 {
+        if self.dizzy <= 0.0 {
+            return 1.0;
+        }
+        let left = (self.dizzy / RECOVERS).min(1.0);
+        let room = self.desk().map_or(0.0, |desk| {
+            let seconds = (desk.end - self.travelled) / pace_at(self.travelled);
+            ((seconds - RUN_UP) / HURRIES).clamp(0.0, 1.0)
+        });
+        1.0 - (1.0 - SLOWEST) * left * room
     }
 
     pub fn multiplier(&self) -> u32 {
@@ -211,6 +279,11 @@ impl Sim {
         for timer in [&mut self.late, &mut self.early, &mut self.safe] {
             *timer = (*timer - STEP).max(0.0);
         }
+        self.dizzy = (self.dizzy - STEP).max(0.0);
+        // Once she is off at full speed, she does not slow down again.
+        if self.zoomies > 0.0 || self.vigour() >= 1.0 {
+            self.dizzy = 0.0;
+        }
         if self.zoomies > 0.0 {
             self.zoomies = (self.zoomies - STEP).max(0.0);
             self.safe = self.safe.max(1.0);
@@ -225,6 +298,8 @@ impl Sim {
 
         self.jump(input);
         self.fall(input);
+        self.diving = input.drop && !self.grounded && self.rise < 0.0;
+        self.scurry();
         self.touch();
 
         self.level.follow(self.travelled);
@@ -295,6 +370,7 @@ impl Sim {
                 self.springing = input.soft && !surface.shelf && speed > SETTLE;
                 self.grounded = !self.springing;
                 self.y = surface.top;
+                self.pounces = 0;
                 self.air_jump = true;
                 if self.springing {
                     self.rise = (speed * SPRING).min(MOST_SPRING);
@@ -344,6 +420,27 @@ impl Sim {
         self.safe = SAFE_AFTER_HURT;
     }
 
+    /// Every mouse that has noticed her runs away along its desk.
+    fn scurry(&mut self) {
+        let pace = pace_at(self.travelled);
+        for at in 0..self.level.things.len() {
+            let Thing { kind, x, .. } = self.level.things[at];
+            if kind == Kind::Mouse && x - self.travelled < MOUSE_NOTICES * pace {
+                let end = self.level.desk_at(x).map_or(x, |desk| desk.end);
+                let furthest = (end - MOUSE_STOPS).max(x);
+                self.level.things[at].x = (x + MOUSE_PACE * pace * STEP).min(furthest);
+            }
+        }
+    }
+
+    /// Off something she has pounced on, and up again.
+    fn rebound(&mut self) {
+        self.pounces += 1;
+        self.rise = POUNCE_BOUNCE;
+        self.cuttable = false;
+        self.air_jump = true;
+    }
+
     /// Deals with everything Dusty is touching.
     fn touch(&mut self) {
         let (x, y) = (self.travelled, self.y);
@@ -363,7 +460,10 @@ impl Sim {
         self.level.things.retain(|thing| {
             let (width, height) = thing.kind.size();
             // Generous for treats, forgiving for obstacles.
-            let treat = matches!(thing.kind, Kind::Wool | Kind::Catnip | Kind::Fish);
+            let treat = matches!(
+                thing.kind,
+                Kind::Wool | Kind::Catnip | Kind::Fish | Kind::Mouse
+            );
             let reach = if !treat { -8.0 } else { 14.0 };
             let hit = (thing.x - x).abs() < width / 2.0 + HALF_WIDTH + reach
                 && thing.y > y - TALL - reach
@@ -371,9 +471,11 @@ impl Sim {
             if hit {
                 touched.push(*thing);
             }
-            !hit || thing.kind.obstacle() && !zoomies
+            !hit
         });
         for Thing { kind, x, y, look } in touched {
+            let deep = self.y - (y - kind.size().1);
+            let pounced = self.diving && deep < POUNCE_DEPTH;
             match kind {
                 Kind::Wool => {
                     self.wool += 1;
@@ -396,6 +498,14 @@ impl Sim {
                     self.hearts = self.hearts.max(self.lives);
                     self.events.push(Event::Munch { x, y });
                 }
+                Kind::Mouse => {
+                    let points = MOUSE_POINTS * if pounced { 3 } else { 1 };
+                    self.points += points;
+                    self.events.push(Event::Catch { x, y, points });
+                    if pounced {
+                        self.rebound();
+                    }
+                }
                 _ if zoomies => {
                     self.smashed += 1;
                     self.points += SMASH_POINTS;
@@ -408,11 +518,22 @@ impl Sim {
                     self.lemons += 1;
                     self.events.push(Event::Yuck);
                 }
-                _ if self.safe <= 0.0 => {
-                    self.hurt();
-                    self.events.push(Event::Bump { kind });
+                _ if pounced => {
+                    self.rebound();
+                    let points = POUNCE_POINTS * self.pounces.min(MOST_POUNCES);
+                    self.points += points;
+                    self.events.push(Event::Pounce { kind, x, y, points });
                 }
-                _ => {}
+                _ => {
+                    let hurts = self.safe <= 0.0;
+                    if hurts {
+                        self.hurt();
+                        self.dizzy = DIZZY;
+                        // Too slow to jump well, so nothing more can hurt her.
+                        self.safe = self.safe.max(DIZZY);
+                    }
+                    self.events.push(Event::Bump { kind, x, y, hurts });
+                }
             }
         }
     }
@@ -593,7 +714,8 @@ mod tests {
         };
         let players = [
             (0.02, 54..=60, 105_000.0),
-            (0.04, 8..=35, 125_000.0),
+            // Over 400 games they average 127,000 to 131,000, and 60 vary around that.
+            (0.04, 8..=35, 140_000.0),
             (0.1, 0..=3, 125_000.0),
         ];
         for (slips, wins, finish) in players {
@@ -746,6 +868,198 @@ mod tests {
         };
         assert!(peak(true) > 170.0, "full jump {}", peak(true));
         assert!(peak(false) < 60.0, "tap {}", peak(false));
+    }
+
+    /// On one long desk, with nothing on it but these, by kind and distance.
+    fn on_a_desk(things: &[(Kind, f32)]) -> Sim {
+        let mut sim = Sim::new(from_seed(1));
+        let desk = Surface {
+            start: -600.0,
+            end: 1e6,
+            top: 560.0,
+            shelf: false,
+        };
+        sim.level = Level::of(vec![desk]);
+        let things = things.iter().map(|(kind, x)| Thing {
+            kind: *kind,
+            x: *x,
+            y: 560.0,
+            look: 0,
+        });
+        sim.level.things = things.collect();
+        sim
+    }
+
+    /// Runs until she is right over `x`, `height` above the desk, and dives.
+    fn dive_at(sim: &mut Sim, x: f32) {
+        (sim.travelled, sim.y) = (x - 60.0, 330.0);
+        (sim.grounded, sim.rise) = (false, -100.0);
+        let bounced = |sim: &Sim| sim.rise > 0.0 || sim.grounded;
+        while !bounced(sim) {
+            sim.step(Input {
+                drop: true,
+                ..Input::default()
+            });
+        }
+    }
+
+    #[test]
+    fn a_bump_knocks_the_thing_off_and_slows_her_for_a_few_seconds() {
+        let mut sim = on_a_desk(&[(Kind::Plant, 200.0)]);
+        let full = sim.pace();
+        while sim.dizzy <= 0.0 {
+            sim.step(Input::default());
+        }
+        assert_eq!(sim.lives, LIVES - 1);
+        assert!(sim.level.things.is_empty());
+        assert!(sim.pace() < full * 0.6);
+        let mut last = sim.pace();
+        let mut seconds = 0.0;
+        while sim.dizzy > 0.0 {
+            sim.step(Input::default());
+            assert!(sim.pace() >= last - 0.01, "slowed down again");
+            last = sim.pace();
+            seconds += STEP;
+        }
+        assert!((2.0..3.0).contains(&seconds), "{seconds}");
+        assert!(sim.pace() >= full);
+    }
+
+    #[test]
+    fn what_she_hits_while_safe_goes_flying_but_costs_nothing() {
+        let mut sim = on_a_desk(&[(Kind::Plant, 200.0), (Kind::Books, 420.0)]);
+        run(&mut sim, 1.4, Input::default());
+        assert!(sim.level.things.is_empty());
+        assert_eq!(sim.lives, LIVES - 1);
+        let hurts = sim.events.iter().filter_map(|event| match event {
+            Event::Bump { hurts, .. } => Some(*hurts),
+            _ => None,
+        });
+        assert_eq!(hurts.collect::<Vec<_>>(), [true, false]);
+    }
+
+    #[test]
+    fn a_bump_never_makes_a_gap_too_wide_to_jump() {
+        for (from, gap) in [(20_000.0, 1.3), (20_000.0, 0.58), (200_000.0, 1.3)] {
+            let pace = pace_at(from);
+            // From a bump right at the edge to one with plenty of room.
+            for before in 0..40_u8 {
+                let mut sim = on_a_desk(&[]);
+                let surface = |start, end| Surface {
+                    start,
+                    end,
+                    top: 560.0,
+                    shelf: false,
+                };
+                let end = from + f32::from(before) * 0.05 * pace;
+                sim.level = Level::of(vec![
+                    surface(from - 600.0, end),
+                    surface(end + gap * pace, end + 9000.0),
+                ]);
+                sim.travelled = from;
+                sim.dizzy = DIZZY;
+                while end - sim.travelled > 0.05 * pace {
+                    sim.step(Input::default());
+                }
+                let mut since = 0;
+                while since == 0 || !sim.grounded {
+                    sim.step(Input {
+                        jump: since == 0 || since == (0.65 / STEP) as u32,
+                        hold: true,
+                        ..Input::default()
+                    });
+                    since += 1;
+                    assert!(!sim.events.contains(&Event::Fall), "{gap}, {before}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn diving_onto_something_scores_and_bounces_and_falling_onto_it_hurts() {
+        for kind in [Kind::Plant, Kind::Mug, Kind::Books] {
+            let mut sim = on_a_desk(&[(kind, 400.0)]);
+            dive_at(&mut sim, 400.0);
+            let pounce = |event: &Event| matches!(event, Event::Pounce { points: 100, .. });
+            assert!(sim.events.iter().any(pounce), "missed the {kind:?}");
+            assert!(sim.rise > 0.0 && sim.level.things.is_empty());
+            assert_eq!((sim.lives, sim.dizzy), (LIVES, 0.0));
+
+            let mut sim = on_a_desk(&[(kind, 400.0)]);
+            (sim.travelled, sim.y, sim.grounded) = (250.0, 330.0, false);
+            run(&mut sim, 0.6, Input::default());
+            assert_eq!(sim.lives, LIVES - 1);
+        }
+    }
+
+    #[test]
+    fn running_into_something_with_the_button_down_is_no_pounce() {
+        let mut sim = on_a_desk(&[(Kind::Books, 200.0)]);
+        let drop = Input {
+            drop: true,
+            ..Input::default()
+        };
+        run(&mut sim, 0.6, drop);
+        assert_eq!(sim.lives, LIVES - 1);
+    }
+
+    #[test]
+    fn each_pounce_before_she_lands_is_worth_more() {
+        let mut sim = on_a_desk(&[(Kind::Mug, 400.0), (Kind::Mug, 900.0), (Kind::Mug, 1400.0)]);
+        dive_at(&mut sim, 400.0);
+        dive_at(&mut sim, 900.0);
+        run(&mut sim, 0.9, Input::default());
+        assert!(sim.grounded);
+        dive_at(&mut sim, 1400.0);
+        let points = sim.events.iter().filter_map(|event| match event {
+            Event::Pounce { points, .. } => Some(*points),
+            _ => None,
+        });
+        assert_eq!(points.collect::<Vec<_>>(), [100, 200, 100]);
+    }
+
+    #[test]
+    fn a_mouse_runs_away_but_never_off_the_desk_and_can_always_be_caught() {
+        let mut mice = 0;
+        for seed in 0..60 {
+            let mut sim = Sim::new(from_seed(seed));
+            let (mut seen, mut last) = (None, 0.0);
+            for _ in 0..(90.0 / STEP) as u32 {
+                let input = sim.autopilot();
+                sim.step(input);
+                let caught = |event: &Event| matches!(event, Event::Catch { .. });
+                if sim.events.drain(..).any(|event| caught(&event)) {
+                    (seen, mice) = (None, mice + 1);
+                }
+                let mouse = sim.level.things.iter().find(|it| it.kind == Kind::Mouse);
+                if let Some(mouse) = mouse {
+                    let desk = sim.level.surface_at(mouse.x, mouse.y);
+                    assert!(desk.is_some_and(|desk| mouse.x < desk.end));
+                    if seen.is_some() {
+                        assert!(mouse.x >= last);
+                    }
+                    (seen, last) = (Some(mouse.x), mouse.x);
+                    // Running along is enough to catch it.
+                    assert!(sim.travelled < mouse.x, "missed one in level {seed}");
+                }
+            }
+        }
+        assert!(mice > 100, "only {mice}");
+    }
+
+    #[test]
+    fn a_pounce_on_a_mouse_is_worth_three_times_as_much() {
+        let points = |dive: bool| {
+            let mut sim = on_a_desk(&[(Kind::Mouse, 400.0)]);
+            if dive {
+                dive_at(&mut sim, 400.0);
+            } else {
+                run(&mut sim, 3.0, Input::default());
+            }
+            assert!(sim.level.things.is_empty());
+            sim.points
+        };
+        assert_eq!(points(true), 3 * points(false));
     }
 
     #[test]

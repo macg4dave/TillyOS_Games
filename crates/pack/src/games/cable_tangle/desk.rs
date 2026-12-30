@@ -136,9 +136,13 @@ pub fn draw_ends(sim: &Sim, props: &Props) {
         let foot = middle(place) + vec2(0.0, SIZE / 2.0 - 6.0);
         match cell {
             Cell::Block(0) => {}
-            Cell::Block(look) if look % 3 == 1 => props.draw(Prop::Plant, foot.x, foot.y + 4.0),
-            Cell::Block(look) if look % 3 == 2 => props.draw(Prop::Books, foot.x, foot.y - 10.0),
-            Cell::Block(_) => props.draw(Prop::Mug, foot.x, foot.y - 10.0),
+            Cell::Block(look) if look % 3 == 1 => {
+                props.draw(Prop::Plant, foot.x, foot.y + 4.0, 0.0)
+            }
+            Cell::Block(look) if look % 3 == 2 => {
+                props.draw(Prop::Books, foot.x, foot.y - 10.0, 0.0)
+            }
+            Cell::Block(_) => props.draw(Prop::Mug, foot.x, foot.y - 10.0, 0.0),
             _ => {}
         }
     }

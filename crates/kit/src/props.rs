@@ -13,8 +13,8 @@ impl Props {
         Props(Actor::load())
     }
 
-    /// Draws one standing at `x` and `y`.
-    pub fn draw(&self, prop: Prop, x: f32, y: f32) {
+    /// Draws one standing at `x` and `y`, leaning by `tilt` radians.
+    pub fn draw(&self, prop: Prop, x: f32, y: f32, tilt: f32) {
         let (wide, right) = match prop {
             Prop::Plant => (100.0, 0.0),
             // Its handle sticks out to the right.
@@ -23,7 +23,11 @@ impl Props {
         };
         // The pictures have a little space below.
         let feet = vec2(x + right, y + 2.0);
-        self.0.draw(prop, feet, wide, Bend::default());
+        let bend = Bend {
+            tilt,
+            ..Bend::default()
+        };
+        self.0.draw(prop, feet, wide, bend);
     }
 }
 

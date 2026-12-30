@@ -16,13 +16,13 @@ use kit::{
     Align, Badge, End, Game, GameInfo, Ground, HEIGHT, Kit, Points, STEP, Sound, Start, WIDTH,
     draw, palette,
 };
-use level::{Kind, Surface};
+use level::{Kind, Surface, pace_at};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
 use rooms::{Rooms, Scene};
 use sim::{DUSTY_X, Event, Input, SMASH_POINTS, Sim, TOPSY, TREAT_POINTS, TURN};
 use std::f32::consts::PI;
-use things::{LEMON, Pictures};
+use things::{Falling, LEMON, Pictures};
 
 pub const INFO: GameInfo = GameInfo {
     id: "wool-chase",
@@ -32,7 +32,7 @@ pub const INFO: GameInfo = GameInfo {
         "Space, Up or tap: jump",
         "Hold for a higher jump",
         "Press again in the air: double jump",
-        "Down: drop faster",
+        "Down: dive, and pounce on things",
     ],
     relaxed: "Bumps never cost a heart",
     boards: 0,
@@ -125,6 +125,8 @@ struct WoolChase {
     /// Seconds until Ruby is gone again.
     ruby_left: f32,
     points: Points,
+    /// What she has knocked off the furniture.
+    falling: Vec<Falling>,
     /// Seconds since the wool was last worth more.
     worth_more: f32,
 }
@@ -146,6 +148,7 @@ impl WoolChase {
             spring: Spring::new(),
             ruby_left: 0.0,
             points: Points::default(),
+            falling: Vec::new(),
             worth_more: f32::MAX,
         }
     }
@@ -174,6 +177,12 @@ impl WoolChase {
         } else {
             self.rooms.furnish(start, from, end, top, self.clock);
         }
+    }
+
+    /// Sends something off the furniture. `speed` across is in shares of her pace.
+    fn knock_off(&mut self, kind: Kind, foot: Vec2, speed: Vec2) {
+        let speed = vec2(speed.x * pace_at(self.sim.travelled), speed.y);
+        self.falling.push(Falling::new(kind, foot, speed));
     }
 
     /// Which way up the world is, for `Screen::tumble`.
@@ -213,7 +222,8 @@ impl Game for WoolChase {
                 // lose the press.
                 jump: self.input.jump || pressed(Action::Main),
                 hold: held(Action::Main),
-                drop: held(Action::Down),
+                // Down, or two fingers on the touchpad.
+                drop: held(Action::Swap),
                 ..Input::default()
             }
         };
@@ -235,6 +245,13 @@ impl Game for WoolChase {
         self.spring.step(STEP);
         self.ruby_left = (self.ruby_left - STEP).max(0.0);
         self.points.step(STEP);
+        self.falling.retain_mut(|falling| {
+            let landed = falling.step(STEP);
+            if landed {
+                kit.sounds.play(knock(falling.kind()));
+            }
+            !landed
+        });
         self.worth_more += STEP;
         kit.bursts.step(STEP, self.sim.travelled - before);
 
@@ -312,13 +329,38 @@ impl Game for WoolChase {
                     kit.screen.shake(10.0);
                     let at = vec2(self.on_screen(x), y - 30.0);
                     kit.bursts.throw(at, 24, 520.0, palette::CORAL);
-                    self.points.add_score(at, SMASH_POINTS);
+                    self.points.add(at, SMASH_POINTS);
+                    self.knock_off(kind, vec2(x, y), vec2(2.1, -820.0));
                 }
-                Event::Bump { kind } => {
+                Event::Bump { kind, x, y, hurts } => {
                     kit.sounds.play(knock(kind));
-                    kit.sounds.play(Sound::Hurt);
-                    kit.screen.shake(16.0);
-                    kit.bursts.throw(paws, 20, 380.0, palette::MULBERRY);
+                    self.knock_off(kind, vec2(x, y), vec2(1.5, -430.0));
+                    if hurts {
+                        kit.sounds.play(Sound::Hurt);
+                        kit.screen.shake(16.0);
+                        kit.bursts.throw(paws, 20, 380.0, palette::MULBERRY);
+                    } else {
+                        kit.screen.shake(5.0);
+                    }
+                }
+                Event::Pounce { kind, x, y, points } => {
+                    self.spring.land();
+                    kit.sounds.play(knock(kind));
+                    kit.sounds.play(Sound::Spring);
+                    kit.screen.shake(7.0);
+                    let at = vec2(self.on_screen(x), y - 60.0);
+                    kit.bursts.ring(at, 80.0, palette::PAPER);
+                    kit.bursts.throw(at, 16, 380.0, palette::GOLD);
+                    self.points.add(at, points);
+                    self.knock_off(kind, vec2(x, y), vec2(0.5, -260.0));
+                }
+                Event::Catch { x, y, points } => {
+                    kit.sounds.play(Sound::Skill);
+                    let at = vec2(self.on_screen(x), y - 40.0);
+                    kit.bursts.ring(at, 90.0, palette::GOLD);
+                    // Springs and cogs.
+                    kit.bursts.throw(at, 22, 460.0, palette::GOLD);
+                    self.points.add(at, points);
                 }
                 Event::Fall => {
                     kit.sounds.play(Sound::Fall);
@@ -350,7 +392,10 @@ impl Game for WoolChase {
             if self.sim.zoomies > 0.0 {
                 draw_wind(self.clock);
             }
-            dusty::draw(&self.dusty, &self.sim, &self.spring);
+            for falling in &self.falling {
+                falling.draw(self.on_screen(falling.at.x), &self.pictures);
+            }
+            dusty::draw(&self.dusty, &self.sim, &self.spring, self.clock);
             kit.screen.opaque(|| kit.bursts.draw());
             self.points.draw(&kit.screen);
         });

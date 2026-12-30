@@ -40,6 +40,8 @@ pub enum Kind {
     Catnip,
     /// Cats cannot stand the smell: it turns the world upside down.
     Lemon,
+    /// A clockwork mouse, which runs away from her.
+    Mouse,
     /// A cat treat from Ruby.
     Fish,
     Plant,
@@ -52,6 +54,7 @@ impl Kind {
         match self {
             Kind::Wool => (34.0, 34.0),
             Kind::Catnip | Kind::Lemon => (46.0, 46.0),
+            Kind::Mouse => (64.0, 40.0),
             Kind::Fish => (432.0, 240.0),
             Kind::Plant => (46.0, 84.0),
             Kind::Mug => (44.0, 48.0),
@@ -126,12 +129,17 @@ pub struct Level {
     after_wide: bool,
     next_catnip: f32,
     next_lemon: f32,
+    next_mouse: f32,
+    /// Chance for the mice alone, so that they change nothing else in a level.
+    mice: RandGenerator,
 }
 
 impl Level {
     pub fn new(seed: u64) -> Level {
         let rng = RandGenerator::new();
         rng.srand(seed);
+        let mice = RandGenerator::new();
+        mice.srand(seed);
         let first = Surface {
             start: -600.0,
             end: 1100.0,
@@ -147,6 +155,8 @@ impl Level {
             after_wide: false,
             next_catnip: 9000.0,
             next_lemon: 6000.0,
+            next_mouse: 2500.0,
+            mice,
         };
         level.row_of_wool(600.0, 5, 520.0);
         level.build(0.0);
@@ -272,7 +282,8 @@ impl Level {
         }
     }
 
-    /// Hangs catnip or a lemon near the end of a desk, when one is due.
+    /// Hangs catnip or a lemon near the end of a desk, or sets a mouse down there,
+    /// when one is due.
     fn add_treat(&mut self, desk: Surface, last_obstacle: f32, stage: Stage) {
         let (x, y) = (desk.end - 0.3 * stage.pace, desk.top - 130.0);
         if desk.end > self.next_catnip {
@@ -282,6 +293,15 @@ impl Level {
             // Clear of the last jump, so running underneath always dodges it.
             self.place(Kind::Lemon, x, y);
             self.next_lemon = desk.end + self.rng.gen_range(1.0, 1.5) * stage.now(LEMONS);
+        } else if desk.end > self.next_mouse && desk.end - last_obstacle > 1.6 * stage.pace {
+            // With room to run away, and nothing in the way.
+            self.things.push(Thing {
+                kind: Kind::Mouse,
+                x: desk.end - 0.75 * stage.pace,
+                y: desk.top,
+                look: 0,
+            });
+            self.next_mouse = desk.end + self.mice.gen_range(5_000.0, 9_000.0);
         }
     }
 

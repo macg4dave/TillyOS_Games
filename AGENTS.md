@@ -32,7 +32,7 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | --- | --- |
 | `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, settings, particles, saves, palette, and the mascots' poses and moves |
 | `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
-| `crates/artist` | Paints the rooms of the Wool Chase, and draws the wool, ball, Dusty's trophy, big fish, cat clock, small props and app icon from code, makes the cats' poses from the originals in My_Mascots, and cuts characters out of plain backgrounds. Not part of the game |
+| `crates/artist` | Paints the rooms of the Wool Chase, and draws the wool, ball, Dusty's trophy, big fish, cat clock, small props, clockwork mouse and app icon from code, makes the cats' poses from the originals in My_Mascots, and cuts characters out of plain backgrounds. Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences, changelog and screenshots |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
 | `art/cast.png` | Every pose of the cats, with placeholders in dashed frames. Made by `artist` |

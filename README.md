@@ -10,12 +10,12 @@ Small, friendly 2D games for TillyOS, starring Ruby and her cats Dusty and Patch
 
 ![Dusty running along a desk towards some wool](crates/pack/linux/screenshots/wool-chase.png)
 
-Run across desks and shelves, grab the wool and jump over whatever is in the way. Beds and sofas are bouncy, and the widest gaps take a double jump. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
+Run across desks and shelves, grab the wool and jump over whatever is in the way. Bump into something and it goes flying, but it costs a heart and leaves Dusty dizzy and slow for a few seconds. Or do as cats do: dive onto it from above to knock it off on purpose, for points and a bounce. Each one before she lands is worth more. Watch for clockwork mice too, which run away, and are worth three times as much if she pounces. Beds and sofas are bouncy, and the widest gaps take a double jump. Catnip brings on the zoomies, and lemons turn the world upside down. Collect nine lives to win.
 
 | Key | Does |
 | --- | --- |
 | Space, Up or click | Jump. Hold for a higher jump, and press again in the air for a second one |
-| Down | Drop faster |
+| Down or two-finger tap, held | Dive, and pounce on whatever is below |
 
 ### Patches Pop
 
