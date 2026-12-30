@@ -33,7 +33,29 @@ If the game needs a picture that does not exist, start with the `request-art` sk
 - A loop's last frame leads into its first without repeating it.
 - Every frame has the same size, scale and ground line. Movement across the screen belongs to the game, not the sheet.
 - Face right. The game mirrors when it needs to.
-- For more running or jumping frames of Dusty, use `games/sprites/run-3.png` from My_Mascots as a reference.
+
+## New actions and faces, from parts
+
+Dusty, Patches and Ruby can be put together from parts while a game runs: `kit::puppet`. Prefer this for anything that moves. The games hold one picture of parts for each mascot, and no frames. The parts are made to be bent and joined, so the rule against cutting up pictures is not about them.
+
+See everything they can do, moving, with any head:
+
+```sh
+cargo run --release -p kit --example puppets
+```
+
+Add `dusty worried 1.5 target/dusty.png` for a picture of one moment instead.
+
+- **A new action** needs no picture. In `crates/kit/src/puppet/cats.rs` (both cats get it) or `ruby.rs`, add an `Action` and list it in `ACTIONS`: a few key poses, each started from `STAND` or `SIT`, and how many beats until the next. Say where the soles of the paws are, not how the legs bend. `mod.rs` explains every number. The tests in `tween.rs` say which paw slides, sinks or cannot reach, and when.
+- **A new face** is one part, and then goes with every action. Add it to `parts`, and to `drafts.rs` in the artist. A sheet holds nine parts, and the tenth starts a second sheet, `<name>-2.png`. Heads painted on the same sheet are `sized_as` its first head, which has a size of its own.
+- **In a game**, keep a `Doll`, and each frame draw `ACTION.at(beat)` with the name of a head. `Pose::towards` blends from one action into another. If the ground moves, move her by `stride` for each beat. `wool_chase/dusty.rs` does all of this.
+- **After changing a sheet**, make the parts again:
+  ```sh
+  cargo run --release -p artist -- puppets ../My_Mascots
+  ```
+  It says which part is missing, cut off or too wide. If a joint is off, move `root` or `tip` of that part.
+
+While a mascot has only a draft sheet, do not mix her with finished pictures.
 
 ## Poses of the cats
 

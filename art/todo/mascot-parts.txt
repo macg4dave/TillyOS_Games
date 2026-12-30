@@ -1,0 +1,66 @@
+MASCOT PARTS: one sheet each for Dusty, Patches and Ruby (3 pictures, made one at a time)
+
+A sheet has every part of one mascot, painted apart. Code bends and joins the
+parts while the game runs, so this one picture gives every action there is, and
+any added later.
+Until then the parts are simple shapes drawn from code.
+
+DONE
+  dusty, 2026-12-30: right first time with this prompt. Ask for one picture at a
+  time, without retries, as the server is often busy (503).
+
+BEFORE
+  cargo run -p artist -- puppets ../My_Mascots
+This writes target/art/puppets/<name>.png: a simple sheet with every part
+in its place. Attach it for the LAYOUT ONLY, with one clean picture of the
+mascot for her LOOKS:
+  dusty    dusty/sitting2.png
+  patches  patches/patches-360.jpg
+  ruby     ruby/ruby-standing.jpg
+
+PROMPT (put her "AI Prompt Block" from CHARACTER.md first)
+  A character parts sheet for cut-out animation, square, at least 1024 x 1024,
+  on a plain bright green (#00FF00) background. Three rows of three equal
+  places, one part in the middle of each, well apart, with nothing touching a
+  neighbour or the edge. Follow the first attached picture for which part goes
+  where, its size and the way it points, and the second for how she looks. All
+  parts at the same scale with the same thickness of outline, each with a
+  complete dark outline all round. Flat, even colour where a part joins another.
+  No text, labels, lines between places, shadows or background scenery.
+
+  Dusty and Patches, in order:
+  1. Head, three-quarter view facing right, happy, eyes open, mouth open
+  2. The same head at the same size, eyes shut, content
+  3. The same head at the same size, worried, ears flat to the sides
+  4. The same head at the same size, eyes shut, laughing
+  5. Body only, side view facing right, on all fours: no head, legs or tail
+  6. Body only, sitting up, facing right, with the folded hind leg and hind
+     paw, but no head, front legs or tail
+  7. One front leg, straight down, paw pointing right, rounded at the top
+  8. One hind leg, straight down, paw pointing right, with a round thigh
+  9. The tail, straight and level, tip to the left, rounded at the right end
+  Patches wears her collar and bell on every head, just below the chin.
+
+  Ruby, in order:
+  1 to 4. Head with neck and hair, but NO ponytail: happy; eyes shut and
+     content; worried; laughing
+  5. Body from shoulders to hips, in her purple top and jeans: no head, arms
+     or legs
+  6. One bare arm, straight down, relaxed open hand
+  7. One leg in jeans, straight down, trainer pointing right
+  8. The ponytail alone, hanging down, joined at the top right
+  9. Leave this place empty
+
+CHECK
+  - Nine parts (eight for Ruby), each in its place, none touching
+  - Heads the same size, with the same markings on the same side
+  - Legs and tail quite straight. No foot begins higher than two thirds of the
+    way down its leg
+  - No green inside a part, and no shadow
+
+AFTER
+  A JPG becomes a PNG with: ffmpeg -i IN.jpg -pix_fmt rgba OUT.png
+  Save the original as games/parts/<name>.png in My_Mascots, then run the command
+  above again, and look at her with: cargo run --release -p kit --example puppets
+  If a joint is off, move `root` or `tip` of that part in crates/kit/src/puppet,
+  not the art.

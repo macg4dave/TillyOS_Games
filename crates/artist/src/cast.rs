@@ -46,14 +46,7 @@ const CATS: [Cat; 2] = [
         name: "dusty",
         head: 100.0,
         poses: &[
-            ("run-1", Strip(0)),
-            ("run-2", Strip(1)),
-            ("run-3", Strip(2)),
-            ("run-4", Strip(3)),
-            ("run-5", Strip(4)),
-            ("run-6", Strip(5)),
             ("leap", Strip(7)),
-            ("glide", Strip(8)),
             (
                 "sit",
                 Original {
@@ -272,7 +265,7 @@ mod tests {
                 assert!(clear_edge(&pose), "{} {name} is cut off", cat.name);
                 let seen = |y| (0..CELL).any(|x| pose.pixel(x, y).unwrap().alpha() > 128);
                 let feet = (0..CELL).rev().find(|y| seen(*y)).unwrap() as f32;
-                // Dusty's strip has her in the air in some of its poses.
+                // Dusty's strip has her in the air.
                 let in_the_air = matches!(source, Strip(_)) && feet < GROUND;
                 assert!(
                     in_the_air || (feet - GROUND).abs() <= 3.0,

@@ -4,7 +4,7 @@ Pictures the games would like, most wanted first. Agents look after this list by
 
 | Brief | What | Pictures | In the game now | State |
 | --- | --- | --- | --- | --- |
-| | Nothing is waiting | | | |
+| [mascot-parts.txt](mascot-parts.txt) | A sheet of parts each for Dusty, Patches and Ruby | 3 | Dusty: in the Wool Chase. Patches and Ruby: drafts drawn from code, which no game uses | Dusty: to review, made 2026-12-30. Patches and Ruby: waiting |
 
 | State | Means |
 | --- | --- |

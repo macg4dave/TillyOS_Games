@@ -9,9 +9,10 @@ mod sim;
 mod things;
 
 use dusty::Spring;
-use kit::cast::{Actor, Dusty, Ruby, Trophy};
+use kit::cast::{Actor, Ruby, Trophy};
 use kit::draw::Bend;
 use kit::input::{Action, held, pressed};
+use kit::puppet::{Doll, cats};
 use kit::{
     Align, Badge, End, Game, GameInfo, Ground, HEIGHT, Kit, Points, STEP, Sound, Start, WIDTH,
     draw, palette,
@@ -116,7 +117,7 @@ struct WoolChase {
     /// Chance in what is heard, apart from the level so it cannot change it.
     rng: RandGenerator,
     input: Input,
-    dusty: Actor<Dusty>,
+    dusty: Doll,
     pictures: Pictures,
     ruby: Actor<Ruby>,
     /// Seconds played. All that moves goes by this, so a pause stops it.
@@ -141,7 +142,7 @@ impl WoolChase {
             scenes: rooms::scenes(),
             rng,
             input: Input::default(),
-            dusty: Actor::load(),
+            dusty: Doll::load(&cats::DUSTY),
             pictures: Pictures::load(),
             ruby: Actor::load(),
             clock: 0.0,
@@ -235,7 +236,7 @@ impl Game for WoolChase {
         self.clock += STEP;
         let start = self.sim.travelled - DUSTY_X;
         self.rooms.step(STEP, start, start + WIDTH);
-        self.spring.step(STEP);
+        self.spring.step(STEP, &self.sim);
         self.ruby_left = (self.ruby_left - STEP).max(0.0);
         self.points.step(STEP);
         self.falling.retain_mut(|falling| {

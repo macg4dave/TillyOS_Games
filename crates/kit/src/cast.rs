@@ -1,5 +1,5 @@
-//! The mascots: every pose there is a picture of, by name, and the moves made
-//! from them. `art/cast.png` shows the poses of the cats side by side.
+//! The mascots in finished pictures: every pose there is one of, by name, and the
+//! moves made from them. `puppet` puts them together from parts instead. `art/cast.png` shows the poses of the cats side by side.
 //!
 //! To add a pose, add it to the list in `crates/artist/src/cast.rs`, make the
 //! pictures, and add a line here. Until there is art for it, the artist makes a
@@ -38,14 +38,7 @@ macro_rules! poses {
 
 poses! {
     Dusty in "dusty":
-    Run1 "run-1",
-    Run2 "run-2",
-    Run3 "run-3",
-    Run4 "run-4",
-    Run5 "run-5",
-    Run6 "run-6",
     Leap "leap",
-    Glide "glide",
     Sit "sit",
     Lick "lick",
 }
@@ -95,19 +88,6 @@ poses! {
 }
 
 impl Dusty {
-    /// Her stride, `along` whole poses into it.
-    pub fn running(along: f32) -> Dusty {
-        const STRIDE: [Dusty; 6] = [
-            Dusty::Run1,
-            Dusty::Run2,
-            Dusty::Run3,
-            Dusty::Run4,
-            Dusty::Run5,
-            Dusty::Run6,
-        ];
-        STRIDE[along as usize % STRIDE.len()]
-    }
-
     /// Sitting about, with a wash now and then.
     pub fn resting(clock: f32) -> Dusty {
         if clock.rem_euclid(9.0) > 6.5 {

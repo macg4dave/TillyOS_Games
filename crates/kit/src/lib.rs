@@ -15,6 +15,7 @@ mod pages;
 pub mod palette;
 mod points;
 pub mod props;
+pub mod puppet;
 mod ruby;
 mod saves;
 mod screen;

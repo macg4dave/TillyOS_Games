@@ -18,12 +18,7 @@ pub fn cut(picture: &Pixmap, width: u32) -> Result<Pixmap, Failure> {
 /// Removes the background, unless it is gone already, and trims the edges. Also
 /// gives how much went from the left.
 pub fn trim(picture: &Pixmap) -> Result<(Pixmap, i32), Failure> {
-    let corner = picture.pixel(0, 0).ok_or("an empty picture")?;
-    let clear = if corner.alpha() == 0 {
-        picture.clone()
-    } else {
-        clear(picture)?
-    };
+    let clear = clear(picture)?;
     let seen = bounds(&clear).ok_or("nothing but background")?;
     let trimmed = clear.clone_rect(seen).ok_or("nothing but background")?;
     Ok((trimmed, seen.left()))
@@ -44,10 +39,14 @@ fn compare(pixel: PremultipliedColorU8, back: [f32; 3]) -> (f32, f32) {
 }
 
 /// Spreads in from the edges as far as the dark outline, so pale fur inside it
-/// stays, and a soft shadow on the ground goes.
-fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
+/// stays, and a soft shadow on the ground goes. A background that is gone already
+/// is left as it is.
+pub fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
     let (wide, tall) = (picture.width() as usize, picture.height() as usize);
     let corner = picture.pixel(0, 0).ok_or("an empty picture")?;
+    if corner.alpha() == 0 {
+        return Ok(picture.clone());
+    }
     let back = [corner.red(), corner.green(), corner.blue()].map(f32::from);
     let brightest = back.iter().copied().fold(0.0, f32::max);
     let dullest = back.iter().copied().fold(255.0, f32::min);
@@ -131,7 +130,7 @@ fn clear(picture: &Pixmap) -> Result<Pixmap, Failure> {
 }
 
 /// The smallest box around everything that can be seen.
-fn bounds(picture: &Pixmap) -> Option<IntRect> {
+pub fn bounds(picture: &Pixmap) -> Option<IntRect> {
     let wide = picture.width() as usize;
     let seen = || {
         let pixels = picture.pixels().iter().enumerate();

@@ -1,24 +1,34 @@
 //! How Dusty looks as she runs, jumps and lands.
 
 use super::sim::{DUSTY_X, Sim};
-use kit::cast::{Actor, Dusty};
 use kit::draw::{self, Bend};
 use kit::palette;
+use kit::puppet::cats::{LEAP, RUN};
+use kit::puppet::{Doll, Pose, blinking};
 use macroquad::prelude::*;
 
-/// How wide her poses are drawn, and how far her paws reach below where the
-/// rules have her, so that she stands on things.
-const WIDE: f32 = 196.0;
-const PAWS: f32 = 11.5;
-/// How far she runs in one pose of her stride.
-const POSE: f32 = 48.0;
-/// Going up or down slower than this, she is at the top of a jump.
-const FLOATS: f32 = 220.0;
+/// Virtual pixels in one unit of the puppet.
+const SIZE: f32 = 0.77;
+/// How far she runs in one beat of her gallop, so that her paws do not slide.
+const BEAT: f32 = RUN.stride * SIZE;
+/// The beats at which her hind paws land, and her front paws.
+const LANDINGS: [f32; 2] = [0.0, 7.0];
+/// A leap goes from springing up this fast to coming down this fast.
+const FASTEST_UP: f32 = 980.0;
+const FASTEST_DOWN: f32 = 800.0;
+/// Seconds to change between running and leaping.
+const CHANGES: f32 = 0.09;
 /// Seconds a squash or stretch takes to settle.
 const SETTLES: f32 = 0.18;
 
-/// The squash and stretch of her landings and jumps.
+/// The squash and stretch of her landings and jumps, and how she changes from
+/// running to leaping and back.
 pub struct Spring {
+    /// How she was when she last left the ground or landed, and since when.
+    before: Pose,
+    now: Pose,
+    grounded: bool,
+    changed: f32,
     /// Seconds since the last of each.
     landed: f32,
     jumped: f32,
@@ -27,6 +37,10 @@ pub struct Spring {
 impl Spring {
     pub fn new() -> Spring {
         Spring {
+            before: RUN.at(0.0),
+            now: RUN.at(0.0),
+            grounded: true,
+            changed: CHANGES,
             landed: SETTLES,
             jumped: SETTLES,
         }
@@ -40,7 +54,15 @@ impl Spring {
         self.jumped = 0.0;
     }
 
-    pub fn step(&mut self, seconds: f32) {
+    pub fn step(&mut self, seconds: f32, sim: &Sim) {
+        self.changed += seconds;
+        if sim.grounded != self.grounded {
+            self.grounded = sim.grounded;
+            self.before = self.now;
+            self.changed = 0.0;
+        }
+        let share = (self.changed / CHANGES).min(1.0);
+        self.now = self.before.towards(&pose(sim), share);
         self.landed += seconds;
         self.jumped += seconds;
     }
@@ -51,58 +73,65 @@ impl Spring {
     }
 }
 
-fn pose(sim: &Sim) -> Dusty {
+fn pose(sim: &Sim) -> Pose {
     if sim.grounded {
-        Dusty::running(sim.travelled / POSE)
-    } else if sim.rise > FLOATS {
-        Dusty::Leap
-    } else if sim.rise >= -FLOATS {
-        Dusty::Glide
+        return RUN.at(sim.travelled / BEAT);
+    }
+    let through = (FASTEST_UP - sim.rise) / (FASTEST_UP + FASTEST_DOWN);
+    let last = LEAP.beats() - 1.0;
+    LEAP.at(through.clamp(0.0, 1.0) * last)
+}
+
+/// Her face shows how she feels.
+fn head(sim: &Sim, clock: f32) -> &'static str {
+    if sim.zoomies > 0.0 {
+        "laugh"
+    } else if sim.dizzy > 0.0 {
+        "worried"
     } else {
-        // Paws out, ready to land.
-        Dusty::Run4
+        blinking(clock, "happy")
     }
 }
 
 /// Whether paws come down between two places, a step apart: the back ones, then
 /// the front ones, as in her pictures.
 pub fn paws_land(before: f32, now: f32) -> bool {
-    (before / POSE).floor() != (now / POSE).floor()
-        && matches!(Dusty::running(now / POSE), Dusty::Run1 | Dusty::Run4)
+    LANDINGS.into_iter().any(|beat| {
+        let bounds = |travelled: f32| ((travelled / BEAT - beat) / RUN.beats()).floor();
+        bounds(before) != bounds(now)
+    })
 }
 
-pub fn draw(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring, clock: f32) {
+pub fn draw(dusty: &Doll, sim: &Sim, spring: &Spring, clock: f32) {
     draw_stars(sim, clock, false);
-    draw_cat(dusty, sim, spring);
+    draw_cat(dusty, sim, spring, clock);
     draw_stars(sim, clock, true);
 }
 
-fn draw_cat(dusty: &Actor<Dusty>, sim: &Sim, spring: &Spring) {
+fn draw_cat(dusty: &Doll, sim: &Sim, spring: &Spring, clock: f32) {
     // She blinks while a bump cannot hurt her, but not during zoomies.
     if sim.zoomies <= 0.0 && sim.safe > 0.0 && (sim.safe * 12.0) as u32 % 2 == 1 {
         return;
     }
-    let pose = pose(sim);
+    let head = head(sim, clock);
     let bend = Bend {
         squash: spring.squash(),
-        tilt: if sim.grounded {
-            0.0
-        } else {
-            (-sim.rise / 3600.0).clamp(-0.18, 0.18)
-        },
         ..Default::default()
     };
-    let feet = vec2(DUSTY_X, sim.y + PAWS);
+    let feet = vec2(DUSTY_X, sim.y + 2.0);
     if let Some(floor) = sim.floor() {
         draw::shadow(vec2(DUSTY_X, floor + 3.0), 150.0, floor - sim.y);
     }
     if sim.zoomies > 0.0 {
         for (back, colour) in [(46.0, palette::GOLD), (92.0, palette::MULBERRY)] {
-            let tint = colour.with_alpha(0.5);
-            dusty.draw(pose, feet - vec2(back, 0.0), WIDE, Bend { tint, ..bend });
+            let bend = Bend {
+                tint: colour,
+                ..bend
+            };
+            dusty.draw(&spring.now, head, feet - vec2(back, 0.0), SIZE, bend);
         }
     }
-    dusty.draw(pose, feet, WIDE, bend);
+    dusty.draw(&spring.now, head, feet, SIZE, bend);
 }
 
 /// Stars that go round her head while she is dizzy, the far ones behind her.
@@ -129,41 +158,57 @@ mod tests {
     use super::super::sim::Input;
     use super::*;
     use kit::Start;
+    use kit::puppet::cats::DUSTY;
 
-    #[test]
-    fn she_leaps_on_the_way_up_and_reaches_out_on_the_way_down() {
-        let mut sim = Sim::new(Start {
+    fn start() -> Sim {
+        Sim::new(Start {
             seed: 1,
             score: 0,
             board: 0,
             relaxed: false,
-        });
-        let mut seen = Vec::new();
-        let mut jump = true;
-        while jump || !sim.grounded {
+        })
+    }
+
+    #[test]
+    fn she_moves_smoothly_through_a_jump_and_back_to_running() {
+        let mut sim = start();
+        let mut spring = Spring::new();
+        let mut last: Option<Pose> = None;
+        let mut leapt = false;
+        for step in 0..240 {
             sim.step(Input {
-                jump,
+                jump: step == 60,
                 hold: true,
                 ..Input::default()
             });
-            jump = false;
-            let now = match pose(&sim) {
-                Dusty::Leap => "leap",
-                Dusty::Glide => "glide",
-                _ => "land",
-            };
-            if seen.last() != Some(&now) {
-                seen.push(now);
+            spring.step(kit::STEP, &sim);
+            leapt |= !sim.grounded;
+            if let Some(last) = last.replace(spring.now) {
+                let turn = (spring.now.lean - last.lean).abs();
+                assert!(turn < 7.0, "she jerks by {turn} degrees at step {step}");
             }
         }
-        assert_eq!(seen, ["leap", "glide", "land"]);
+        assert!(leapt && sim.grounded);
+    }
+
+    #[test]
+    fn her_face_shows_how_she_feels() {
+        let mut sim = start();
+        assert_eq!(head(&sim, 0.0), "happy");
+        sim.dizzy = 1.0;
+        assert_eq!(head(&sim, 0.0), "worried");
+        sim.zoomies = 1.0;
+        assert_eq!(head(&sim, 0.0), "laugh");
+        for name in ["happy", "blink", "worried", "laugh"] {
+            assert!(DUSTY.place(name).is_some(), "she has no {name} head");
+        }
     }
 
     #[test]
     fn her_paws_land_twice_in_each_stride_at_any_pace() {
         const STRIDES: u32 = 20;
         for step in [3.5, 6.8, 9.3] {
-            let count = (STRIDES as f32 * 6.0 * POSE / step) as u32;
+            let count = (STRIDES as f32 * RUN.beats() * BEAT / step) as u32;
             let landed = (0..count)
                 .map(|i| i as f32 * step)
                 .filter(|at| paws_land(*at, at + step))
