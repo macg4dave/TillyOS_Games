@@ -7,6 +7,7 @@ use super::board::{
     BOARDS, Board, Cell, LEFT, LEVELS, Leg, Level, Place, RIGHT, Side, Tile, UP, beside, chance,
     shuffle,
 };
+use super::wishes::{self, SPARE_POINTS, STARS, Wish};
 use kit::{STEP, Start};
 use macroquad::rand::RandGenerator;
 use std::collections::VecDeque;
@@ -25,6 +26,9 @@ const TILE_SECONDS: u8 = 1;
 const ALARM_SECONDS: u8 = 5;
 /// Seconds left that make pressing the switch worth a badge.
 const EARLY: f32 = 15.0;
+/// Dusty hops to one of this many places, the nearest there are. She is a cat,
+/// so she decides which.
+const PERCHES: usize = 3;
 
 #[derive(Clone, Copy, Default)]
 pub struct Input {
@@ -32,7 +36,8 @@ pub struct Input {
     pub point: Option<Place>,
     /// Moves the cursor by one square.
     pub go: Option<Side>,
-    /// Places a tile, turns one, or presses the switch on the socket.
+    /// Places a tile, turns one, presses the switch on the socket, or shoos
+    /// Dusty.
     pub press: bool,
     /// Takes a tile back, or on an empty square swaps the next two.
     pub lift: bool,
@@ -50,6 +55,11 @@ pub enum Event {
     },
     Lift(Place),
     Swap,
+    /// Dusty has gone to sit somewhere else.
+    Hop {
+        from: Place,
+        to: Place,
+    },
     /// Nothing can be done here.
     Refuse,
     /// The cable has just reached the PC.
@@ -63,12 +73,21 @@ pub enum Event {
         crossing: bool,
         treat: bool,
     },
+    /// The power has come past a gadget.
+    SwitchOn(Place),
     /// The cable stopped short, just after this square.
     Blown(Place),
     Lit {
         place: Place,
         points: u32,
     },
+    /// Ruby has her wish. With all the stars already, it is worth points.
+    Granted {
+        stars: usize,
+        points: u32,
+    },
+    /// All the stars have gone into a fuse.
+    Mended,
     NextBoard,
 }
 
@@ -99,6 +118,13 @@ pub struct Sim {
     /// Points on this board, which count only once the PC is on.
     pub won_here: u32,
     pub fuses: u32,
+    pub wish: Wish,
+    /// Wishes kept since the last fuse was mended, up to `STARS`.
+    pub stars: usize,
+    /// Whether the switch was pressed on this board with time to spare.
+    spare: bool,
+    /// Whether a fuse has blown on this board, and with it the wish.
+    pub spoiled: bool,
     pub score: u32,
     /// The score on arrival at this board, for carrying on from here later.
     arrived: u32,
@@ -123,6 +149,7 @@ impl Sim {
         let rng = RandGenerator::new();
         rng.srand(start.seed);
         let board = Board::new(&rng, &LEVELS[start.board.min(BOARDS - 1)]);
+        let wish = Wish::new(&rng, &board, start.relaxed, None);
         let mut sim = Sim {
             rng,
             board,
@@ -134,6 +161,10 @@ impl Sim {
             power: 0.0,
             won_here: 0,
             fuses: FUSES,
+            wish,
+            stars: 0,
+            spare: false,
+            spoiled: false,
             score: start.score,
             arrived: start.score,
             longest: 0,
@@ -159,6 +190,7 @@ impl Sim {
         self.stage = Stage::Building(self.level().seconds);
         self.power = 0.0;
         self.won_here = 0;
+        self.spare = false;
         self.cursor = self.board.route[1].place;
         if self.relaxed {
             self.board.alarm = None;
@@ -257,6 +289,50 @@ impl Sim {
         self.live() && legs.iter().take(reached).any(|leg| leg.place == place)
     }
 
+    /// The gadgets beside the cable, and whether the power has got to each.
+    pub fn gadgets(&self) -> impl Iterator<Item = (Leg, Place, bool)> {
+        let cable = self.board.cable();
+        let reached = self.live().then_some(self.power as usize);
+        let gadgets = cable.gadgets.into_iter();
+        gadgets.map(move |(leg, place)| {
+            let on = reached.is_some_and(|reached| leg <= reached);
+            (cable.legs[leg], place, on)
+        })
+    }
+
+    /// How much of her wish the cable would keep, and how much it takes.
+    pub fn towards_wish(&self) -> (usize, usize) {
+        let early = if self.live() {
+            self.spare
+        } else {
+            self.clock() >= wishes::EARLY
+        };
+        let cable = self.board.cable();
+        self.wish.progress(&self.board, &cable, early)
+    }
+
+    /// Gives a star for a wish kept, or points once there are enough.
+    fn grant(&mut self) {
+        let (have, all) = self.towards_wish();
+        if have < all || self.spoiled {
+            return;
+        }
+        let points = if self.stars < STARS { 0 } else { SPARE_POINTS };
+        self.score += points;
+        self.stars = (self.stars + 1).min(STARS);
+        let stars = self.stars;
+        self.events.push(Event::Granted { stars, points });
+    }
+
+    /// Mends a blown fuse as soon as there are enough stars for it.
+    fn mend(&mut self) {
+        if self.stars == STARS && self.fuses < FUSES {
+            self.stars = 0;
+            self.fuses += 1;
+            self.events.push(Event::Mended);
+        }
+    }
+
     pub fn step(&mut self, input: Input) {
         if self.over() {
             return;
@@ -337,11 +413,27 @@ impl Sim {
             // The switch, which only helps once, on a finished cable.
             Cell::Socket if self.board.cable().arrives && !self.fast() => {
                 self.early |= self.clock() >= EARLY;
+                self.spare |= self.clock() >= wishes::EARLY;
                 self.stage = Stage::Live { fast: true };
                 Event::PowerOn
             }
+            Cell::DUSTY => self.shoo(place),
             _ => Event::Refuse,
         }
+    }
+
+    /// Sends Dusty off to another square.
+    fn shoo(&mut self, from: Place) -> Event {
+        let mut perches = self.board.perches(from);
+        perches.truncate(PERCHES);
+        if perches.is_empty() {
+            // She is comfortable where she is.
+            return Event::Refuse;
+        }
+        let to = perches[chance(&self.rng, perches.len())];
+        self.board.set(from, Cell::Empty);
+        self.board.set(to, Cell::DUSTY);
+        Event::Hop { from, to }
     }
 
     fn lift(&mut self) -> Event {
@@ -390,8 +482,10 @@ impl Sim {
             self.power = leg as f32 - 0.001;
             self.fuses -= 1;
             self.unhurt = false;
+            self.spoiled = true;
             self.rest(false);
             self.events.push(Event::Blown(cable.legs[before].place));
+            self.mend();
             return;
         };
         if to.is_none() {
@@ -403,6 +497,8 @@ impl Sim {
                 place,
                 points: self.won_here,
             });
+            self.grant();
+            self.mend();
             return;
         }
         let points = cable.points[leg];
@@ -410,6 +506,9 @@ impl Sim {
         self.longest = self.longest.max(leg);
         let crossings = (1..=leg).filter(|leg| cable.crosses(*leg)).count();
         self.crossings = self.crossings.max(crossings);
+        let beside = cable.gadgets.iter().filter(|(first, _)| *first == leg);
+        self.events
+            .extend(beside.map(|(_, place)| Event::SwitchOn(*place)));
         self.events.push(Event::Powered {
             place,
             points,
@@ -432,6 +531,8 @@ impl Sim {
                 return;
             }
             self.board = Board::new(&self.rng, self.level());
+            self.spoiled = false;
+            self.wish = Wish::new(&self.rng, &self.board, self.relaxed, Some(self.wish));
             self.events.push(Event::NextBoard);
         }
         self.begin();
@@ -858,5 +959,146 @@ mod tests {
         sim.board.set((0, 3), Cell::Tile(straight()));
         sim.step(PRESS);
         assert!(sim.earned("alarm"));
+    }
+
+    #[test]
+    fn a_gadget_comes_on_as_the_power_passes_and_pays_with_the_pc() {
+        let mut sim = game(&[straight(); 7]);
+        let plain = sim.board.cable().length().1;
+        // Two beside the cable, and one that it does not reach.
+        for (look, place) in [(1, (1, 3)), (2, (1, 5)), (3, (3, 3))] {
+            sim.board.set(place, Cell::Block(look));
+        }
+        let points = sim.board.cable().length().1;
+        assert_eq!(points, plain + 20 + 40);
+        let on = |sim: &Sim| sim.gadgets().map(|(_, _, on)| on).collect::<Vec<_>>();
+        assert_eq!(on(&sim), [false, false]);
+        wait(&mut sim, |sim| sim.power > 4.0);
+        assert_eq!(on(&sim), [true, false]);
+        assert!(sim.events.contains(&Event::SwitchOn((1, 3))) && sim.score == 0);
+        wait(&mut sim, Sim::lit);
+        assert_eq!((on(&sim), sim.score), (vec![true, true], points));
+    }
+
+    /// Plays one board with a wish for a cable of seven tiles.
+    fn wish_for_seven(sim: &mut Sim, tiles: usize) {
+        sim.board = Board::in_a_row(&vec![straight(); tiles]);
+        sim.wish = Wish::Long(7);
+        sim.events.clear();
+        wait(sim, Sim::resting);
+    }
+
+    #[test]
+    fn a_wish_kept_is_a_star_and_enough_of_them_mend_a_fuse() {
+        let mut sim = game(&[]);
+        sim.fuses = 1;
+        for stars in 1..STARS {
+            wish_for_seven(&mut sim, 7);
+            assert_eq!((sim.stars, sim.fuses), (stars, 1));
+            wait(&mut sim, |sim| !sim.resting());
+        }
+        wish_for_seven(&mut sim, 7);
+        assert_eq!((sim.stars, sim.fuses), (0, 2));
+        assert!(sim.events.contains(&Event::Mended));
+    }
+
+    #[test]
+    fn all_the_stars_save_the_last_fuse_but_not_the_badge_for_safe_hands() {
+        let mut sim = game(&[]);
+        (sim.stars, sim.fuses) = (STARS, 1);
+        wish_for_seven(&mut sim, 3);
+        assert!(!sim.over());
+        assert_eq!((sim.stars, sim.fuses), (0, 1));
+        sim.number = BOARDS;
+        assert!(!sim.earned("safe"));
+    }
+
+    #[test]
+    fn with_all_the_stars_and_fuses_a_wish_is_worth_points() {
+        let mut sim = game(&[]);
+        sim.stars = STARS;
+        wish_for_seven(&mut sim, 7);
+        let cable = sim.board.cable().length().1;
+        assert_eq!((sim.stars, sim.fuses), (STARS, FUSES));
+        assert_eq!(sim.score, cable + SPARE_POINTS);
+    }
+
+    #[test]
+    fn a_blown_fuse_spoils_the_wish_until_the_next_board() {
+        let mut sim = game(&[]);
+        wish_for_seven(&mut sim, 3);
+        assert!(sim.spoiled);
+        wait(&mut sim, |sim| !sim.resting());
+        wish_for_seven(&mut sim, 7);
+        assert!(sim.lit());
+        assert_eq!(sim.stars, 0);
+        wait(&mut sim, |sim| sim.number == 1);
+        assert!(!sim.spoiled);
+    }
+
+    #[test]
+    fn a_wish_for_time_to_spare_takes_the_switch() {
+        for (left, stars) in [(wishes::EARLY + 1.0, 1), (wishes::EARLY - 1.0, 0)] {
+            let mut sim = game(&[straight(); 7]);
+            sim.wish = Wish::Early;
+            sim.stage = Stage::Building(left);
+            sim.step(Input {
+                point: Some((0, 0)),
+                ..PRESS
+            });
+            wait(&mut sim, Sim::lit);
+            assert_eq!(sim.stars, stars, "with {left} seconds left");
+        }
+        // Waiting for the clock to run out will not do.
+        let mut sim = game(&[straight(); 7]);
+        sim.wish = Wish::Early;
+        wait(&mut sim, Sim::lit);
+        assert_eq!(sim.stars, 0);
+    }
+
+    #[test]
+    fn dusty_hops_out_of_the_way_and_never_onto_the_sure_route() {
+        let find = |sim: &Sim| {
+            let mut cells = sim.board.cells();
+            cells.find(|(_, cell)| *cell == Cell::DUSTY).unwrap().0
+        };
+        for seed in 0..40 {
+            let mut sim = Sim::new(Start {
+                board: seed as usize % BOARDS,
+                ..from_seed(seed)
+            });
+            let count = |sim: &Sim| {
+                let cells = sim.board.cells();
+                cells.filter(|(_, cell)| *cell == Cell::Empty).count()
+            };
+            let empty = count(&sim);
+            for _ in 0..30 {
+                let from = find(&sim);
+                sim.events.clear();
+                sim.step(Input {
+                    point: Some(from),
+                    ..PRESS
+                });
+                let to = find(&sim);
+                assert!(sim.events.contains(&Event::Hop { from, to }) && from != to);
+                assert!(sim.board.route.iter().all(|leg| leg.place != to));
+                assert_eq!((sim.board.get(from), count(&sim)), (Cell::Empty, empty));
+            }
+        }
+    }
+
+    #[test]
+    fn dusty_stays_put_when_there_is_nowhere_to_go() {
+        let mut sim = game(&[]);
+        for (place, _) in sim.board.cells().collect::<Vec<_>>() {
+            if place.0 > 0 {
+                sim.board.set(place, Cell::Tile(straight()));
+            }
+        }
+        sim.board.set((3, 3), Cell::DUSTY);
+        sim.cursor = (3, 3);
+        sim.step(PRESS);
+        assert_eq!(sim.events, [Event::Refuse]);
+        assert_eq!(sim.board.get((3, 3)), Cell::DUSTY);
     }
 }

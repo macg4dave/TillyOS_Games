@@ -1,6 +1,7 @@
 //! What the TillyOS games share. A game implements [`Game`]; [`play`] runs it
 //! with the same pause menu, scores, mute and full-screen keys as the others.
 
+mod backdrop;
 mod bursts;
 pub mod cast;
 mod cat_clock;
@@ -21,6 +22,7 @@ mod settings;
 mod shell;
 mod sounds;
 
+pub use backdrop::Backdrop;
 pub use bursts::Bursts;
 pub use cat_clock::CatClock;
 pub use demo::Demo;

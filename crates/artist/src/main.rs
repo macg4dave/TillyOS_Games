@@ -1,6 +1,6 @@
 //! Draws props for the games, and makes the mascots' poses.
 //!
-//! `cargo run -p artist -- target/art` writes the rooms and evenings, the wool, the ball, Dusty's trophy, the
+//! `cargo run -p artist -- target/art` writes the rooms, evenings and benches, the wool, the ball, Dusty's trophy, the
 //! big fish, the cat clock, the props and the app icon to `assets`, and larger check
 //! pictures to the folder given.
 //!

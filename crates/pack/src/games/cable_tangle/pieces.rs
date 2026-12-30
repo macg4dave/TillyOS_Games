@@ -57,29 +57,45 @@ pub fn outline(at: Vec2, size: f32, run: Run, share: f32) {
     strip(at, size, run, (gap, 1.0 - gap), size * 0.34, palette::INK);
 }
 
-/// Draws the first `share` of a piece of cable.
+/// Draws the first `share` of a piece of cable, darker along its sides. What
+/// is joined or live also has a light stripe.
 pub fn run(at: Vec2, size: f32, run: Run, share: f32, colour: Color) {
-    strip(at, size, run, (0.0, share), size * 0.23, colour);
+    let side = draw::mix(colour, palette::INK, 0.28);
+    strip(at, size, run, (0.0, share), size * 0.25, side);
+    strip(at, size, run, (0.0, share), size * 0.17, colour);
     if colour != OFF {
         strip(at, size, run, (0.0, share), size * 0.06, palette::PAPER);
     }
 }
 
-pub fn tile(at: Vec2, size: f32, tile: Tile, plate: Color) {
-    let edge = size - 4.0;
-    let corner = at - edge / 2.0;
+/// A plate lit from above, with its own shadow under it.
+pub fn plate(at: Vec2, size: f32, colour: Color) {
+    let edge = size - 6.0;
+    let round = size * 0.13;
+    let area = |shift: f32| Rect::new(at.x - edge / 2.0, at.y - edge / 2.0 + shift, edge, edge);
     draw::panel(
-        Rect::new(corner.x, corner.y, edge, edge),
-        size * 0.12,
-        plate,
+        area(size * 0.035),
+        round,
+        draw::mix(colour, palette::INK, 0.62),
     );
+    let light = draw::mix(colour, WHITE, 0.3);
+    draw::shaded(
+        area(-1.0),
+        round,
+        light,
+        draw::mix(colour, palette::INK, 0.1),
+    );
+}
+
+pub fn tile(at: Vec2, size: f32, tile: Tile, colour: Color) {
+    plate(at, size, colour);
     if tile.fixed {
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let screw = at + vec2(x, y) * size * 0.37;
             draw::poly(screw.x, screw.y, 12, size * 0.065, 0.0, palette::INK);
             let slot = vec2(size * 0.04, size * 0.04);
             let (a, b) = (screw - slot, screw + slot);
-            draw::line(a.x, a.y, b.x, b.y, 2.0, plate);
+            draw::line(a.x, a.y, b.x, b.y, 2.0, colour);
         }
     }
     // Upright first, so that the level cable goes over it at a crossing.
@@ -89,6 +105,32 @@ pub fn tile(at: Vec2, size: f32, tile: Tile, plate: Color) {
         outline(at, size, (Some(from), Some(to)), 1.0);
         run(at, size, (Some(from), Some(to)), 1.0, OFF);
     }
+}
+
+/// The plug at the end of a cable that stops short, pointing `way`.
+pub fn plug(at: Vec2, side: Side, colour: Color) {
+    let way = way(side);
+    let across = way.perp();
+    let block = |from: f32, to: f32, half: f32, colour: Color| {
+        let (a, b) = (at + way * from, at + way * to);
+        let side = across * half;
+        draw::shape(&[a - side, b - side, b + side, a + side], colour);
+    };
+    for shift in [-6.0, 6.0] {
+        let (a, b) = (at + across * shift, at + across * shift + way * 14.0);
+        draw::line(a.x, a.y, b.x, b.y, 8.0, palette::INK);
+        draw::line(a.x, a.y, b.x, b.y, 3.5, palette::PAPER);
+    }
+    block(-13.0, 5.0, 16.0, palette::INK);
+    block(-10.0, 2.0, 13.0, draw::mix(colour, palette::PAPER, 0.35));
+}
+
+/// The thin lead from a cable to the gadget beside it.
+pub fn lead(from: Vec2, to: Vec2, colour: Color) {
+    draw::line(from.x, from.y, to.x, to.y, 12.0, palette::INK);
+    draw::line(from.x, from.y, to.x, to.y, 5.0, colour);
+    draw::disc(from.x, from.y, 10.0, palette::INK);
+    draw::disc(from.x, from.y, 6.5, colour);
 }
 
 pub fn spark(at: Vec2, size: f32, colour: Color) {
@@ -104,10 +146,11 @@ pub fn spark(at: Vec2, size: f32, colour: Color) {
 pub fn socket(at: Vec2, on: bool) {
     let ink = palette::INK;
     draw::panel(Rect::new(at.x - 33.0, at.y - 33.0, 66.0, 66.0), 12.0, ink);
-    draw::panel(
+    draw::shaded(
         Rect::new(at.x - 29.0, at.y - 29.0, 58.0, 58.0),
         9.0,
-        palette::PAPER,
+        WHITE,
+        Color::from_hex(0xD9CDE8),
     );
     draw_rectangle(at.x - 14.0, at.y - 21.0, 7.0, 15.0, ink);
     for x in [-22.0, -6.0] {
@@ -124,23 +167,41 @@ pub fn socket(at: Vec2, on: bool) {
 }
 
 /// Ruby's PC: asleep until the power reaches it.
-pub fn pc(at: Vec2, lit: bool) {
+pub fn pc(at: Vec2, lit: bool, clock: f32) {
     let ink = palette::INK;
-    draw_rectangle(at.x - 7.0, at.y + 12.0, 14.0, 12.0, ink);
-    draw::panel(Rect::new(at.x - 19.0, at.y + 20.0, 38.0, 8.0), 4.0, ink);
-    draw::panel(Rect::new(at.x - 31.0, at.y - 28.0, 62.0, 44.0), 8.0, ink);
-    let (screen, face) = if lit {
-        (palette::LAVENDER, palette::PAPER)
-    } else {
-        (DARK_SCREEN, OFF)
-    };
-    draw_rectangle(at.x - 26.0, at.y - 23.0, 52.0, 34.0, screen);
+    let case = Color::from_hex(0xB9A8D0);
     if lit {
-        draw::heart(at.x, at.y - 7.0, 13.0, palette::GOLD);
+        let beat = 62.0 + (clock * 4.0).sin() * 4.0;
+        draw::glow(at.x, at.y - 4.0, beat, palette::GOLD.with_alpha(0.7));
+    }
+    draw_rectangle(at.x - 9.0, at.y + 16.0, 18.0, 14.0, ink);
+    draw::panel(Rect::new(at.x - 24.0, at.y + 24.0, 48.0, 13.0), 6.0, ink);
+    draw::panel(Rect::new(at.x - 20.0, at.y + 27.0, 40.0, 6.0), 3.0, case);
+    draw::panel(Rect::new(at.x - 38.0, at.y - 35.0, 76.0, 56.0), 10.0, ink);
+    draw::shaded(
+        Rect::new(at.x - 35.0, at.y - 32.0, 70.0, 50.0),
+        7.0,
+        palette::PAPER,
+        case,
+    );
+    let (top, low, face) = if lit {
+        (Color::from_hex(0xA77BD6), palette::LAVENDER, palette::PAPER)
+    } else {
+        (Color::from_hex(0x4A5272), DARK_SCREEN, OFF)
+    };
+    draw::panel(Rect::new(at.x - 30.0, at.y - 27.0, 60.0, 40.0), 5.0, ink);
+    draw::shaded(
+        Rect::new(at.x - 28.0, at.y - 25.0, 56.0, 36.0),
+        4.0,
+        top,
+        low,
+    );
+    if lit {
+        draw::heart(at.x, at.y - 8.0, 13.0 + (clock * 6.0).sin(), palette::GOLD);
         return;
     }
     for side in [-1.0, 1.0] {
-        let eye = at + vec2(side * 11.0, -8.0);
+        let eye = at + vec2(side * 12.0, -9.0);
         draw::line(eye.x - 6.0, eye.y, eye.x + 6.0, eye.y, 3.0, face);
     }
     draw::line(at.x - 4.0, at.y + 2.0, at.x + 4.0, at.y + 2.0, 3.0, face);
@@ -172,6 +233,22 @@ pub fn fish(at: Vec2, size: f32) {
         let (long, tall) = (20.0 * size + grow, 13.0 * size + grow);
         draw::oval(at.x - 5.0 * size, at.y, long, tall, 0.0, colour);
     }
+    let shine = Color::from_hex(0xFFF0C4);
+    draw::oval(
+        at.x - 7.0 * size,
+        at.y - 6.0 * size,
+        9.0 * size,
+        3.0 * size,
+        -8.0,
+        shine,
+    );
+    let fin = at + vec2(-1.0, 1.0) * size;
+    let fin = [
+        fin,
+        fin + vec2(8.0, -5.0) * size,
+        fin + vec2(8.0, 6.0) * size,
+    ];
+    draw::shape(&fin, Color::from_hex(0xE0A040));
     draw::poly(
         at.x - 15.0 * size,
         at.y - 3.0 * size,

@@ -1,12 +1,14 @@
 //! The rooms of the Wool Chase: each one's far wall, what its windows look out
 //! on, and what hangs from its ceiling nearer by.
-//! Also the window that Patches sits in, in Patches Pop.
+//! Also the window that Patches sits in, in Patches Pop, and what is behind the
+//! board of Cable Tangle.
 //!
 //! The walls stay softer than what Dusty runs on and into: middling colours that
 //! a black cat stands out from.
 
 mod attic;
 mod bedroom;
+mod benches;
 mod brush;
 mod evenings;
 mod hanging;
@@ -52,7 +54,7 @@ const fn hanging(file: &'static str, svg: fn() -> String) -> Still {
     }
 }
 
-const fn evening(file: &'static str, svg: fn() -> String) -> Still {
+const fn screen(file: &'static str, svg: fn() -> String) -> Still {
     Still {
         file,
         size: evenings::SIZE,
@@ -62,7 +64,7 @@ const fn evening(file: &'static str, svg: fn() -> String) -> Still {
 }
 
 /// These fill their pictures to the edge.
-pub const SCENES: [Still; 15] = [
+pub const SCENES: [Still; 18] = [
     wall("rooms/study.png", study::wall),
     wall("rooms/kitchen.png", kitchen::wall),
     wall("rooms/bedroom.png", bedroom::wall),
@@ -74,10 +76,13 @@ pub const SCENES: [Still; 15] = [
     view("views/sea.png", views::sea),
     view("views/garden.png", views::garden),
     view("views/roofs.png", views::roofs),
-    evening("evenings/sunset.png", evenings::sunset),
-    evening("evenings/dusk.png", evenings::dusk),
-    evening("evenings/moonlight.png", evenings::moonlight),
-    evening("evenings/snowfall.png", evenings::snowfall),
+    screen("evenings/sunset.png", evenings::sunset),
+    screen("evenings/dusk.png", evenings::dusk),
+    screen("evenings/moonlight.png", evenings::moonlight),
+    screen("evenings/snowfall.png", evenings::snowfall),
+    screen("benches/day.png", benches::day),
+    screen("benches/evening.png", benches::evening),
+    screen("benches/night.png", benches::night),
 ];
 
 pub const HANGING: [Still; 6] = [

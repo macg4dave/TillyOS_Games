@@ -100,7 +100,7 @@ fn pegboard() -> String {
 }
 
 /// A paw in pink neon.
-fn neon() -> String {
+pub fn neon() -> String {
     let paw = "M1036 208Q1036 178 1060 178Q1084 178 1084 208Q1084 226 1060 222Q1036 226 1036 208Z";
     let toes = [
         (1022.0, 172.0),

@@ -46,13 +46,19 @@ Bells and dye do nothing if they fall.
 
 ### Cable Tangle
 
-![Cable tiles laid across a desk](crates/pack/linux/screenshots/cable-tangle.png)
+![Power reaching Ruby's PC, with a fan running beside the cable](crates/pack/linux/screenshots/cable-tangle.png)
 
-Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the desk. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
+Join the wall socket to Ruby's PC before the cat clock runs out and the power comes on. Place the tiles you are dealt, turn them to fit, and work around Dusty and the clutter on the board. Tiles with screws cannot be turned or taken away, but there is always a way through that uses them as they are.
 
 Each new tile you place adds a second to the clock. Reach the alarm clock with your cable for five more. Neither helps once the power is on.
 
-Once the power is on you can keep building ahead of it, but a gap blows a fuse, and three blown fuses end the game. The longer the cable, the more each tile is worth, with a bonus each time it crosses itself. Running it past the fish earns 100 points each. Points count only when the PC lights up. Clear nine boards to win. Every game has new ones.
+Once the power is on you can keep building ahead of it, but a gap blows a fuse, and three blown fuses end the game. The longer the cable, the more each tile is worth, with a bonus each time it crosses itself. Running it past the fish earns 100 points each. Points count only when the PC lights up. Clear nine boards to win. Every game has new ones, and each PC lights another bulb along the top while the day outside turns to night.
+
+There is more to a board than the shortest way:
+
+- **Gadgets**: run the cable right beside the lamp, the radio or the fan, and it comes on as the power passes. The first on a board earns 20 points, the second 40 and the third 60.
+- **Ruby's wishes**: on each board she asks for one thing, such as passing the fish, a cable that crosses itself or finishing early. The board always has room for it. Light the PC that way without blowing a fuse on that board, and she gives you a star. Five stars mend a blown fuse, or wait until one blows. With five stars and no blown fuse, each wish is worth 20 points instead.
+- **Dusty**: press her and she hops out of the way, but she picks where. She never sits on the last way through.
 
 | Touchpad | Key | Does |
 | --- | --- | --- |
@@ -60,6 +66,7 @@ Once the power is on you can keep building ahead of it, but a gap blows a fuse, 
 | Click | Space or Enter | Place a tile, or turn the one there |
 | Two-finger tap | X | Take a tile back, or on an empty square swap it with the next one |
 | Click the socket | The same, on the socket | Switch on early, once the cable reaches the PC |
+| Click Dusty | The same, on Dusty | Shoo her to another square |
 
 ### In every game
 

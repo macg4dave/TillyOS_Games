@@ -5,7 +5,7 @@ use super::brush::*;
 use super::views::{again, cloud, ground, house, tree};
 
 /// The whole screen, and what shows past its edges when it shakes.
-const EDGE: f32 = 40.0;
+pub const EDGE: f32 = 40.0;
 pub const SIZE: (f32, f32) = (1280.0 + EDGE * 2.0, 720.0 + EDGE * 2.0);
 /// The glass. The game knows where it is too: see `patches_pop/board.rs`.
 const LEFT: f32 = 315.0;

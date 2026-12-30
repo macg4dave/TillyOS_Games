@@ -2,14 +2,12 @@
 
 use super::board::{LEFT, LINE_Y, RIGHT, TOP};
 use super::levels::BOARDS;
-use kit::{HEIGHT, Screen, WIDTH, draw, palette};
+use kit::{Backdrop, Screen, draw, palette};
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
-/// How far the pictures go past each edge of the screen, for when it shakes.
+/// How far above the screen the frame goes, for when it shakes.
 const EDGE: f32 = 40.0;
-/// Seconds for one evening to turn into the next.
-const TURNS: f32 = 1.4;
 /// Seconds between shooting stars, and that one takes.
 const SHOOTING: [f32; 2] = [9.0, 0.7];
 
@@ -23,7 +21,7 @@ macro_rules! evening {
     };
 }
 
-const PICTURES: [&[u8]; 4] = [
+pub const PICTURES: [&[u8]; 4] = [
     evening!("sunset"),
     evening!("dusk"),
     evening!("moonlight"),
@@ -31,78 +29,29 @@ const PICTURES: [&[u8]; 4] = [
 ];
 
 /// Which evening a board is played in.
-fn evening_of(board: usize) -> usize {
+pub fn evening_of(board: usize) -> usize {
     board.min(BOARDS - 1) * PICTURES.len() / BOARDS
 }
 
-pub struct Evenings {
-    pictures: Vec<Texture2D>,
-    now: usize,
-    before: usize,
-    /// Seconds since it was the evening before.
-    since: f32,
+/// Draws the whole room, and what moves outside.
+pub fn draw_evening(room: &Backdrop, screen: &Screen, clock: f32) {
+    let Some(evening) = room.draw(screen) else {
+        return;
+    };
+    screen.opaque(|| match evening {
+        0 => birds(clock),
+        1 => twinkle(clock, 260.0),
+        2 => {
+            twinkle(clock, 420.0);
+            shooting_star(clock);
+        }
+        _ => snow(clock),
+    });
 }
 
-impl Evenings {
-    pub fn new(board: usize) -> Evenings {
-        let now = evening_of(board);
-        Evenings {
-            pictures: draw::pictures(&PICTURES),
-            now,
-            before: now,
-            since: TURNS,
-        }
-    }
-
-    pub fn step(&mut self, board: usize, seconds: f32) {
-        self.since += seconds;
-        let now = evening_of(board);
-        if now != self.now {
-            (self.before, self.now, self.since) = (self.now, now, 0.0);
-        }
-    }
-
-    /// Draws the whole room, and what moves outside.
-    pub fn draw(&self, screen: &Screen, clock: f32) {
-        let whole = |evening: usize, colour: Color| {
-            let size = DrawTextureParams {
-                dest_size: Some(vec2(WIDTH, HEIGHT) + EDGE * 2.0),
-                ..Default::default()
-            };
-            draw_texture_ex(&self.pictures[evening], -EDGE, -EDGE, colour, size);
-        };
-        if self.since < TURNS {
-            screen.opaque(|| whole(self.before, WHITE));
-            whole(self.now, WHITE.with_alpha(self.since / TURNS));
-            return;
-        }
-        screen.opaque(|| {
-            whole(self.now, WHITE);
-            match self.now {
-                0 => birds(clock),
-                1 => twinkle(clock, 260.0),
-                2 => {
-                    twinkle(clock, 420.0);
-                    shooting_star(clock);
-                }
-                _ => snow(clock),
-            }
-        });
-    }
-
-    /// The top of the window, which wool slides out from under.
-    pub fn draw_lid(&self) {
-        let picture = &self.pictures[self.now];
-        let scale = picture.width() / (WIDTH + EDGE * 2.0);
-        let lid = Rect::new(LEFT, -EDGE, RIGHT - LEFT, TOP + EDGE);
-        let source = Rect::new((lid.x + EDGE) * scale, 0.0, lid.w * scale, lid.h * scale);
-        let size = DrawTextureParams {
-            dest_size: Some(lid.size()),
-            source: Some(source),
-            ..Default::default()
-        };
-        draw_texture_ex(picture, lid.x, lid.y, WHITE, size);
-    }
+/// The top of the window, which wool slides out from under.
+pub fn draw_lid(room: &Backdrop) {
+    room.draw_part(Rect::new(LEFT, -EDGE, RIGHT - LEFT, TOP + EDGE));
 }
 
 /// A number from 0 to 1 that is always the same for `i`.

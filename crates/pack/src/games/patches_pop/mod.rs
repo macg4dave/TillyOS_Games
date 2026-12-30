@@ -14,12 +14,12 @@ mod sim;
 mod wool;
 
 use board::{Ball, Kind, LEFT, LINE_Y, PAW, RAINBOW, RIGHT, ROW_HEIGHT};
-use evenings::Evenings;
 use kit::cast::{self, Actor, Patches, Trophy};
 use kit::draw::Spinner;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH, draw, palette,
+    Backdrop, Badge, End, Game, GameInfo, HEIGHT, Kit, Points, Ruby, STEP, Sound, Start, WIDTH,
+    draw, palette,
 };
 use macroquad::prelude::*;
 use panels::NEXT;
@@ -135,7 +135,7 @@ struct PatchesPop {
     input: Input,
     /// The aim follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
-    evenings: Evenings,
+    room: Backdrop,
     wool: Spinner,
     patches: Actor<Patches>,
     ruby: Ruby,
@@ -166,7 +166,7 @@ impl PatchesPop {
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
-            evenings: Evenings::new(start.board),
+            room: Backdrop::new(&evenings::PICTURES, evenings::evening_of(start.board)),
             wool: Spinner::ball(),
             patches: Actor::load(),
             ruby: Ruby::new(cast::Ruby::Cheer, 150.0),
@@ -488,7 +488,7 @@ impl Game for PatchesPop {
         }
         self.step_loose(kit);
         self.step_party(kit);
-        self.evenings.step(self.sim.number, STEP);
+        self.room.step(evenings::evening_of(self.sim.number), STEP);
         match self.sim.flying {
             Some((flight, _)) => self.trail.push_front(flight.at),
             None => _ = self.trail.pop_back(),
@@ -497,7 +497,7 @@ impl Game for PatchesPop {
     }
 
     fn draw(&self, kit: &Kit) {
-        self.evenings.draw(&kit.screen, self.clock);
+        evenings::draw_evening(&self.room, &kit.screen, self.clock);
         kit.screen
             .opaque(|| evenings::draw_line_of_stitches(self.sim.danger(), self.clock));
         panels::draw_coming(kit, &self.sim, self.clock);
@@ -516,7 +516,7 @@ impl Game for PatchesPop {
         kit.screen.opaque(|| {
             // The top of the box hides wool that is still sliding in.
             if self.slide > 0.0 {
-                self.evenings.draw_lid();
+                evenings::draw_lid(&self.room);
             }
             kit.bursts.draw();
         });

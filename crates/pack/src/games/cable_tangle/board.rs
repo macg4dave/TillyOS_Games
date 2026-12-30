@@ -34,6 +34,10 @@ const CROSS_POINTS: u32 = 50;
 /// Fish on each board, a little off the shortest way.
 const TREATS: usize = 2;
 pub const TREAT_POINTS: u32 = 100;
+/// The first blocks after Dusty are gadgets, which come on when a live cable
+/// passes beside them. Each one more on a board is worth this much more again.
+pub const GADGETS: usize = 3;
+const GADGET_POINTS: u32 = 20;
 
 pub struct Level {
     /// Seconds until the power comes on.
@@ -142,11 +146,21 @@ impl Tile {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cell {
     Empty,
-    /// Something in the way. The number says what it looks like.
+    /// Something in the way. The number says what it is: [`Cell::DUSTY`], then
+    /// the gadgets, then clutter.
     Block(usize),
     Tile(Tile),
     Socket,
     Pc,
+}
+
+impl Cell {
+    pub const DUSTY: Cell = Cell::Block(0);
+
+    /// Whether it comes on when a live cable passes beside it.
+    pub fn is_gadget(self) -> bool {
+        matches!(self, Cell::Block(1..=GADGETS))
+    }
 }
 
 /// One square that the cable passes. The ends have only one side.
@@ -162,6 +176,8 @@ pub struct Cable {
     pub legs: Vec<Leg>,
     /// What each leg is worth: nothing for the socket and the PC.
     pub points: Vec<u32>,
+    /// The gadgets it passes, each with the first leg beside it.
+    pub gadgets: Vec<(usize, Place)>,
     /// Whether it ends at the PC.
     pub arrives: bool,
 }
@@ -435,12 +451,13 @@ impl Board {
         }
         let mut cable = Cable {
             points: Vec::new(),
+            gadgets: self.gadgets_beside(&legs),
             arrives: last.place == pc.place,
             legs,
         };
         let points = (0..cable.legs.len()).map(|i| {
             let Leg { place, from, to } = cable.legs[i];
-            if from.is_none() || to.is_none() {
+            let tile = if from.is_none() || to.is_none() {
                 0
             } else if cable.crosses(i) {
                 worth(i) + CROSS_POINTS
@@ -448,10 +465,61 @@ impl Board {
                 worth(i) + TREAT_POINTS
             } else {
                 worth(i)
-            }
+            };
+            let gadgets = (1..).zip(&cable.gadgets);
+            let here = gadgets.filter(|(_, (leg, _))| *leg == i);
+            tile + here.map(|(nth, _)| nth * GADGET_POINTS).sum::<u32>()
         });
         cable.points = points.collect();
         cable
+    }
+
+    /// The gadgets that a cable along these legs passes, each with the first leg
+    /// beside it. The socket and the PC have no cable to spare for one.
+    pub fn gadgets_beside(&self, legs: &[Leg]) -> Vec<(usize, Place)> {
+        let mut gadgets: Vec<(usize, Place)> = Vec::new();
+        let tiles = legs.iter().enumerate();
+        for (i, leg) in tiles.filter(|(_, leg)| leg.from.is_some() && leg.to.is_some()) {
+            for place in SIDES.into_iter().filter_map(|side| beside(leg.place, side)) {
+                if self.get(place).is_gadget() && gadgets.iter().all(|(_, it)| *it != place) {
+                    gadgets.push((i, place));
+                }
+            }
+        }
+        gadgets
+    }
+
+    fn is_on_route(&self, place: Place) -> bool {
+        self.route.iter().any(|leg| leg.place == place)
+    }
+
+    /// Whether the cable can cross itself somewhere on the sure route: where a
+    /// corner can go straight on instead, and round through three free squares.
+    pub fn has_room_to_cross(&self) -> bool {
+        let free = |place: Place| self.get(place) == Cell::Empty && !self.is_on_route(place);
+        self.route.iter().any(|leg| {
+            let (Some(from), Some(to)) = (leg.from, leg.to) else {
+                return false;
+            };
+            let ahead = beside(leg.place, opposite(from));
+            let behind = beside(leg.place, opposite(to));
+            let corner = ahead.and_then(|place| beside(place, opposite(to)));
+            to != opposite(from)
+                && self.get(leg.place) == Cell::Empty
+                && [ahead, corner, behind]
+                    .iter()
+                    .all(|it| it.is_some_and(free))
+        })
+    }
+
+    /// Where Dusty may go from `from`, the nearest first. She keeps off the sure
+    /// route, so wherever she settles there is still a way through.
+    pub fn perches(&self, from: Place) -> Vec<Place> {
+        let free = |place: &Place| self.get(*place) == Cell::Empty && !self.is_on_route(*place);
+        let mut perches: Vec<Place> = places().filter(free).collect();
+        let far = |to: &Place| to.0.abs_diff(from.0) + to.1.abs_diff(from.1);
+        perches.sort_by_key(far);
+        perches
     }
 }
 

@@ -3,29 +3,35 @@
 mod board;
 mod controls;
 mod desk;
+mod gadgets;
 mod panels;
 mod pieces;
 mod sim;
+mod wishes;
 
-use board::{Cell, DOWN, LEFT, RIGHT, UP};
+use board::{Cell, DOWN, LEFT, Place, RIGHT, UP};
 use controls::{Repeat, Touch};
-use desk::{JOINED, SIZE, middle, square_at};
+use desk::{JOINED, LAID, Moment, SIZE, middle, square_at};
 use kit::cast::{self, Actor, Dusty, Trophy};
 use kit::input::{Action, held, pressed};
 use kit::props::Props;
-use kit::{Badge, End, Game, GameInfo, Kit, Points, Ruby, STEP, Sound, Start, draw, palette};
+use kit::{
+    Backdrop, Badge, End, Game, GameInfo, Kit, Points, Ruby, STEP, Sound, Start, draw, palette,
+};
 use macroquad::prelude::*;
 use sim::{Event, Input, Sim};
+use std::collections::VecDeque;
+use std::f32::consts::PI;
 
 pub const INFO: GameInfo = GameInfo {
     id: "cable-tangle",
     name: "Cable Tangle",
-    blurb: "Long cables score more!",
+    blurb: "Five stars mend a fuse!",
     controls: &[
         "Pointer or arrows: pick a square",
         "Click or Space: place, then turn",
         "Two-finger tap or X: take back, swap",
-        "Press the socket to finish early",
+        "Socket: finish early. Dusty: shoo!",
     ],
     relaxed: "No clock, no rush",
     boards: 0,
@@ -97,9 +103,14 @@ pub const INFO: GameInfo = GameInfo {
 
 /// Seconds between one touch and the next when the game plays itself.
 const DEMO_WAIT: f32 = 0.3;
+/// Seconds that Dusty takes to hop to another square.
+const HOP: f32 = 0.42;
+/// Seconds between glints when they run along a cable that works.
+const GLINT: f32 = 0.05;
 
 struct CableTangle {
     sim: Sim,
+    room: Backdrop,
     input: Input,
     /// The cursor follows the pointer only when it moves, so keys work as well.
     pointer: Option<Vec2>,
@@ -113,11 +124,22 @@ struct CableTangle {
     /// In a demo, seconds since the last touch.
     thought: f32,
     repeat: Repeat,
+    /// Seconds since the board was laid out.
+    laid: f32,
+    /// The square touched last, and seconds since then.
+    touched: (Place, f32),
+    /// Where Dusty hopped from, and seconds since then.
+    hopped: (Place, f32),
+    /// Where glints are still to come, along a cable that works, and seconds to
+    /// the next one.
+    glints: VecDeque<Vec2>,
+    glint: f32,
 }
 
 impl CableTangle {
     fn new(start: Start) -> CableTangle {
-        CableTangle {
+        let mut game = CableTangle {
+            room: Backdrop::new(&desk::PICTURES, desk::picture_of(start.board)),
             sim: Sim::new(start),
             input: Input::default(),
             pointer: None,
@@ -129,17 +151,28 @@ impl CableTangle {
             swing: 0.0,
             thought: 0.0,
             repeat: Repeat::default(),
-        }
+            laid: 0.0,
+            touched: ((0, 0), 9.0),
+            hopped: ((0, 0), 9.0),
+            glints: VecDeque::new(),
+            glint: 0.0,
+        };
+        game.lay_out();
+        game
     }
 
     fn hear(&mut self, event: Event, kit: &mut Kit) {
         match event {
             Event::Move => {}
             Event::Put(place) => {
+                self.touched = (place, 0.0);
                 kit.sounds.play(Sound::Thump);
                 kit.bursts.throw(middle(place), 5, 120.0, pieces::PLATE);
             }
-            Event::Turn(_) => kit.sounds.play(Sound::Tick),
+            Event::Turn(place) => {
+                self.touched = (place, 0.0);
+                kit.sounds.play(Sound::Tick);
+            }
             Event::Time { place, seconds } => {
                 self.points.add(middle(place), format!("{seconds}s"));
                 if seconds > 1 {
@@ -150,6 +183,34 @@ impl CableTangle {
             }
             Event::Lift(_) => kit.sounds.play(Sound::Rustle),
             Event::Swap => kit.sounds.play(Sound::Select),
+            Event::Hop { from, .. } => {
+                self.hopped = (from, 0.0);
+                self.ruby
+                    .cheer_from(&["Shoo, Dusty!", "Off you hop!", "Mind the cat!"]);
+                kit.sounds.play(Sound::Jump);
+            }
+            Event::SwitchOn(place) => self.switch_on(place, kit),
+            Event::Granted { stars, points } => {
+                let at = panels::last_star(stars);
+                kit.bursts.throw(at, 12, 240.0, palette::GOLD);
+                kit.bursts.ring(at, 60.0, palette::GOLD);
+                if points > 0 {
+                    self.points.add(at + vec2(0.0, 90.0), points);
+                }
+                self.ruby.cheer_from(&[
+                    "My wish! A star!",
+                    "Just what I wished!",
+                    "You remembered!",
+                ]);
+                kit.sounds.play(Sound::Skill);
+            }
+            Event::Mended => {
+                let at = panels::mended_fuse(self.sim.fuses);
+                kit.bursts.throw(at, 16, 260.0, palette::GOLD);
+                kit.bursts.ring(at, 70.0, palette::GOLD);
+                self.ruby.cheer("Good as new!");
+                kit.sounds.play(Sound::Power);
+            }
             Event::Refuse => kit.sounds.play(Sound::Land),
             Event::Joined => {
                 self.ruby.cheer("It reaches!");
@@ -186,16 +247,62 @@ impl CableTangle {
             Event::Blown(place) => {
                 self.ruby.cheer("Oh no!");
                 kit.sounds.play(Sound::Zap);
-                kit.screen.shake(12.0);
+                kit.screen.shake(7.0);
+                kit.bursts.ring(middle(place), 110.0, palette::CORAL);
                 kit.bursts.throw(middle(place), 30, 420.0, palette::CORAL);
             }
             Event::Lit { place, points } => {
-                self.points.add(middle(place), points);
-                self.ruby.cheer("It works!");
+                let at = middle(place);
+                self.points.add_score(at, points, "");
+                self.ruby.cheer_from(&[
+                    "It works!",
+                    "We have power!",
+                    "Bright idea!",
+                    "Lights on!",
+                ]);
                 kit.sounds.play(Sound::Power);
-                kit.bursts.throw(middle(place), 30, 420.0, palette::GOLD);
+                kit.bursts.throw(at, 30, 420.0, palette::GOLD);
+                kit.bursts.ring(at, 150.0, palette::GOLD);
+                let legs = self.sim.board.cable().legs;
+                self.glints = legs.iter().map(|leg| middle(leg.place)).collect();
             }
-            Event::NextBoard => kit.sounds.play(Sound::Rustle),
+            Event::NextBoard => {
+                self.lay_out();
+                kit.sounds.play(Sound::Rustle);
+            }
+        }
+    }
+
+    /// Begins on a new board, and says what Ruby would like.
+    fn lay_out(&mut self) {
+        self.laid = 0.0;
+        self.glints.clear();
+        self.ruby.cheer(self.sim.wish.asked());
+    }
+
+    /// A gadget comes on.
+    fn switch_on(&mut self, place: Place, kit: &mut Kit) {
+        let (cheer, sound) = match self.sim.board.get(place) {
+            Cell::Block(1) => ("Let there be light!", Sound::Clink),
+            Cell::Block(2) => ("Ooh, music!", Sound::Key),
+            _ => ("Lovely breeze!", Sound::Rustle),
+        };
+        self.ruby.cheer(cheer);
+        kit.sounds.play(sound);
+        kit.bursts.throw(middle(place), 10, 240.0, palette::PAPER);
+        kit.bursts.ring(middle(place), 64.0, palette::GOLD);
+    }
+
+    /// Glints run from the socket to the PC once it works.
+    fn step_glints(&mut self, kit: &mut Kit) {
+        self.glint -= STEP;
+        if self.glint > 0.0 {
+            return;
+        }
+        if let Some(at) = self.glints.pop_front() {
+            self.glint = GLINT;
+            kit.bursts.throw(at, 3, 200.0, palette::PAPER);
+            kit.bursts.ring(at, 40.0, palette::GOLD);
         }
     }
 
@@ -219,19 +326,39 @@ impl CableTangle {
         }
     }
 
-    /// Dusty sits on the desk, in the way as ever.
+    /// Dusty sits on the board, in the way as ever, or hops out of it.
     fn draw_dusty(&self) {
         let mut cells = self.sim.board.cells();
-        if let Some((place, _)) = cells.find(|(_, cell)| *cell == Cell::Block(0)) {
-            let feet = middle(place) + vec2(0.0, SIZE / 2.0 + 6.0);
+        let Some((place, _)) = cells.find(|(_, cell)| *cell == Cell::DUSTY) else {
+            return;
+        };
+        let foot = vec2(0.0, SIZE / 2.0 + 2.0);
+        let feet = middle(place) + foot;
+        let (from, since) = self.hopped;
+        if since < HOP {
+            let along = since / HOP;
+            let from = middle(from) + foot;
+            let ground = from.lerp(feet, along);
+            let high = (along * PI).sin() * 58.0;
+            draw::shadow(ground, 84.0, high);
             let bend = draw::Bend {
-                squash: draw::breath(self.clock),
+                flip_x: feet.x < from.x,
                 ..Default::default()
             };
-            draw::shadow(feet - vec2(0.0, 5.0), 84.0, 0.0);
-            let pose = Dusty::resting(self.clock);
-            self.dusty.draw(pose, feet, 120.0, bend);
+            let up = ground - vec2(0.0, high);
+            self.dusty.draw(Dusty::Leap, up, 124.0, bend);
+            return;
         }
+        let bend = draw::Bend {
+            squash: draw::breath(self.clock),
+            ..Default::default()
+        };
+        // A little light behind her, as she is as dark as the shadows.
+        let light = palette::PAPER.with_alpha(0.32);
+        draw::glow(feet.x, feet.y - 44.0, 50.0, light);
+        draw::shadow(feet - vec2(0.0, 5.0), 84.0, 0.0);
+        let pose = Dusty::resting(self.clock);
+        self.dusty.draw(pose, feet, 116.0, bend);
     }
 }
 
@@ -280,6 +407,10 @@ impl Game for CableTangle {
     fn step(&mut self, kit: &mut Kit) {
         self.clock += STEP;
         self.thought += STEP;
+        self.laid += STEP;
+        self.touched.1 += STEP;
+        self.hopped.1 += STEP;
+        self.room.step(desk::picture_of(self.sim.number), STEP);
         self.swing += STEP * if self.sim.hurry() { 9.0 } else { 4.0 };
         self.ruby.step(STEP);
         self.points.step(STEP);
@@ -290,20 +421,34 @@ impl Game for CableTangle {
         for event in std::mem::take(&mut self.sim.events) {
             self.hear(event, kit);
         }
+        if kit.calm() {
+            // Everything is in its place at once.
+            self.laid = self.laid.max(LAID);
+        }
+        self.step_glints(kit);
     }
 
     fn draw(&self, kit: &Kit) {
-        kit.screen.opaque(desk::draw_desk);
-        desk::draw_tiles(&self.sim, self.clock);
-        desk::draw_ends(&self.sim, &self.props);
-        desk::draw_prizes(&self.sim, self.clock);
-        self.draw_dusty();
+        self.room.draw(&kit.screen);
+        desk::draw_lights(&self.sim, self.clock);
+        let now = Moment {
+            clock: self.clock,
+            laid: self.laid,
+            touched: self.touched,
+        };
+        desk::draw_tiles(&self.sim, &now);
+        desk::draw_ends(&self.sim, &self.props, &now);
+        desk::draw_prizes(&self.sim, &now);
+        if self.laid >= LAID {
+            self.draw_dusty();
+        }
         kit.screen.opaque(|| {
             self.draw_cursor();
             kit.bursts.draw();
         });
         self.ruby.draw(&kit.screen, panels::RIGHT_X);
         panels::draw_status(kit, &self.sim, self.swing);
+        panels::draw_wish(kit, &self.sim);
         self.points.draw(&kit.screen);
     }
 
