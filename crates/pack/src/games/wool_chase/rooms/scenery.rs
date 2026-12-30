@@ -1,424 +1,140 @@
-//! What stands along the far wall of each room, and what its windows look out on.
-//! Each room's function draws one span from its left edge; what moves goes by
-//! `clock`, in seconds of play.
+//! What moves along the far wall of each room, on top of its painting. Each
+//! room's function draws one span from its left edge, where the artist left
+//! places for it. All of it goes by `clock`, in seconds of play.
 
-use super::walls::{CREAM, FLOOR, SPAN};
-use kit::{draw, palette};
+use kit::{HEIGHT, WIDTH, draw, palette};
 use macroquad::prelude::*;
+use std::f32::consts::{PI, TAU};
 
-const NIGHT: Color = Color::from_hex(0x2B2350);
-
-/// A solid box that goes from one colour at the top to another at the bottom.
-pub fn slab(x: f32, y: f32, wide: f32, tall: f32, top: Color, bottom: Color) {
-    let (right, low) = (x + wide, y + tall);
-    let corners = [vec2(x, y), vec2(right, y), vec2(right, low), vec2(x, low)];
-    draw::blend(corners, top, bottom);
+/// How far something hanging leans, in radians. No two swing together.
+pub fn swing(clock: f32, place: f32) -> f32 {
+    (clock * 1.1 + place.round() * 2.4).sin() * 0.045
 }
 
-/// How strongly light falls into the room from a window with this sky.
-fn daylight(sky: Color) -> f32 {
-    ((sky.r + sky.g + sky.b) / 3.0 - 0.4).max(0.0) * 0.7
-}
-
-/// A framed window with four panes, and its light on the wall below. `view`
-/// draws what is outside.
-fn window(x: f32, y: f32, sky: Color, trim: Color, view: impl FnOnce(f32, f32)) {
-    let glow = draw::mix(sky, Color::from_hex(0xFFF6D8), 0.7);
-    let light = daylight(sky);
-    if light > 0.0 {
-        let (top, low) = (y + 316.0, FLOOR);
-        let corners = [
-            vec2(x, top),
-            vec2(x + 240.0, top),
-            vec2(x + 330.0, low),
-            vec2(x + 50.0, low),
-        ];
-        draw::blend(corners, glow.with_alpha(light), glow.with_alpha(0.0));
-    }
-    draw_rectangle(x - 14.0, y - 14.0, 268.0, 318.0, trim);
-    slab(
-        x,
-        y,
-        240.0,
-        290.0,
-        sky,
-        // Paler near the ground by day.
-        draw::mix(sky, palette::PAPER, light),
-    );
-    view(x, y);
-    draw_rectangle(x + 115.0, y, 10.0, 290.0, trim);
-    draw_rectangle(x, y + 140.0, 240.0, 10.0, trim);
-    draw_rectangle(x - 26.0, y + 300.0, 292.0, 16.0, trim);
-}
-
-/// A low hill across the bottom of a window.
-fn hill(x: f32, y: f32, colour: Color) {
-    let heights = [0.0, 24.0, 44.0, 52.0, 46.0, 30.0, 10.0, 0.0];
-    let across = [0.0, 40.0, 80.0, 120.0, 160.0, 200.0, 240.0, 240.0];
-    let points = across.iter().zip(heights);
-    let points = points.map(|(across, height)| vec2(x + across, y - height));
-    draw::shape(&points.collect::<Vec<_>>(), colour);
-}
-
-fn cloud(x: f32, y: f32) {
-    for (dx, dy, size) in [(0.0, 0.0, 16.0), (20.0, -8.0, 20.0), (42.0, 0.0, 15.0)] {
-        draw::disc(x + dx, y + dy, size, palette::PAPER);
+/// Specks of dust that drift about in the light, between the wall and Dusty.
+pub fn dust(start: f32, clock: f32, colour: Color) {
+    const SPECKS: u8 = 14;
+    for i in 0..SPECKS {
+        let i = f32::from(i);
+        let near = 0.3 + (i * 0.37).fract() * 0.4;
+        let across = i * 197.0 + clock * 9.0 - start * near;
+        let x = across.rem_euclid(WIDTH + 40.0) - 20.0;
+        let y = 110.0 + (i * 83.0) % (HEIGHT - 320.0) + (clock * 0.5 + i).sin() * 22.0;
+        let glint = 0.3 + 0.2 * (clock * 1.3 + i * 1.7).sin();
+        draw_poly(x, y, 8, 1.5 + near * 3.0, 0.0, colour.with_alpha(glint));
     }
 }
 
-/// How far a cloud has gone across a window. It comes back as gently as it goes.
-fn drift(clock: f32) -> f32 {
-    55.0 - (clock * 0.055).cos() * 55.0
+/// The pendulum of the wall clock.
+pub fn study(x: f32, clock: f32) {
+    let brass = Color::from_hex(0xE0B25E);
+    let top = vec2(x + 522.0, 234.0);
+    let bob = top + Vec2::from_angle(PI / 2.0 + (clock * PI).sin() * 0.14) * 98.0;
+    draw::line(top.x, top.y, bob.x, bob.y, 4.0, brass);
+    draw::disc(bob.x, bob.y, 14.0, brass);
+    draw::disc(bob.x - 3.0, bob.y - 4.0, 6.0, Color::from_hex(0xFBE3A8));
 }
 
-pub fn study(x: f32, _clock: f32) {
-    let trim = Color::from_hex(0xE9DDF3);
-    window(x + 200.0, 90.0, NIGHT, trim, |x, y| {
-        draw::disc(x + 172.0, y + 70.0, 34.0, palette::PAPER);
-        draw::disc(x + 158.0, y + 62.0, 30.0, NIGHT);
-        for (dx, dy) in [
-            (40.0, 50.0),
-            (90.0, 120.0),
-            (36.0, 210.0),
-            (200.0, 190.0),
-            (150.0, 250.0),
-        ] {
-            draw::poly(x + dx, y + dy, 4, 5.0, 0.0, palette::PAPER);
-        }
-    });
-
-    let (x, y) = (x + 590.0, 250.0);
-    draw_rectangle(x, y, 250.0, 400.0, Color::from_hex(0x7F66A3));
-    for row in 0..3_u8 {
-        let base = y + 112.0 + f32::from(row) * 120.0;
-        draw_rectangle(
-            x + 12.0,
-            base - 100.0,
-            226.0,
-            100.0,
-            Color::from_hex(0x6A5290),
+/// Steam from the kettle.
+pub fn kitchen(x: f32, clock: f32) {
+    for i in 0..4_u8 {
+        let risen = (clock * 0.45 + f32::from(i) / 4.0).fract();
+        let sway = (risen * 5.0 + f32::from(i)).sin() * 9.0;
+        let thin = (risen * PI).sin() * 0.42;
+        draw::disc(
+            x + 604.0 + risen * 20.0 + sway,
+            408.0 - risen * 100.0,
+            6.0 + risen * 15.0,
+            palette::PAPER.with_alpha(thin),
         );
-        for book in 0..8_u8 {
-            // A fixed pattern that looks unplanned.
-            let mix = (row * 5 + book * 3) % 7;
-            let tall = 56.0 + f32::from(mix) * 5.0;
-            let shades = [0xA58CC4, 0x7F66A3, 0x8C6BB0];
-            let shade = Color::from_hex(shades[usize::from(mix % 3)]);
-            draw_rectangle(
-                x + 20.0 + f32::from(book) * 25.0,
-                base - tall,
-                21.0,
-                tall,
-                shade,
-            );
-        }
     }
 }
 
-pub fn kitchen(x: f32, _clock: f32) {
-    let door = Color::from_hex(0xD9EDE4);
-    let edge = Color::from_hex(0x7DB5A6);
-
-    window(x + 60.0, 130.0, Color::from_hex(0xBFE6F5), CREAM, |x, y| {
-        draw::disc(x + 58.0, y + 64.0, 30.0, palette::GOLD);
-        cloud(x + 150.0, y + 80.0);
-        hill(x, y + 290.0, Color::from_hex(0x9BCB7C));
-    });
-
-    // Wall cupboards over a rail of pans.
-    for i in 0..2_u8 {
-        let left = x + 360.0 + f32::from(i) * 130.0;
-        draw_rectangle(left, 90.0, 124.0, 150.0, edge);
-        draw_rectangle(left + 8.0, 98.0, 108.0, 134.0, door);
-        let handle = if i == 0 { left + 98.0 } else { left + 18.0 };
-        draw_rectangle(handle, 180.0, 8.0, 34.0, edge);
-    }
-    draw_rectangle(x + 360.0, 290.0, 254.0, 8.0, CREAM);
-    for (dx, size, colour, inside) in [
-        (40.0, 30.0, 0xD98F77, 0xE3AA97),
-        (125.0, 24.0, 0x6F9CB5, 0x93B7CA),
-        (205.0, 34.0, 0xE0B25E, 0xEAC98A),
-    ] {
-        let middle = x + 360.0 + dx;
-        let colour = Color::from_hex(colour);
-        draw_rectangle(middle - 4.0, 294.0, 8.0, 60.0, colour);
-        draw::disc(middle, 354.0 + size, size, colour);
-        draw::disc(middle, 354.0 + size, size * 0.72, Color::from_hex(inside));
-    }
-
-    // The fridge, with magnets.
-    draw::panel(Rect::new(x + 680.0, 200.0, 180.0, 440.0), 18.0, edge);
-    draw::panel(Rect::new(x + 688.0, 208.0, 164.0, 140.0), 14.0, door);
-    draw::panel(Rect::new(x + 688.0, 356.0, 164.0, 300.0), 14.0, door);
-    draw_rectangle(x + 702.0, 270.0, 10.0, 56.0, edge);
-    draw_rectangle(x + 702.0, 380.0, 10.0, 90.0, edge);
-    draw::disc(x + 780.0, 260.0, 9.0, Color::from_hex(0xE08E9B));
-    draw::disc(x + 812.0, 285.0, 9.0, Color::from_hex(0xE0B25E));
-    draw_rectangle(x + 760.0, 400.0, 56.0, 68.0, CREAM);
-    draw::disc(x + 788.0, 402.0, 6.0, Color::from_hex(0x8C7BC0));
-}
-
+/// Fairy lights that take turns to glow.
 pub fn bedroom(x: f32, clock: f32) {
-    let trim = Color::from_hex(0xFBE6EC);
-    let deep = Color::from_hex(0xB56F8B);
-
-    // Fairy lights that take turns to glow.
-    let mut last = vec2(x, 60.0);
-    for i in 1..=18_u8 {
-        let part = f32::from(i) / 6.0;
-        let sag = (part.fract() * std::f32::consts::PI).sin() * 46.0;
-        let at = vec2(x + f32::from(i) * SPAN / 18.0, 60.0 + sag);
-        draw::line(last.x, last.y, at.x, at.y, 3.0, deep);
-        let lit = (clock * 1.6) as u32 % 3 == u32::from(i) % 3;
-        let glow = if lit { 0xFFE9A8 } else { 0xF0B888 };
-        draw::disc(
-            at.x,
-            at.y + 7.0,
-            if lit { 9.0 } else { 7.0 },
-            Color::from_hex(glow),
-        );
-        last = at;
+    const LIGHTS: u8 = 20;
+    let place = |i: u8| {
+        let part = f32::from(i) / 5.0;
+        let sag = (part.fract() * PI).sin() * 40.0;
+        vec2(x + f32::from(i) * 60.0, 22.0 + sag)
+    };
+    let wire = Color::from_hex(0x8C4F70);
+    for i in 0..LIGHTS {
+        let (at, next) = (place(i), place(i + 1));
+        draw::line(at.x, at.y, next.x, next.y, 3.0, wire);
     }
-
-    window(x + 70.0, 170.0, Color::from_hex(0x8D6BB0), trim, |x, y| {
-        draw_rectangle(x, y + 150.0, 240.0, 80.0, Color::from_hex(0xC884B0));
-        draw_rectangle(x, y + 220.0, 240.0, 70.0, Color::from_hex(0xF2AE9C));
-        draw::disc(x + 70.0, y + 60.0, 22.0, palette::PAPER);
-    });
-    // Curtains.
-    for left in [x + 40.0, x + 280.0] {
-        draw_rectangle(left, 146.0, 60.0, 350.0, Color::from_hex(0xC97F9C));
-        draw_rectangle(left + 14.0, 146.0, 10.0, 350.0, Color::from_hex(0xD793A9));
-        draw_rectangle(left + 38.0, 146.0, 10.0, 350.0, Color::from_hex(0xD793A9));
-    }
-    draw_rectangle(x + 24.0, 138.0, 332.0, 12.0, trim);
-
-    // A poster over the bed.
-    draw_rectangle(x + 560.0, 180.0, 130.0, 160.0, trim);
-    draw_rectangle(x + 568.0, 188.0, 114.0, 144.0, Color::from_hex(0x9C7CC2));
-    let star = vec2(x + 625.0, 262.0);
-    for i in 0..5_u8 {
-        let point = Vec2::from_angle((f32::from(i) * 72.0 - 90.0).to_radians());
-        let side = point.perp() * 15.0;
-        let yellow = Color::from_hex(0xFFD98A);
-        draw::shape(&[star + point * 42.0, star + side, star - side], yellow);
-    }
-
-    draw::panel(Rect::new(x + 430.0, 400.0, 60.0, 260.0), 24.0, deep);
-    draw::panel(
-        Rect::new(x + 470.0, 500.0, 390.0, 160.0),
-        26.0,
-        Color::from_hex(0x9C7CC2),
-    );
-    draw::panel(Rect::new(x + 480.0, 468.0, 120.0, 56.0), 24.0, trim);
-    for i in 0..5_u8 {
-        draw::disc(
-            x + 640.0 + f32::from(i) * 46.0,
-            552.0,
-            9.0,
-            Color::from_hex(0xB79BDA),
-        );
+    for i in 0..LIGHTS {
+        let at = place(i) + vec2(0.0, 8.0);
+        let glow = 0.5 + 0.5 * (clock * 2.2 + f32::from(i % 3) * TAU / 3.0).sin();
+        let warm = Color::from_hex(0xFFE9A8);
+        draw::glow(at.x, at.y, 30.0, warm.with_alpha(glow * 0.7));
+        let lamp = draw::mix(Color::from_hex(0xE8A878), warm, glow);
+        draw::disc(at.x, at.y, 7.0 + glow, lamp);
     }
 }
 
+/// Blinking machines, scrolling code and a wandering line.
 pub fn workshop(x: f32, clock: f32) {
-    let trim = Color::from_hex(0xDCE6F4);
-    let metal = Color::from_hex(0x566C93);
-    let dark = Color::from_hex(0x3E5075);
-
-    // A rack of machines with blinking lights.
-    draw::panel(Rect::new(x + 60.0, 130.0, 220.0, 520.0), 12.0, metal);
     for shelf in 0..7_u8 {
-        let top = 150.0 + f32::from(shelf) * 64.0;
-        draw_rectangle(x + 76.0, top, 188.0, 50.0, dark);
+        let y = 160.0 + f32::from(shelf) * 66.0;
         for light in 0..4_u8 {
             let beat = clock * (1.3 + f32::from(light) * 0.4) + f32::from(shelf) * 0.7;
-            let colour = match (beat.fract() < 0.6, light % 2) {
-                (false, _) => 0x5C719A,
-                (true, 0) => 0x8BE0A4,
-                (true, _) => 0xF2C46D,
-            };
-            draw::disc(
-                x + 94.0 + f32::from(light) * 20.0,
-                top + 25.0,
-                5.0,
-                Color::from_hex(colour),
-            );
-        }
-        for vent in 0..5_u8 {
-            draw_rectangle(
-                x + 186.0 + f32::from(vent) * 14.0,
-                top + 12.0,
-                6.0,
-                26.0,
-                metal,
-            );
-        }
-    }
-
-    // Tools on a pegboard.
-    draw_rectangle(x + 350.0, 100.0, 470.0, 170.0, trim);
-    draw_rectangle(x + 360.0, 110.0, 450.0, 150.0, Color::from_hex(0xB9C8E0));
-    draw_rectangle(x + 392.0, 130.0, 12.0, 100.0, Color::from_hex(0xD98F77));
-    draw_rectangle(x + 394.0, 130.0, 8.0, 50.0, metal);
-    draw::disc(x + 460.0, 150.0, 20.0, metal);
-    draw::disc(x + 460.0, 146.0, 9.0, Color::from_hex(0xB9C8E0));
-    draw_rectangle(x + 453.0, 160.0, 14.0, 78.0, metal);
-    draw::ring(x + 550.0, 180.0, 38.0, 9.0, Color::from_hex(0x9C7CC2));
-    draw_rectangle(x + 640.0, 134.0, 70.0, 26.0, metal);
-    draw_rectangle(x + 668.0, 150.0, 14.0, 88.0, Color::from_hex(0xE0B25E));
-    draw_rectangle(x + 750.0, 130.0, 14.0, 110.0, Color::from_hex(0x7DB5A6));
-
-    // Two screens: scrolling code and a wandering line.
-    for left in [x + 350.0, x + 600.0] {
-        draw::panel(Rect::new(left, 340.0, 220.0, 150.0), 12.0, dark);
-        draw_rectangle(left + 12.0, 352.0, 196.0, 120.0, NIGHT);
-        draw_rectangle(left + 98.0, 490.0, 24.0, 40.0, dark);
-        draw_rectangle(left + 60.0, 524.0, 100.0, 12.0, dark);
-    }
-    for line in 0..6_u8 {
-        let number = f32::from(line) + (clock * 1.5).floor();
-        let long = 50.0 + (number * 37.0) % 110.0;
-        let shades = [0x8BE0A4, 0xC7A6F0, 0xF2C46D];
-        let shade = Color::from_hex(shades[number as usize % shades.len()]);
-        draw_rectangle(x + 374.0, 364.0 + f32::from(line) * 17.0, long, 7.0, shade);
-    }
-    for i in 0..16_u8 {
-        let height = |i: f32| 412.0 + ((i * 0.7 + clock * 2.0).sin() + (i * 0.33).cos()) * 20.0;
-        let (i, step) = (f32::from(i), 11.5);
-        let left = x + 618.0 + i * step;
-        draw::line(
-            left,
-            height(i),
-            left + step,
-            height(i + 1.0),
-            4.0,
-            Color::from_hex(0x7FD3E8),
-        );
-    }
-}
-
-pub fn plant_room(x: f32, clock: f32) {
-    let trim = Color::from_hex(0xF7F6E4);
-    // Pale, so that Dusty and the wool stand out.
-    let leaf = Color::from_hex(0x9FC483);
-    let deep = Color::from_hex(0x8DB574);
-    let clay = Color::from_hex(0xD9AC8A);
-    let shade = Color::from_hex(0xCB9A78);
-
-    for left in [x + 40.0, x + 330.0] {
-        window(left, 90.0, Color::from_hex(0xC4E8F7), trim, |x, y| {
-            cloud(x + 40.0 + drift(clock), y + 66.0);
-            hill(x, y + 290.0, Color::from_hex(0xA2CF83));
-        });
-    }
-
-    // Hanging baskets that sway a little.
-    for (dx, drop) in [(300.0, 150.0), (680.0, 120.0), (840.0, 200.0)] {
-        let sway = (clock * 1.1 + dx).sin() * 5.0;
-        let at = vec2(x + dx + sway, drop);
-        draw::line(x + dx, -40.0, at.x, at.y, 4.0, trim);
-        for side in [-1.0, -0.4, 0.4, 1.0] {
-            for i in 0..4_u8 {
-                let down = f32::from(i);
-                let out = side * (20.0 + down * 7.0);
-                draw::disc(
-                    at.x + out,
-                    at.y + 12.0 + down * 20.0,
-                    13.0 - down * 1.5,
-                    leaf,
-                );
+            if beat.fract() < 0.6 {
+                let shades = [0x8BE0A4, 0xF2C46D];
+                let shade = Color::from_hex(shades[usize::from(light % 2)]);
+                let x = x + 98.0 + f32::from(light) * 20.0;
+                draw::disc(x, y, 5.0, shade);
             }
         }
-        // A round bowl with a rim.
-        draw::oval(at.x, at.y - 2.0, 32.0, 34.0, 0.0, shade);
-        draw::oval(at.x - 3.0, at.y - 4.0, 27.0, 30.0, 0.0, clay);
-        draw::panel(Rect::new(at.x - 36.0, at.y - 22.0, 72.0, 13.0), 6.0, clay);
     }
-
-    // Tall plants in pots.
-    for (dx, tall) in [(640.0, 210.0), (790.0, 150.0)] {
-        let base = vec2(x + dx, 560.0);
-        for i in -3..=3_i8 {
-            let turn = f32::from(i) * 0.32 + (clock * 0.8 + dx).sin() * 0.02;
-            let tip = base + vec2(turn.sin(), -turn.cos()) * tall;
-            let side = (tip - base).normalize().perp() * 18.0;
-            let middle = base.lerp(tip, 0.6);
-            let colour = if i % 2 == 0 { leaf } else { deep };
-            draw::shape(&[base, middle + side, tip, middle - side], colour);
-        }
-        draw_rectangle(base.x - 44.0, 540.0, 88.0, 22.0, clay);
-        draw_rectangle(base.x - 34.0, 560.0, 68.0, 60.0, shade);
+    for line in 0..7_u8 {
+        let number = f32::from(line) + (clock * 1.5).floor();
+        let indent = (number * 13.0) % 3.0 * 14.0;
+        let long = 46.0 + (number * 37.0) % 100.0;
+        let shades = [0x8BE0A4, 0xC7A6F0, 0xF2C46D, 0x7FD3E8];
+        let shade = Color::from_hex(shades[number as usize % shades.len()]);
+        let y = 341.0 + f32::from(line) * 16.0;
+        draw_rectangle(x + 414.0 + indent, y, long, 7.0, shade);
     }
+    let height = |i: f32| 394.0 + ((i * 0.7 + clock * 2.0).sin() + (i * 0.33).cos()) * 22.0;
+    let line = (0..=16_u8).map(|i| {
+        let at = vec2(x + 649.0 + f32::from(i) * 12.0, height(f32::from(i)));
+        (at - vec2(0.0, 2.5), at + vec2(0.0, 2.5))
+    });
+    draw::band(&line.collect::<Vec<_>>(), Color::from_hex(0x7FD3E8));
 }
 
+/// A butterfly that has found the flowers.
+pub fn plant_room(x: f32, clock: f32) {
+    let at = vec2(
+        x + 880.0 + (clock * 0.37).sin() * 190.0,
+        110.0 + (clock * 0.9).sin() * 30.0 + (clock * 0.31).cos() * 24.0,
+    );
+    // Its wings close and open.
+    let open = 0.25 + 0.75 * (clock * 11.0).sin().abs();
+    for side in [-1.0, 1.0] {
+        let wing = |dx: f32, dy: f32, wide: f32, tall: f32, colour: u32| {
+            let x = at.x + side * dx * open;
+            draw::oval(
+                x,
+                at.y + dy,
+                wide * open,
+                tall,
+                0.0,
+                Color::from_hex(colour),
+            );
+        };
+        wing(10.0, -5.0, 10.0, 11.0, 0xF6B48A);
+        wing(8.0, 8.0, 7.0, 8.0, 0xF6C4D2);
+    }
+    draw::oval(at.x, at.y, 2.5, 10.0, 0.0, Color::from_hex(0x7A5069));
+}
+
+/// The old lantern flickers.
 pub fn attic(x: f32, clock: f32) {
-    let trim = Color::from_hex(0xF3DDBE);
-    let beam = Color::from_hex(0x9A6B43);
-
-    // A round window with the sun going down.
-    let middle = vec2(x + 230.0, 230.0);
-    draw::poly(middle.x, middle.y, 48, 132.0, 0.0, trim);
-    draw::poly(
-        middle.x,
-        middle.y,
-        48,
-        116.0,
-        0.0,
-        Color::from_hex(0xF58F6B),
-    );
-    draw::poly(
-        middle.x,
-        middle.y + 8.0,
-        40,
-        46.0,
-        0.0,
-        Color::from_hex(0xFFD98A),
-    );
-    let ground = (0..=24_u8).map(|i| {
-        let turn = f32::from(i) / 24.0 * std::f32::consts::PI;
-        middle + Vec2::from_angle(turn) * 116.0
-    });
-    let dusk = Color::from_hex(0xB9617A);
-    draw::shape(&ground.collect::<Vec<_>>(), dusk);
-    draw_rectangle(middle.x - 5.0, middle.y - 118.0, 10.0, 236.0, trim);
-    draw_rectangle(middle.x - 118.0, middle.y - 5.0, 236.0, 10.0, trim);
-
-    // Roof beams.
-    draw_rectangle(x - 1.0, -40.0, SPAN + 2.0, 74.0, beam);
-    for left in [x + 420.0, x + 850.0] {
-        draw_rectangle(left, 0.0, 34.0, 620.0, beam);
-        for side in [-1.0, 1.0] {
-            let foot = vec2(left + 17.0, 150.0);
-            draw::line(foot.x, foot.y, foot.x + side * 110.0, 30.0, 24.0, beam);
-        }
-    }
-
-    // A bare bulb on a wire.
-    let bulb = vec2(x + 640.0 + (clock * 0.9).sin() * 7.0, 150.0);
-    draw::line(x + 640.0, 30.0, bulb.x, bulb.y, 4.0, beam);
-    draw::disc(bulb.x, bulb.y + 14.0, 18.0, Color::from_hex(0xFFE9A8));
-
-    // Boxes, stacked and labelled.
-    for (dx, y, wide, tall) in [
-        (500.0, 470.0, 170.0, 150.0),
-        (690.0, 510.0, 140.0, 110.0),
-        (535.0, 360.0, 120.0, 110.0),
-    ] {
-        draw_rectangle(x + dx, y, wide, tall, Color::from_hex(0xC08A5A));
-        draw_rectangle(x + dx, y, wide, 14.0, Color::from_hex(0xAF7A4C));
-        draw_rectangle(x + dx + wide / 2.0 - 12.0, y, 24.0, tall * 0.4, trim);
-    }
-    draw::heart(x + 595.0, 440.0, 11.0, palette::PAPER);
-
-    // A trunk under the window.
-    draw::panel(
-        Rect::new(x + 110.0, 480.0, 240.0, 150.0),
-        24.0,
-        Color::from_hex(0x8C5E55),
-    );
-    draw_rectangle(x + 110.0, 530.0, 240.0, 12.0, Color::from_hex(0xE0B25E));
-    draw_rectangle(x + 216.0, 520.0, 28.0, 34.0, Color::from_hex(0xE0B25E));
+    let flicker = (clock * 7.0).sin() * 0.4 + (clock * 12.7).sin() * 0.3;
+    let warm = Color::from_hex(0xFFE0A0);
+    draw::glow(x + 732.0, 206.0, 70.0 + flicker * 5.0, warm.with_alpha(0.6));
 }
 
 #[cfg(test)]
@@ -426,17 +142,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn light_falls_from_a_sunny_window_but_not_at_night() {
-        assert!(daylight(Color::from_hex(0xC4E8F7)) > 0.2);
-        assert_eq!(daylight(NIGHT), 0.0);
-    }
-
-    #[test]
-    fn clouds_drift_without_ever_jumping() {
-        let mut last = drift(0.0);
-        for frame in 1..60 * 600 {
-            let now = drift(frame as f32 / 60.0);
-            assert!((now - last).abs() < 0.1 && (0.0..=110.0).contains(&now));
+    fn neighbours_do_not_swing_together_and_nothing_jumps() {
+        assert!((swing(1.0, 3.0) - swing(1.0, 4.0)).abs() > 0.01);
+        // Rounding of where it hangs must not matter.
+        assert_eq!(swing(1.0, 3.0001), swing(1.0, 2.9999));
+        let mut last = swing(0.0, 0.0);
+        for frame in 1..3600 {
+            let now = swing(frame as f32 / 60.0, 0.0);
+            assert!((now - last).abs() < 0.002);
             last = now;
         }
     }

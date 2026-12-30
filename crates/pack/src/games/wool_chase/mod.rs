@@ -13,14 +13,14 @@ use kit::cast::{Actor, Dusty, Ruby, Trophy};
 use kit::draw::Bend;
 use kit::input::{Action, held, pressed};
 use kit::{
-    Align, Badge, End, Game, GameInfo, Ground, HEIGHT, Kit, STEP, Sound, Start, WIDTH, draw,
-    palette,
+    Align, Badge, End, Game, GameInfo, Ground, HEIGHT, Kit, Points, STEP, Sound, Start, WIDTH,
+    draw, palette,
 };
 use level::{Kind, Surface};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
-use rooms::Rooms;
-use sim::{DUSTY_X, Event, Input, Sim, TOPSY, TURN};
+use rooms::{Rooms, Scene};
+use sim::{DUSTY_X, Event, Input, SMASH_POINTS, Sim, TOPSY, TREAT_POINTS, TURN};
 use std::f32::consts::PI;
 use things::{LEMON, Pictures};
 
@@ -112,6 +112,7 @@ const KEY_CHANCE: f32 = 0.05;
 struct WoolChase {
     sim: Sim,
     rooms: Rooms,
+    scenes: Vec<Scene>,
     /// Chance in what is heard, apart from the level so it cannot change it.
     rng: RandGenerator,
     input: Input,
@@ -123,6 +124,9 @@ struct WoolChase {
     spring: Spring,
     /// Seconds until Ruby is gone again.
     ruby_left: f32,
+    points: Points,
+    /// Seconds since the wool was last worth more.
+    worth_more: f32,
 }
 
 impl WoolChase {
@@ -132,6 +136,7 @@ impl WoolChase {
         WoolChase {
             sim: Sim::new(start),
             rooms: Rooms::new(start.seed),
+            scenes: rooms::scenes(),
             rng,
             input: Input::default(),
             dusty: Actor::load(),
@@ -140,6 +145,8 @@ impl WoolChase {
             clock: 0.0,
             spring: Spring::new(),
             ruby_left: 0.0,
+            points: Points::default(),
+            worth_more: f32::MAX,
         }
     }
 
@@ -214,6 +221,7 @@ impl Game for WoolChase {
 
     fn step(&mut self, kit: &mut Kit) {
         let before = self.sim.travelled;
+        let worth = self.sim.multiplier();
         self.input.soft = self
             .sim
             .desk()
@@ -226,6 +234,8 @@ impl Game for WoolChase {
         self.rooms.step(STEP, start, start + WIDTH);
         self.spring.step(STEP);
         self.ruby_left = (self.ruby_left - STEP).max(0.0);
+        self.points.step(STEP);
+        self.worth_more += STEP;
         kit.bursts.step(STEP, self.sim.travelled - before);
 
         let ground = underfoot(&self.sim, &self.rooms);
@@ -233,6 +243,12 @@ impl Game for WoolChase {
             && dusty::paws_land(before, self.sim.travelled)
         {
             kit.sounds.play(paw_sound(ground, &self.rng));
+            kit.bursts
+                .puff(vec2(DUSTY_X - 20.0, self.sim.y), 2, 60.0, FRAME);
+        }
+
+        if self.sim.multiplier() > worth {
+            self.worth_more = 0.0;
         }
 
         let paws = vec2(DUSTY_X, self.sim.y);
@@ -241,11 +257,12 @@ impl Game for WoolChase {
                 Event::Jump => {
                     self.spring.jump();
                     kit.sounds.play(Sound::Jump);
-                    kit.bursts.throw(paws, 6, 160.0, FRAME);
+                    kit.bursts.puff(paws, 6, 110.0, FRAME);
                 }
                 Event::AirJump => {
                     self.spring.jump();
                     kit.sounds.play(Sound::AirJump);
+                    kit.bursts.ring(paws, 58.0, palette::PAPER);
                     kit.bursts.throw(paws, 12, 220.0, palette::GOLD);
                 }
                 Event::Land => {
@@ -254,22 +271,25 @@ impl Game for WoolChase {
                     if let Some(ground) = ground {
                         kit.sounds.play(paw_sound(ground, &self.rng));
                     }
-                    kit.bursts.throw(paws, 5, 130.0, FRAME);
+                    kit.bursts.puff(paws, 9, 170.0, FRAME);
                 }
                 Event::Rebound => {
                     self.spring.land();
                     kit.sounds.play(Sound::Spring);
-                    kit.bursts.throw(paws, 8, 180.0, FRAME);
+                    kit.bursts.puff(paws, 9, 170.0, FRAME);
                 }
                 Event::Pick { x, y, look } => {
                     let step = (self.sim.streak.saturating_sub(1) % 6) as u8;
                     kit.sounds.play(Sound::Pick(step));
                     let at = vec2(self.on_screen(x), y - 17.0);
-                    kit.bursts.throw(at, 7, 240.0, palette::yarn(look as usize));
+                    let colour = palette::yarn(look as usize);
+                    kit.bursts.ring(at, 46.0, colour);
+                    kit.bursts.throw(at, 7, 240.0, colour);
                 }
                 Event::Zoomies => {
                     kit.sounds.play(Sound::Power);
                     kit.screen.shake(8.0);
+                    kit.bursts.ring(paws, 210.0, palette::GOLD);
                     kit.bursts.throw(paws, 30, 420.0, palette::LEAF);
                 }
                 Event::Treats => {
@@ -279,7 +299,9 @@ impl Game for WoolChase {
                 Event::Munch { x, y } => {
                     kit.sounds.play(Sound::Power);
                     let at = vec2(self.on_screen(x), y - 30.0);
+                    kit.bursts.ring(at, 260.0, palette::GOLD);
                     kit.bursts.throw(at, 30, 420.0, palette::GOLD);
+                    self.points.add_score(at, TREAT_POINTS);
                 }
                 Event::Yuck => {
                     kit.sounds.play(Sound::Yuck);
@@ -290,6 +312,7 @@ impl Game for WoolChase {
                     kit.screen.shake(10.0);
                     let at = vec2(self.on_screen(x), y - 30.0);
                     kit.bursts.throw(at, 24, 520.0, palette::CORAL);
+                    self.points.add_score(at, SMASH_POINTS);
                 }
                 Event::Bump { kind } => {
                     kit.sounds.play(knock(kind));
@@ -309,7 +332,7 @@ impl Game for WoolChase {
         let start = self.sim.travelled - DUSTY_X;
         // The status stays the right way up.
         kit.screen.tumble(self.tall(), || {
-            self.rooms.draw(kit, start, self.clock);
+            self.rooms.draw(kit, &self.scenes, start, self.clock);
             for surface in &self.sim.level.surfaces {
                 let left = self.on_screen(surface.start);
                 if left < WIDTH + 40.0 {
@@ -324,11 +347,15 @@ impl Game for WoolChase {
                     things::draw(thing, x, &self.pictures, self.clock);
                 }
             }
+            if self.sim.zoomies > 0.0 {
+                draw_wind(self.clock);
+            }
             dusty::draw(&self.dusty, &self.sim, &self.spring);
             kit.screen.opaque(|| kit.bursts.draw());
+            self.points.draw(&kit.screen);
         });
         self.draw_ruby(kit);
-        panels::draw_status(kit, &self.sim);
+        panels::draw_status(kit, &self.sim, &self.pictures, self.clock, self.worth_more);
     }
 
     fn score(&self) -> u32 {
@@ -349,6 +376,23 @@ impl Game for WoolChase {
         } else {
             self.sim.over().then_some(End::Lost)
         }
+    }
+}
+
+/// Streaks of wind that rush past while she has the zoomies.
+fn draw_wind(clock: f32) {
+    const STREAKS: u8 = 12;
+    for i in 0..STREAKS {
+        let i = f32::from(i);
+        let long = 160.0 + (i * 67.0) % 140.0;
+        let gone = clock * (2300.0 + (i * 131.0) % 700.0) + i * 613.0;
+        let x = WIDTH - gone.rem_euclid(WIDTH + long * 2.0) + long;
+        let y = 128.0 + (i * 149.0) % (HEIGHT - 250.0);
+        let (right, low) = (x + long, y + 4.0);
+        // Bright at the front, on the left, and fading out behind.
+        let corners = [vec2(x, low), vec2(x, y), vec2(right, y), vec2(right, low)];
+        let white = palette::PAPER;
+        draw::blend(corners, white.with_alpha(0.6), white.with_alpha(0.0));
     }
 }
 

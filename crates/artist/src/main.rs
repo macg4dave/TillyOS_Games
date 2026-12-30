@@ -1,6 +1,6 @@
 //! Draws props for the games, and makes the mascots' poses.
 //!
-//! `cargo run -p artist -- target/art` writes the wool, the ball, Dusty's trophy, the
+//! `cargo run -p artist -- target/art` writes the rooms, the wool, the ball, Dusty's trophy, the
 //! big fish, the cat clock, the props and the app icon to `assets`, and larger check
 //! pictures to the folder given.
 //!
@@ -17,6 +17,7 @@ mod cut;
 mod household;
 mod icon;
 mod prizes;
+mod rooms;
 mod spinner;
 mod wool;
 
@@ -41,7 +42,8 @@ fn repository(path: &str) -> PathBuf {
 }
 
 fn stills() -> impl Iterator<Item = canvas::Still> {
-    prizes::ALL.into_iter().chain(household::ALL)
+    let prizes = prizes::ALL.into_iter().chain(household::ALL);
+    prizes.chain(rooms::HANGING)
 }
 
 /// Every picture drawn from code, with where it goes in `assets/pictures`.
@@ -51,8 +53,20 @@ fn props() -> Result<Vec<(String, Pixmap)>, Failure> {
         let frames = spinner::frames(draw, SPINNER_FRAME)?;
         props.push((format!("{name}.png"), sheet(&[frames], Color::TRANSPARENT)?));
     }
-    for still in stills() {
-        props.push((still.file.to_owned(), still.paint()?));
+    // The rooms are large and full of soft shadows, so all are painted at once.
+    let painted = std::thread::scope(|scope| {
+        let stills = stills().chain(rooms::SCENES).map(|still| {
+            scope.spawn(move || {
+                let picture = still.paint().map_err(|error| error.to_string());
+                (still.file.to_owned(), picture)
+            })
+        });
+        let painters: Vec<_> = stills.collect();
+        let painted = painters.into_iter().map(|painter| painter.join());
+        painted.collect::<Result<Vec<_>, _>>()
+    });
+    for (file, picture) in painted.map_err(|_| "a painter gave up")? {
+        props.push((file, picture?));
     }
     Ok(props)
 }

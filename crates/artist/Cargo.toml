@@ -1,6 +1,6 @@
 [package]
 name = "artist"
-description = "Draws the wool, prizes and app icon, and makes the poses of the cats"
+description = "Paints rooms, draws the wool, prizes and app icon, and makes the poses of the cats"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

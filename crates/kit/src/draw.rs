@@ -10,6 +10,25 @@ pub fn picture(png: &[u8]) -> Texture2D {
     texture
 }
 
+/// Loads several embedded PNGs at once, on as many processors as there are.
+/// Large ones take long enough to notice one after another.
+pub fn pictures(pngs: &[&[u8]]) -> Vec<Texture2D> {
+    let read = |png| Image::from_file_with_format(png, Some(ImageFormat::Png)).ok();
+    let images = std::thread::scope(|scope| {
+        let readers: Vec<_> = pngs.iter().map(|png| scope.spawn(|| read(png))).collect();
+        let images = readers
+            .into_iter()
+            .map(|reader| reader.join().ok().flatten());
+        images.collect::<Vec<_>>()
+    });
+    let textures = images.into_iter().map(|image| {
+        let texture = image.map_or_else(Texture2D::empty, |image| Texture2D::from_image(&image));
+        texture.set_filter(FilterMode::Linear);
+        texture
+    });
+    textures.collect()
+}
+
 /// How to bend a picture, to give a still pose some life.
 #[derive(Clone, Copy)]
 pub struct Bend {
@@ -125,13 +144,14 @@ fn outward(points: &[Vec2]) -> Vec<Vec2> {
         .collect()
 }
 
-/// Draws triangles between points, each as solid as it says.
-fn mesh(points: impl Iterator<Item = (Vec2, f32)>, indices: Vec<u16>, colour: Color) {
+fn faded(colour: Color, solid: f32) -> Color {
+    colour.with_alpha(colour.a * solid)
+}
+
+/// Draws triangles between points, each in its own colour.
+fn mesh(points: impl Iterator<Item = (Vec2, Color)>, indices: Vec<u16>) {
     let vertices = points
-        .map(|(at, solid)| {
-            let colour = colour.with_alpha(colour.a * solid);
-            Vertex::new(at.x, at.y, 0.0, 0.0, 0.0, colour)
-        })
+        .map(|(at, colour)| Vertex::new(at.x, at.y, 0.0, 0.0, 0.0, colour))
         .collect();
     draw_mesh(&Mesh {
         vertices,
@@ -143,10 +163,16 @@ fn mesh(points: impl Iterator<Item = (Vec2, f32)>, indices: Vec<u16>, colour: Co
 /// Draws a shape without dents and with smooth edges, from the points around
 /// it. The edges are only smooth outside `Screen::opaque`.
 pub fn shape(points: &[Vec2], colour: Color) {
+    fill(points, |_| colour);
+}
+
+/// Draws a shape in the colour given for each of its points.
+fn fill(points: &[Vec2], colour: impl Fn(Vec2) -> Color) {
     let out = outward(points);
+    let colour = &colour;
     let edge = |far: f32, solid: f32| {
         let pairs = points.iter().zip(&out);
-        pairs.map(move |(point, out)| (*point + *out * far, solid))
+        pairs.map(move |(point, out)| (*point + *out * far, faded(colour(*point), solid)))
     };
     let count = points.len() as u16;
     let fan = (2..count).flat_map(|at| [0, at - 1, at]);
@@ -155,8 +181,7 @@ pub fn shape(points: &[Vec2], colour: Color) {
         [at, next, at + count, next, next + count, at + count]
     });
     let indices = fan.chain(rim).collect();
-    let all = edge(-FADE / 2.0, 1.0).chain(edge(FADE / 2.0, 0.0));
-    mesh(all, indices, colour);
+    mesh(edge(-FADE / 2.0, 1.0).chain(edge(FADE / 2.0, 0.0)), indices);
 }
 
 /// Draws a band from its left and right edge at each point along it. Its sides
@@ -178,7 +203,8 @@ pub fn band(edges: &[(Vec2, Vec2)], colour: Color) {
             [at, at + 1, at + 4, at + 1, at + 5, at + 4]
         })
     });
-    mesh(points, indices.collect(), colour);
+    let points = points.map(|(at, solid)| (at, faded(colour, solid)));
+    mesh(points, indices.collect());
 }
 
 /// A straight line with smooth sides.
@@ -239,16 +265,8 @@ pub fn mix(a: Color, b: Color, amount: f32) -> Color {
 /// Fills a shape with four corners, the first two in one colour and the others
 /// in another, blending in between. Goes round from the top left.
 pub fn blend(corners: [Vec2; 4], top: Color, bottom: Color) {
-    let vertices = corners
-        .into_iter()
-        .zip([top, top, bottom, bottom])
-        .map(|(at, colour)| Vertex::new(at.x, at.y, 0.0, 0.0, 0.0, colour))
-        .collect();
-    draw_mesh(&Mesh {
-        vertices,
-        indices: vec![0, 1, 2, 0, 2, 3],
-        texture: None,
-    });
+    let points = corners.into_iter().zip([top, top, bottom, bottom]);
+    mesh(points, vec![0, 1, 2, 0, 2, 3]);
 }
 
 /// How big and dark a shadow still is, for someone this far above the ground.
@@ -256,14 +274,12 @@ fn nearness(height: f32) -> f32 {
     1.0 / (1.0 + height.max(0.0) / 130.0)
 }
 
-/// A soft shadow on the ground at `feet`, for someone `height` above it. Draw
-/// it first. It is see-through, so it must stay small.
-pub fn shadow(feet: Vec2, wide: f32, height: f32) {
+/// An oval that fades out towards its edge, `reach` wide and tall from its
+/// middle. It is see-through, so it must stay small.
+fn pool(middle: Vec2, reach: Vec2, colour: Color, inside: f32) {
     const SIDES: u16 = 28;
-    let near = nearness(height);
-    let reach = vec2(wide / 2.0, wide * 0.075) * near;
     let rim = |share: f32, solid: f32| {
-        around(SIDES, 0.0).map(move |way| (feet + way * reach * share, solid))
+        around(SIDES, 0.0).map(move |way| (middle + way * reach * share, solid))
     };
     let indices = (0..SIDES).flat_map(|at| {
         let next = (at + 1) % SIDES;
@@ -273,24 +289,34 @@ pub fn shadow(feet: Vec2, wide: f32, height: f32) {
             0, inner, inner_next, inner, outer, inner_next, inner_next, outer, outer_next,
         ]
     });
-    let points = [(feet, 1.0)].into_iter();
-    let points = points.chain(rim(0.6, 0.8)).chain(rim(1.0, 0.0));
-    mesh(
-        points,
-        indices.collect(),
-        palette::INK.with_alpha(0.42 * near),
-    );
+    let points = [(middle, 1.0)].into_iter();
+    let points = points.chain(rim(0.6, inside)).chain(rim(1.0, 0.0));
+    let points = points.map(|(at, solid)| (at, faded(colour, solid)));
+    mesh(points, indices.collect());
 }
 
-/// A heart about twice `size` wide.
+/// A soft shadow on the ground at `feet`, for someone `height` above it. Draw
+/// it first.
+pub fn shadow(feet: Vec2, wide: f32, height: f32) {
+    let near = nearness(height);
+    let reach = vec2(wide / 2.0, wide * 0.075) * near;
+    pool(feet, reach, palette::INK.with_alpha(0.42 * near), 0.8);
+}
+
+/// A soft round light.
+pub fn glow(x: f32, y: f32, reach: f32, colour: Color) {
+    pool(vec2(x, y), Vec2::splat(reach), colour, 0.3);
+}
+
+/// A heart about twice `size` wide: a square on its tip, and two discs as wide
+/// as its sides.
 pub fn heart(x: f32, y: f32, size: f32, colour: Color) {
-    let bump = size * 0.5;
-    for side in [-1.0, 1.0] {
-        disc(x + side * bump * 0.9, y - bump * 0.4, bump * 1.05, colour);
+    let (reach, y) = (size * 0.8, y + size * 0.1);
+    for side in [-0.5, 0.5] {
+        let round = reach * std::f32::consts::FRAC_1_SQRT_2;
+        disc(x + side * reach, y - reach / 2.0, round, colour);
     }
-    let low = std::f32::consts::FRAC_PI_4.sin() * size;
-    let (left, right) = (vec2(x - size * 0.92, y), vec2(x + size * 0.92, y));
-    shape(&[left, right, vec2(x, y + low * 1.25)], colour);
+    poly(x, y, 4, reach, 0.0, colour);
 }
 
 /// A speech bubble. Its tail points `way`: right, or down.
@@ -312,9 +338,17 @@ pub fn bubble(area: Rect, way: Vec2) {
 
 /// A solid rectangle with rounded corners.
 pub fn panel(area: Rect, radius: f32, colour: Color) {
+    shaded(area, radius, colour, colour);
+}
+
+/// A solid rectangle with rounded corners that goes from one colour at the top to
+/// another at the bottom.
+pub fn shaded(area: Rect, radius: f32, top: Color, bottom: Color) {
     let Rect { x, y, w, h } = area;
     if radius <= 0.0 {
-        draw_rectangle(x, y, w, h, colour);
+        let (right, low) = (x + w, y + h);
+        let corners = [vec2(x, y), vec2(right, y), vec2(right, low), vec2(x, low)];
+        blend(corners, top, bottom);
         return;
     }
     const PARTS: u8 = 8;
@@ -333,7 +367,10 @@ pub fn panel(area: Rect, radius: f32, colour: Color) {
             middle + way * inside + out * radius
         })
     });
-    shape(&points.collect::<Vec<_>>(), colour);
+    let points = points.collect::<Vec<_>>();
+    fill(&points, |at| {
+        mix(top, bottom, ((at.y - y) / h).clamp(0.0, 1.0))
+    });
 }
 
 #[cfg(test)]

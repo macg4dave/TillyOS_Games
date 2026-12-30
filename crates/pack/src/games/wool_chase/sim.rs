@@ -17,7 +17,8 @@ pub const TOPSY: f32 = 6.0;
 pub const TURN: f32 = 0.4;
 /// Ruby hands out a big fish each time this many points go by.
 const TREAT_EVERY: u32 = 10_000;
-const TREAT_POINTS: u32 = 500;
+pub const TREAT_POINTS: u32 = 500;
+pub const SMASH_POINTS: u32 = 50;
 
 const GRAVITY: f32 = 2600.0;
 const JUMP: f32 = 980.0;
@@ -397,7 +398,7 @@ impl Sim {
                 }
                 _ if zoomies => {
                     self.smashed += 1;
-                    self.points += 50;
+                    self.points += SMASH_POINTS;
                     self.events.push(Event::Smash { kind, x, y });
                 }
                 Kind::Lemon => {

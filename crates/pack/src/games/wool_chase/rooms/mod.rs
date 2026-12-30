@@ -4,10 +4,11 @@ mod scenery;
 mod walls;
 
 use super::furniture::{Piece, Spot};
-use kit::{Ground, HEIGHT, Kit, WIDTH};
+use kit::{Ground, HEIGHT, Kit, WIDTH, draw, palette};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
 use walls::{ROOMS, Room};
+pub use walls::{Scene, scenes};
 
 /// Seconds in one room before the way into the next appears.
 const SHORTEST: f32 = 30.0;
@@ -122,28 +123,51 @@ impl Rooms {
     }
 
     /// `start` is where the left of the screen is in the level.
-    pub fn draw(&self, kit: &Kit, start: f32, clock: f32) {
-        let here = &ROOMS[self.index_at(start)];
+    pub fn draw(&self, kit: &Kit, scenes: &[Scene], start: f32, clock: f32) {
+        let show = |room: usize| {
+            if let Some(scene) = scenes.get(room) {
+                ROOMS[room].draw(scene, start, clock);
+            }
+        };
+        let here = self.index_at(start);
         let in_sight = -WALL_WIDTH..WIDTH + WALL_WIDTH;
         let doorway = self
             .doorways
             .iter()
             .find(|doorway| in_sight.contains(&(doorway.x - start)));
         let Some(doorway) = doorway else {
-            here.draw(start, clock);
+            show(here);
             return;
         };
-        let next = &ROOMS[doorway.room];
+        let (old, next) = (&ROOMS[here], &ROOMS[doorway.room]);
         let x = doorway.x - start;
-        kit.screen.between(0.0, x, || here.draw(start, clock));
-        kit.screen.between(x, WIDTH, || next.draw(start, clock));
+        kit.screen.between(0.0, x, || show(here));
+        kit.screen.between(x, WIDTH, || show(doorway.room));
 
-        // The end of the wall, trimmed in the colours of the rooms it parts.
+        // The end of the wall, trimmed in the colours of the rooms it parts, with
+        // light from the left and a shadow on the room beyond.
         let half = WALL_WIDTH / 2.0;
-        draw_rectangle(x - half, -40.0, WALL_WIDTH, HEIGHT + 80.0, here.trim);
-        draw_rectangle(x, -40.0, half, HEIGHT + 80.0, next.trim);
-        draw_rectangle(x - half + 14.0, -40.0, half - 14.0, HEIGHT + 80.0, here.low);
-        draw_rectangle(x, -40.0, half - 14.0, HEIGHT + 80.0, next.low);
+        let post = |x: f32, wide: f32, from: Color, to: Color| {
+            let (top, low) = (-40.0, HEIGHT + 40.0);
+            let (right, low_right) = (vec2(x + wide, top), vec2(x + wide, low));
+            draw::blend([vec2(x, low), vec2(x, top), right, low_right], from, to);
+        };
+        let shade = |colour: Color, dark: f32| draw::mix(colour, palette::INK, dark);
+        post(
+            x + half,
+            46.0,
+            palette::INK.with_alpha(0.34),
+            palette::INK.with_alpha(0.0),
+        );
+        post(x - half, 14.0, old.trim, shade(old.trim, 0.12));
+        post(x - half + 14.0, half - 14.0, old.low, shade(old.low, 0.12));
+        post(x, half - 14.0, shade(next.low, 0.12), shade(next.low, 0.3));
+        post(
+            x + half - 14.0,
+            14.0,
+            shade(next.trim, 0.12),
+            shade(next.trim, 0.3),
+        );
     }
 }
 

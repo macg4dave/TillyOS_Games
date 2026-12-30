@@ -29,6 +29,15 @@ impl Pictures {
             )),
         }
     }
+    fn standing(&self, prop: Prop, x: f32, y: f32) {
+        draw::shadow(vec2(x + 4.0, y + 3.0), 104.0, 0.0);
+        self.props.draw(prop, x, y);
+    }
+
+    /// A ball of wool around `middle`.
+    pub fn wool(&self, turn: f32, middle: Vec2, wide: f32, colour: Color) {
+        self.wool.draw(turn, middle, wide, colour);
+    }
 }
 
 /// Draws one standing at `x`, outlined like the mascots. `clock` is seconds of
@@ -41,10 +50,12 @@ pub fn draw(thing: &Thing, x: f32, pictures: &Pictures, clock: f32) {
             // Each ball starts its turn at a different point.
             let turn = clock / WOOL_TURN + (thing.look % 97) as f32 / 97.0;
             let colour = palette::yarn(thing.look as usize);
-            pictures.wool.draw(turn, vec2(x, y - 17.0), 50.0, colour);
+            pictures.wool(turn, vec2(x, y - 17.0), 50.0, colour);
         }
         Kind::Catnip => {
             let middle = y - 23.0 + bob;
+            let shine = 0.6 + (clock * 5.0).sin() * 0.15;
+            draw::glow(x, middle, 78.0, palette::GOLD.with_alpha(shine));
             draw::disc(x, middle, 32.0, palette::INK);
             draw::disc(x, middle, 28.0, palette::GOLD);
             for turn in [-0.9_f32, 0.0, 0.9] {
@@ -59,9 +70,9 @@ pub fn draw(thing: &Thing, x: f32, pictures: &Pictures, clock: f32) {
         Kind::Fish => {
             draw::standing(&pictures.fish, vec2(x, y + bob), 480.0, Bend::default());
         }
-        Kind::Plant => pictures.props.draw(Prop::Plant, x, y),
-        Kind::Mug => pictures.props.draw(Prop::Mug, x, y),
-        Kind::Books => pictures.props.draw(Prop::Books, x, y),
+        Kind::Plant => pictures.standing(Prop::Plant, x, y),
+        Kind::Mug => pictures.standing(Prop::Mug, x, y),
+        Kind::Books => pictures.standing(Prop::Books, x, y),
     }
 }
 

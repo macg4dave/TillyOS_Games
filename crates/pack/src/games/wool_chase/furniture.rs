@@ -35,11 +35,43 @@ const STEEL: Color = Color::from_hex(0xC9D3DE);
 const DARK_STEEL: Color = Color::from_hex(0x8593A6);
 const CREAM: Color = Color::from_hex(0xF6EBDD);
 
-/// An outlined box with rounded corners.
+/// An outlined box with rounded corners, lit from above, with a shine along its
+/// top edge.
 fn boxed(x: f32, y: f32, wide: f32, tall: f32, radius: f32, colour: Color) {
+    // What is out of sight must not stretch the shading.
+    let tall = tall.min(DOWN - y);
     let outside = Rect::new(x - LINE, y - LINE, wide + LINE * 2.0, tall + LINE * 2.0);
     draw::panel(outside, radius + LINE, palette::INK);
-    draw::panel(Rect::new(x, y, wide, tall), radius, colour);
+    let (light, dark) = (
+        draw::mix(colour, CREAM, 0.16),
+        draw::mix(colour, palette::INK, 0.26),
+    );
+    draw::shaded(Rect::new(x, y, wide, tall), radius, light, dark);
+    let shine = wide - radius * 1.6 - 6.0;
+    if shine > 12.0 && tall > 12.0 {
+        let x = x + (wide - shine) / 2.0;
+        draw_rectangle(x, y + 3.0, shine, 3.0, draw::mix(colour, CREAM, 0.5));
+    }
+}
+
+/// The shade below something that sticks out.
+fn shaded_below(x: f32, y: f32, wide: f32, deep: f32) {
+    let ink = palette::INK;
+    let area = [
+        vec2(x, y),
+        vec2(x + wide, y),
+        vec2(x + wide, y + deep),
+        vec2(x, y + deep),
+    ];
+    draw::blend(area, ink.with_alpha(0.45), ink.with_alpha(0.0));
+}
+
+fn knob(x: f32, y: f32, size: f32, colour: Color) {
+    draw::disc(x, y, size + 3.0, palette::INK);
+    draw::disc(x, y, size, draw::mix(colour, palette::INK, 0.2));
+    draw::disc(x - size * 0.12, y - size * 0.16, size * 0.78, colour);
+    let shine = draw::mix(colour, CREAM, 0.75);
+    draw::disc(x - size * 0.34, y - size * 0.38, size * 0.24, shine);
 }
 
 /// Splits a width into equal parts about this wide. Gives each part's left edge
@@ -56,7 +88,17 @@ fn wooden_top(spot: Spot, thick: f32) {
         left, top, wide, ..
     } = spot;
     boxed(left, top, wide, thick, 0.0, palette::DARK_WOOD);
-    draw_rectangle(left, top, wide, thick * 0.55, palette::WOOD);
+    // The top board, with some grain, over a darker front edge.
+    let deep = thick * 0.55;
+    let light = draw::mix(palette::WOOD, SHINE, 0.55);
+    draw::shaded(Rect::new(left, top, wide, deep), 0.0, light, palette::WOOD);
+    let grain = draw::mix(palette::WOOD, palette::DARK_WOOD, 0.6);
+    let (streaks, each) = parts(left, wide, 150.0);
+    for (i, x) in streaks.enumerate() {
+        let (from, long) = ((i * 7 % 5) as f32 * 0.1, 0.3 + (i % 3) as f32 * 0.1);
+        let y = top + deep * if i % 2 == 0 { 0.5 } else { 0.72 };
+        draw_rectangle(x + each * from, y, each * long, 1.5, grain);
+    }
     draw_rectangle(left, top, wide, 5.0, SHINE);
 }
 
@@ -87,18 +129,17 @@ pub fn sofa(spot: Spot) {
         ..
     } = spot;
     boxed(left, top, wide, DOWN - top, 20.0, fabric);
-    draw_rectangle(
-        left + 20.0,
-        top + 5.0,
-        wide - 40.0,
-        7.0,
-        draw::mix(fabric, CREAM, 0.45),
-    );
     let (cushions, each) = parts(left + 48.0, wide - 96.0, 190.0);
     for x in cushions {
         // A buttoned back cushion over a seat cushion.
         boxed(x + 4.0, top + 34.0, each - 8.0, 90.0, 18.0, fabric);
-        draw::disc(x + each / 2.0, top + 78.0, 6.0, shade);
+        draw::disc(
+            x + each / 2.0,
+            top + 78.0,
+            6.0,
+            draw::mix(shade, palette::INK, 0.3),
+        );
+        draw::disc(x + each / 2.0 - 1.0, top + 76.5, 4.5, shade);
         boxed(x + 2.0, top + 116.0, each - 4.0, 46.0, 16.0, shade);
     }
     boxed(
@@ -111,7 +152,13 @@ pub fn sofa(spot: Spot) {
     );
     for x in [left, left + wide - 54.0] {
         boxed(x, top + 78.0, 54.0, DOWN - top, 24.0, fabric);
-        draw::disc(x + 27.0, top + 106.0, 13.0, shade);
+        draw::disc(
+            x + 27.0,
+            top + 106.0,
+            14.0,
+            draw::mix(shade, palette::INK, 0.25),
+        );
+        draw::disc(x + 26.0, top + 104.0, 11.0, draw::mix(fabric, CREAM, 0.12));
     }
 }
 
@@ -141,7 +188,8 @@ pub fn bed(spot: Spot) {
         draw::disc(x + each / 2.0, top + 58.0, each / 2.0 + LINE, palette::INK);
         draw::disc(x + each / 2.0, top + 58.0, each / 2.0, fabric);
     }
-    draw_rectangle(covers, top + 8.0, across, 50.0, fabric);
+    let face = Rect::new(covers, top + 8.0, across, 50.0);
+    draw::shaded(face, 0.0, draw::mix(fabric, CREAM, 0.16), fabric);
     for x in parts(covers, across, 90.0).0 {
         draw::heart(x + 45.0, top + 34.0, 11.0, palette::PAPER);
     }
@@ -169,10 +217,10 @@ pub fn drawers(spot: Spot) {
             let y = top + 40.0 + f32::from(row) * 72.0;
             boxed(x + 8.0, y, each - 16.0, 56.0, 6.0, palette::WOOD);
             draw_rectangle(x + 14.0, y + 5.0, each - 28.0, 4.0, SHINE);
-            draw::disc(x + each / 2.0, y + 30.0, 10.0, palette::INK);
-            draw::disc(x + each / 2.0, y + 30.0, 7.0, fabric);
+            knob(x + each / 2.0, y + 30.0, 8.0, fabric);
         }
     }
+    shaded_below(left + 8.0, top + 26.0, wide - 16.0, 20.0);
     wooden_top(spot, 22.0);
 }
 
@@ -244,17 +292,18 @@ pub fn low_bookcase(spot: Spot) {
             if mix != 7 {
                 let tall = 56.0 + (mix % 5) as f32 * 7.0;
                 draw_rectangle(x, base - tall, each - 2.0, tall, palette::INK);
-                draw_rectangle(
-                    x + 2.0,
-                    base - tall + 2.0,
-                    each - 6.0,
-                    tall - 2.0,
-                    colours[mix % colours.len()],
+                let colour = colours[mix % colours.len()];
+                draw::shaded(
+                    Rect::new(x + 2.0, base - tall + 2.0, each - 6.0, tall - 2.0),
+                    0.0,
+                    draw::mix(colour, CREAM, 0.14),
+                    draw::mix(colour, palette::INK, 0.3),
                 );
                 draw_rectangle(x + 2.0, base - tall + 12.0, each - 6.0, 4.0, CREAM);
             }
         }
     }
+    shaded_below(left + 6.0, top + 26.0, wide - 12.0, 26.0);
     wooden_top(spot, 22.0);
 }
 
@@ -295,6 +344,7 @@ pub fn counter(spot: Spot) {
         };
         boxed(handle, top + 116.0, 8.0, 40.0, 4.0, CREAM);
     }
+    shaded_below(left + 6.0, top + 28.0, wide - 12.0, 20.0);
     worktop(spot);
 }
 
@@ -309,10 +359,9 @@ pub fn cooker(spot: Spot) {
     boxed(left + 4.0, top + 6.0, wide - 8.0, DOWN - top, 6.0, STEEL);
     let (ovens, each) = parts(left + 10.0, wide - 20.0, 300.0);
     for x in ovens {
-        for knob in 0..4_u8 {
-            let at = x + each * (f32::from(knob) + 1.0) / 5.0;
-            draw::disc(at, top + 48.0, 14.0, palette::INK);
-            draw::disc(at, top + 48.0, 10.0, fabric);
+        for i in 0..4_u8 {
+            let at = x + each * (f32::from(i) + 1.0) / 5.0;
+            knob(at, top + 48.0, 11.0, fabric);
             draw_rectangle(at - 2.0, top + 38.0, 4.0, 11.0, palette::PAPER);
         }
         boxed(x + 22.0, top + 88.0, each - 44.0, 10.0, 5.0, DARK_STEEL);
@@ -383,6 +432,7 @@ pub fn washer(spot: Spot) {
             draw::disc(at.x, at.y, 14.0, colour);
         }
     }
+    shaded_below(left + 4.0, top + 28.0, wide - 8.0, 20.0);
     worktop(spot);
 }
 
@@ -412,6 +462,7 @@ pub fn workbench(spot: Spot) {
         );
     }
     boxed(left + 30.0, top + 142.0, wide - 60.0, 16.0, 0.0, STEEL);
+    shaded_below(left + 16.0, top + 44.0, wide - 32.0, 22.0);
     wooden_top(spot, 40.0);
     for x in parts(left, wide, 130.0).0.skip(1) {
         draw::disc(x, top + 28.0, 4.0, palette::INK);
@@ -430,7 +481,8 @@ pub fn flight_case(spot: Spot) {
     boxed(left, top, wide, DOWN - top, 8.0, fabric);
     let (cases, each) = parts(left, wide, 260.0);
     for x in cases {
-        draw_rectangle(x + 14.0, top + 58.0, each - 28.0, DOWN - top, shade);
+        let front = Rect::new(x + 14.0, top + 58.0, each - 28.0, DOWN - top - 58.0);
+        draw::shaded(front, 0.0, shade, draw::mix(shade, palette::INK, 0.3));
         boxed(x + 1.0, top, 14.0, DOWN - top, 0.0, STEEL);
         boxed(x + each - 15.0, top, 14.0, DOWN - top, 0.0, STEEL);
         boxed(
@@ -550,7 +602,9 @@ pub fn trunk(spot: Spot) {
     } = spot;
     boxed(left, top, wide, DOWN - top, 16.0, fabric);
     draw_rectangle(left, top + 62.0, wide, 6.0, palette::INK);
-    draw_rectangle(left, top + 68.0, wide, DOWN - top, shade);
+    let front = Rect::new(left, top + 68.0, wide, DOWN - top - 68.0);
+    draw::shaded(front, 0.0, shade, draw::mix(shade, palette::INK, 0.3));
+    shaded_below(left, top + 68.0, wide, 18.0);
     let (trunks, each) = parts(left, wide, 320.0);
     for x in trunks {
         for strap in [0.18, 0.82] {
