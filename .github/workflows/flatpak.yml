@@ -44,7 +44,7 @@ jobs:
       - name: Install Flathub's builder
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends flatpak xauth xvfb
+          sudo apt-get install -y -qq --no-install-recommends flatpak libasound2-dev xauth xvfb
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
       - name: List the crates and pack this commit
