@@ -1,7 +1,8 @@
 name: Build and release
 # Builds, tests and installs the Debian 13 (trixie) packages for arm64 and
 # amd64, and plays each game for a moment. This is slow, so an ordinary push to
-# main gets only the Checks workflow. The release skill starts this one by hand,
+# main gets only the Checks workflow. It has the Flatpak workflow do the same for
+# the Flatpaks. The release skill starts this one by hand,
 # then pushes a v* tag, which also publishes the packages as a GitHub release.
 # The TillyOS APT archive is published from the TillyOS repository.
 on:
@@ -125,8 +126,13 @@ jobs:
             target/debian/notes.md
           if-no-files-found: error
 
+  # A pull request starts that workflow itself, if it changes the Flatpak.
+  flatpak:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/flatpak.yml
+
   release:
-    needs: build
+    needs: [build, flatpak]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
@@ -142,9 +148,16 @@ jobs:
           pattern: deb-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: flatpak-*
+          path: dist
+          merge-multiple: true
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*.deb
+          subject-path: |
+            dist/*.deb
+            dist/*.flatpak
       - name: Publish the GitHub release
         working-directory: dist
         env:
@@ -152,6 +165,6 @@ jobs:
           # There is no checkout here to tell gh which repository to use.
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum -- *.deb >SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" ./*.deb SHA256SUMS \
+          sha256sum -- *.deb *.flatpak >SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./*.deb ./*.flatpak SHA256SUMS \
             --verify-tag --title "TillyOS Game Pack ${GITHUB_REF_NAME#v}" --notes-file notes.md

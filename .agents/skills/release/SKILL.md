@@ -16,7 +16,6 @@ description: Release a version of the TillyOS Game Pack - version number, change
    ```sh
    gh workflow run release.yml --ref main
    gh workflow run security.yml --ref main
-   gh workflow run flatpak.yml --ref main
    gh run list --commit "$(git rev-parse HEAD)"
    ```
    If one fails, read `gh run view ID --log-failed`. If a download failed, run it again. Otherwise fix it, push, and check again. Never tag a commit that has not passed.
@@ -25,7 +24,7 @@ description: Release a version of the TillyOS Game Pack - version number, change
    git tag -a v1.1.0 -m "TillyOS Game Pack 1.1.0"
    git push origin v1.1.0
    ```
-8. **Check the release.** Wait for the tag's run. Download the files with `gh release download` into a new folder under `target`, run `sha256sum -c SHA256SUMS`, and see that there is a package for arm64 and one for amd64.
+8. **Check the release.** Wait for the tag's run. Download the files with `gh release download` into a new folder under `target`, run `sha256sum -c SHA256SUMS`, and see that there is a `.deb` and a `.flatpak` for both arm64 and amd64.
 9. **Report** the link, what players get, and which pictures are still temporary (`git grep Placeholder:`).
 
 Never move or reuse a tag that has published a release: fix the problem and release the next small version.

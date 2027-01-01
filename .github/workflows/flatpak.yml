@@ -1,8 +1,9 @@
 name: Flatpak
 # Builds the Flatpak of this commit as Flathub would, with its builder and
-# linter, and plays each game in the sandbox for a moment. Publishes nothing:
-# the package is kept for a few days to try. Slow, so only for a change to
-# what goes in it, and before a release.
+# linter, and plays each game in the sandbox for a moment. Slow, so only for a
+# change to what goes in it, and as part of the release workflow, which adds the
+# packages to a release. By itself this publishes nothing, and keeps them for a
+# few days to try.
 on:
   push:
     branches: [main]
@@ -15,13 +16,17 @@ on:
   pull_request:
     paths: *paths
   workflow_dispatch:
+  # By release.yml.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: flatpak-${{ github.ref }}
-  cancel-in-progress: true
+  # Started by a release, this has the name of that workflow.
+  group: flatpak-${{ github.workflow }}-${{ github.ref }}
+  # Never stop a release half way.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   flatpak:
@@ -29,9 +34,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: aarch64
+          - arch: arm64
             runner: ubuntu-24.04-arm
-          - arch: x86_64
+          - arch: amd64
             runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -79,12 +84,19 @@ jobs:
           done
       - name: Pack it as one file
         working-directory: target/flatpak
-        run: flatpak build-bundle repo "tillyos-games-${{ matrix.arch }}.flatpak" "$ID"
+        # The address is where an installed copy gets the runtime it needs.
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml)"
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "tillyos-games_${version}_${{ matrix.arch }}.flatpak" "$ID"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flatpak-${{ matrix.arch }}
-          path: |
-            target/flatpak/*.flatpak
-            shots
+          path: target/flatpak/*.flatpak
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-flatpak-${{ matrix.arch }}
+          path: shots
           retention-days: 7

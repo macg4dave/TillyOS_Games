@@ -125,6 +125,14 @@ On any other computer with Debian 13, such as most PCs, download the `amd64` pac
 sudo apt install ./tillyos-games_*.deb
 ```
 
+On any other Linux with [Flatpak](https://flatpak.org/setup/), download the `.flatpak` file from the latest release instead: `amd64` for most PCs, or `arm64`. Releases up to 0.9.2 have none. Then:
+
+```sh
+flatpak install --user ./tillyos-games_*.flatpak
+```
+
+It does not update by itself: download the next one and install that in the same way. It keeps scores of its own, apart from those of the Debian package.
+
 To build the package yourself with [cargo-deb](https://github.com/kornelski/cargo-deb):
 
 ```sh
@@ -137,7 +145,7 @@ sudo apt install ./target/debian/tillyos-games_*.deb
 
 Ask a coding agent to "make this v1.1", or follow the [release steps](.agents/skills/release/SKILL.md) yourself.
 
-An ordinary push to `main` gets only the quick checks, and one that changes only text gets none. A release gets everything: GitHub tests and builds the packages, installs them, plays each game for a moment, and publishes them with their checksums.
+An ordinary push to `main` gets only the quick checks, and one that changes only text gets none. A release gets everything: GitHub tests and builds the Debian packages and Flatpaks, installs them, plays each game for a moment, and publishes them with their checksums.
 
 To check that a download was built there, with GitHub's own `gh` 2.49 or later (Debian 13 has an older one):
 
