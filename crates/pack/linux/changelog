@@ -1,4 +1,4 @@
-tillyos-games (0.9.1-1) trixie; urgency=medium
+tillyos-games (0.9.2-1) trixie; urgency=medium
 
   * Dusty's Wool Chase: dive onto things from above to knock them flying for
     points, and pounce on clockwork mice. Bumping into something still costs
@@ -28,7 +28,7 @@ tillyos-games (0.9.1-1) trixie; urgency=medium
   * Fix a muted level in the settings staying silent when you turned it up.
   * A damaged saves file no longer loses every score.
 
- -- TillyOS contributors <noreply@github.com>  Wed, 30 Dec 2026 20:00:04 +0000
+ -- TillyOS contributors <noreply@github.com>  Fri, 01 Jan 2027 15:32:29 +0000
 
 tillyos-games (0.9.0-1) trixie; urgency=medium
 
