@@ -12,11 +12,15 @@
 //!
 //! `cargo run -p artist -- cut IN.png OUT.png WIDTH` cuts a character out of a
 //! generated picture. The background must be plain white or bright green.
+//!
+//! `cargo run -p artist -- flatpak target/flatpak` makes what a Flatpak test build of
+//! the last commit needs. See `flatpak/SUBMISSION.md`.
 
 mod ball;
 mod canvas;
 mod cast;
 mod cut;
+mod flatpak;
 mod household;
 mod icon;
 mod prizes;
@@ -102,6 +106,7 @@ fn main() -> Result<(), Failure> {
             Ok(picture.save_png(to)?)
         }
         ["puppets"] => puppets::make(),
+        ["flatpak", folder] => flatpak::make(Path::new(folder)),
         ["part", from, mascot, names @ ..] if !names.is_empty() => {
             puppets::add(from, mascot, names)
         }
@@ -113,7 +118,7 @@ fn main() -> Result<(), Failure> {
         [folder] => draw(Path::new(folder)),
         _ => Err(
             "usage: artist CHECK-FOLDER, artist cast MY_MASCOTS, artist puppets, \
-             artist part IN MASCOT NAME... or artist cut IN OUT WIDTH"
+             artist part IN MASCOT NAME..., artist flatpak FOLDER or artist cut IN OUT WIDTH"
                 .into(),
         ),
     }

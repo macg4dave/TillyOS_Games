@@ -32,9 +32,9 @@ Add a new file, type or dependency only when nothing existing can reasonably cha
 | --- | --- |
 | `crates/kit` | Everything games share: virtual screen, input, text, menus, sound, settings, particles, painted backdrops, saves, palette, the mascots' poses and moves, and the mascots put together from parts (`src/puppet`) |
 | `crates/pack` | The `tillyos-games` program: the launcher, and one module per game in `src/games/` |
-| `crates/artist` | Paints the rooms of the Wool Chase, the evenings outside the window in Patches Pop, and the room behind Cable Tangle, and draws the wool, ball, Dusty's trophy, big fish, cat clock, small props, clockwork mouse and app icon from code, makes the cats' poses from the originals in My_Mascots, gets the parts of all three mascots ready for `kit::puppet` (`src/puppets`), and cuts characters out of plain backgrounds. Not part of the game |
+| `crates/artist` | Paints the rooms of the Wool Chase, the evenings outside the window in Patches Pop, and the room behind Cable Tangle, and draws the wool, ball, Dusty's trophy, big fish, cat clock, small props, clockwork mouse and app icon from code, makes the cats' poses from the originals in My_Mascots, gets the parts of all three mascots ready for `kit::puppet` (`src/puppets`), cuts characters out of plain backgrounds, and lists the crates for a Flatpak build (`src/flatpak.rs`). Not part of the game |
 | `crates/pack/linux` | What the Debian package adds: app menu and software centre entries, manual page, licences, changelog and screenshots |
-| `flatpak` | Drafts for a later Flathub submission, which the owner will rewrite |
+| `flatpak` | Drafts for a later Flathub submission, which the owner will rewrite. CI builds the manifest |
 | `assets` | Pictures, fonts, music and recordings of cats, embedded in the program at build time, and the app icon |
 | `art/parts` | The parts of the mascots, each a picture of 512×512, in folders by mascot and kind. The originals of what `kit::puppet` puts together. See the `make-art` skill |
 | `art/cast.png` | Every pose of the cats, with placeholders in dashed frames. Made by `artist` |

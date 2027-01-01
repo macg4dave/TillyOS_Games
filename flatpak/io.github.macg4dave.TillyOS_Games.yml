@@ -3,7 +3,7 @@
 # Written by Claude to show what a manifest needs. Flathub says manifests "must
 # not contain AI-generated or AI-assisted content", and a reworded copy of this
 # may still count. Write the real one from Flathub's own documentation, and ask
-# the reviewers if in doubt. Never built: see SUBMISSION.md.
+# the reviewers if in doubt. The Flatpak workflow builds it: see SUBMISSION.md.
 id: io.github.macg4dave.TillyOS_Games
 # Flathub wants the newest runtime on the day of submission.
 runtime: org.freedesktop.Platform
@@ -48,5 +48,6 @@ modules:
         url: https://github.com/macg4dave/TillyOS_Games.git
         tag: v0.9.2
         commit: 7fafda9634e858f50a25cfb7b2abde85bdb4d877
-      # Every crate in Cargo.lock, as the build has no network. Made by a tool.
+      # Every crate in Cargo.lock, as the build has no network. Made by
+      # `cargo run -p artist -- flatpak FOLDER`.
       - cargo-sources.json

@@ -1,0 +1,90 @@
+name: Flatpak
+# Builds the Flatpak of this commit as Flathub would, with its builder and
+# linter, and plays each game in the sandbox for a moment. Publishes nothing:
+# the package is kept for a few days to try. Slow, so only for a change to
+# what goes in it, and before a release.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/flatpak.yml
+      - crates/artist/src/flatpak.rs
+      - crates/pack/linux/**
+      - flatpak/*.yml
+      - Cargo.lock
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flatpak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+          - arch: x86_64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      ID: io.github.macg4dave.TillyOS_Games
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flathub's builder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends flatpak xauth xvfb
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+      - name: List the crates and pack this commit
+        run: cargo run -p artist --locked -- flatpak target/flatpak
+      - name: Build and install
+        working-directory: target/flatpak
+        run: dbus-run-session flatpak run --command=flathub-build org.flatpak.Builder --install "$ID.yml"
+      - name: Lint
+        working-directory: target/flatpak
+        run: |
+          dbus-run-session flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest "$ID.yml"
+          dbus-run-session flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+      # There is no sound device or graphics chip here.
+      - name: Play each game for a moment
+        run: |
+          data="$HOME/.var/app/$ID/data"
+          mkdir -p "$data" shots
+          for game in launcher wool-chase patches-pop cable-tangle; do
+            echo "== $game"
+            # With no game named, the launcher opens.
+            set -- "$game"
+            if [ "$game" = launcher ]; then set --; fi
+            # Without sound, the same warning comes thousands of times.
+            if ! timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session \
+              flatpak run "$ID" "$@" --demo 5 --shot "$data/$game.png" >log 2>&1; then
+              uniq log
+              exit 1
+            fi
+            grep 'frames at' log
+            test -s "$data/$game.png"
+            mv "$data/$game.png" "shots/$game-${{ matrix.arch }}.png"
+          done
+      - name: Pack it as one file
+        working-directory: target/flatpak
+        run: flatpak build-bundle repo "tillyos-games-${{ matrix.arch }}.flatpak" "$ID"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-${{ matrix.arch }}
+          path: |
+            target/flatpak/*.flatpak
+            shots
+          if-no-files-found: error
+          retention-days: 7

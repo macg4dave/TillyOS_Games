@@ -16,9 +16,28 @@ From its [requirements](https://docs.flathub.org/docs/for-app-authors/requiremen
 - [ ] A release after 0.9.2 is out, with its version in `<releases>` in the metainfo.
 - [ ] The reviewers are happy with CC BY-ND 4.0 for the mascots. It allows sharing, but not changed versions, and the rules do not mention it.
 - [ ] `runtime-version` is the newest freedesktop runtime.
-- [ ] `cargo-sources.json` is made from `Cargo.lock`. Flathub points to the cargo generator in [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools), which is a Python program, so this repository does not use it.
-- [ ] The app builds, and the linter finds no errors in the manifest or the built app. Flathub's [submission page](https://docs.flathub.org/docs/for-app-authors/submission) has the commands.
-- [ ] Played in the sandbox: all three games open, sound works, and scores are still there after closing.
+- [ ] `cargo-sources.json` is made from the `Cargo.lock` of that release. The command below writes it.
+- [ ] The [Flatpak workflow](../.github/workflows/flatpak.yml) passes. It builds the last commit for both kinds of computer, runs Flathub's linter and plays each game.
+- [ ] Played in the sandbox by a person: sound works, and scores are still there after closing.
+
+## Building it here
+
+Once, to get the builder. The first build also downloads about 5 GB of build tools:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.flatpak.Builder
+```
+
+Then, to build and install the last commit, check it and play:
+
+```sh
+cargo run -p artist -- flatpak target/flatpak
+cd target/flatpak
+flatpak run --command=flathub-build org.flatpak.Builder --install io.github.macg4dave.TillyOS_Games.yml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+flatpak run io.github.macg4dave.TillyOS_Games
+```
 
 ## What the reviewers will want to know
 

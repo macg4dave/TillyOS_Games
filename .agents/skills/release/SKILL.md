@@ -16,6 +16,7 @@ description: Release a version of the TillyOS Game Pack - version number, change
    ```sh
    gh workflow run release.yml --ref main
    gh workflow run security.yml --ref main
+   gh workflow run flatpak.yml --ref main
    gh run list --commit "$(git rev-parse HEAD)"
    ```
    If one fails, read `gh run view ID --log-failed`. If a download failed, run it again. Otherwise fix it, push, and check again. Never tag a commit that has not passed.
