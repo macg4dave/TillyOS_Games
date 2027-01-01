@@ -25,6 +25,11 @@ description: Release a version of the TillyOS Game Pack - version number, change
    git push origin v1.1.0
    ```
 8. **Check the release.** Wait for the tag's run. Download the files with `gh release download` into a new folder under `target`, run `sha256sum -c SHA256SUMS`, and see that there is a `.deb` and a `.flatpak` for both arm64 and amd64.
-9. **Report** the link, what players get, and which pictures are still temporary (`git grep Placeholder:`).
+9. **Send it to TillyOS laptops.** This puts the new version in the TillyOS APT archive now, not at its daily check:
+   ```sh
+   gh workflow run games.yml -R macg4dave/TillyOS --ref main
+   ```
+   When it has passed, see that the version is in `https://macg4dave.github.io/TillyOS/dists/trixie/main/binary-arm64/Packages`.
+10. **Report** the link, what players get, and which pictures are still temporary (`git grep Placeholder:`).
 
 Never move or reuse a tag that has published a release: fix the problem and release the next small version.

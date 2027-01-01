@@ -125,7 +125,7 @@ On any other computer with Debian 13, such as most PCs, download the `amd64` pac
 sudo apt install ./tillyos-games_*.deb
 ```
 
-On any other Linux with [Flatpak](https://flatpak.org/setup/), download the `.flatpak` file from the latest release instead: `amd64` for most PCs, or `arm64`. Releases up to 0.9.2 have none. Then:
+On any other Linux with [Flatpak](https://flatpak.org/setup/), download the `.flatpak` file from the latest release instead: `amd64` for most PCs, or `arm64`. Then:
 
 ```sh
 flatpak install --user ./tillyos-games_*.flatpak

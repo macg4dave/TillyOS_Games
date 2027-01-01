@@ -1,3 +1,13 @@
+tillyos-games (0.9.3-1) trixie; urgency=medium
+
+  * Now for any Linux: each release has a Flatpak to download, for most PCs
+    (amd64) and for arm64. It keeps scores of its own.
+  * On TillyOS, "sudo apt install tillyos-games" installs the games, and new
+    versions come with your other updates.
+  * Software centres say more about the games.
+
+ -- TillyOS contributors <noreply@github.com>  Fri, 01 Jan 2027 16:48:25 +0000
+
 tillyos-games (0.9.2-1) trixie; urgency=medium
 
   * Dusty's Wool Chase: dive onto things from above to knock them flying for

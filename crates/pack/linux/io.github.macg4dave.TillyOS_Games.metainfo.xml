@@ -51,6 +51,9 @@
   <content_rating type="oars-1.1"/>
   <!-- Newest first. The release workflow checks the first one. -->
   <releases>
+    <release version="0.9.3" date="2027-01-01">
+      <url type="details">https://github.com/macg4dave/TillyOS_Games/releases/tag/v0.9.3</url>
+    </release>
     <release version="0.9.2" date="2027-01-01">
       <url type="details">https://github.com/macg4dave/TillyOS_Games/releases/tag/v0.9.2</url>
     </release>
