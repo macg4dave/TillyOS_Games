@@ -1,0 +1,52 @@
+# TODO: AI-WRITTEN DRAFT. REWRITE BEFORE USE. DO NOT SUBMIT.
+#
+# Written by Claude to show what a manifest needs. Flathub says manifests "must
+# not contain AI-generated or AI-assisted content", and a reworded copy of this
+# may still count. Write the real one from Flathub's own documentation, and ask
+# the reviewers if in doubt. Never built: see SUBMISSION.md.
+id: io.github.macg4dave.TillyOS_Games
+# Flathub wants the newest runtime on the day of submission.
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: tillyos-games
+# The Debian package uses short names. Flatpak wants the app ID, and renaming
+# here leaves the files of installed copies alone. The metainfo follows.
+rename-desktop-file: tillyos-games.desktop
+rename-icon: tillyos-games
+finish-args:
+  # The games use macroquad's X11 backend, not Wayland, so not fallback-x11.
+  - --socket=x11
+  # Shared memory for X11. The linter asks for it with the line above.
+  - --share=ipc
+  # OpenGL.
+  - --device=dri
+  # Music and sounds.
+  - --socket=pulseaudio
+  # No network and no files: saves go in the app's own data folder.
+modules:
+  - name: tillyos-games
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/tillyos-games/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo build --release --locked --offline -p tillyos-games
+      - install -Dm755 target/release/tillyos-games -t /app/bin
+      - install -Dm644 crates/pack/linux/tillyos-games.desktop -t /app/share/applications
+      - install -Dm644 crates/pack/linux/io.github.macg4dave.TillyOS_Games.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 assets/icon/tillyos-games.svg -t /app/share/icons/hicolor/scalable/apps
+      - install -Dm644 LICENSE.md CREDITS.md crates/pack/linux/copyright assets/fonts/LilitaOne-OFL.txt -t /app/share/licenses/io.github.macg4dave.TillyOS_Games
+    sources:
+      # Use a release after 0.9.2: that one has no release history in its
+      # metainfo, which Flathub's linter refuses.
+      - type: git
+        url: https://github.com/macg4dave/TillyOS_Games.git
+        tag: v0.9.2
+        commit: 7fafda9634e858f50a25cfb7b2abde85bdb4d877
+      # Every crate in Cargo.lock, as the build has no network. Made by a tool.
+      - cargo-sources.json

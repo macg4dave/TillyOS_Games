@@ -10,7 +10,7 @@ description: Release a version of the TillyOS Game Pack - version number, change
 1. **Version.** v1.1 means `1.1.0`. If they gave none, use the next small one (1.1.0, then 1.1.1) and say so. It must be higher than the last tag.
 2. **Look first.** On `main`, run `git fetch --tags` and `git status`. Finished work that is not committed is part of the release: follow `run-checks`, then commit it. Ask if it looks half done, or is not yours and you cannot tell what it is.
 3. **Changelog.** Read `git log --oneline LAST_TAG..`, and the changes themselves where that is not clear. Add an entry at the top of `crates/pack/linux/changelog` in the same form, dated with `date -R`, with only what players will notice, in their words. It becomes the release notes. If nothing is noticeable, say "Small fixes".
-4. **Number.** Change `version` in `Cargo.toml` and run `cargo update --workspace --offline`, which updates `Cargo.lock`.
+4. **Number.** Add the version and date at the top of `<releases>` in `crates/pack/linux/*.metainfo.xml`. Change `version` in `Cargo.toml` and run `cargo update --workspace --offline`, which updates `Cargo.lock`.
 5. **Push.** Commit as `release: 1.1.0` and push.
 6. **Full check.** An ordinary push gets only the quick checks, so start the rest, and wait for every run on this commit to pass:
    ```sh

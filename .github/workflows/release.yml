@@ -56,6 +56,11 @@ jobs:
             echo "::error::Cargo.toml has $version but the changelog has $changelog"
             exit 1
           fi
+          listed="$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' crates/pack/linux/*.metainfo.xml | head -n 1)"
+          if [ "$listed" != "$version" ]; then
+            echo "::error::Cargo.toml has $version but the software centre entry has $listed"
+            exit 1
+          fi
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::the tag is $GITHUB_REF_NAME but Cargo.toml has $version"
             exit 1

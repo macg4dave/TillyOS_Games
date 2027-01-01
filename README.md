@@ -110,13 +110,20 @@ Best scores, badges, progress and settings are kept in `~/.local/share/tillyos-g
 
 ### Install it
 
-On TillyOS or Debian 13, download the package for your computer from the [latest release](https://github.com/macg4dave/TillyOS_Games/releases/latest): `arm64` for a Chromebook like ours, or `amd64` for most other PCs. Then, in the folder it is in:
+On TillyOS:
+
+```sh
+sudo apt update
+sudo apt install tillyos-games
+```
+
+The games then appear in the app menu, and new versions arrive with your other updates. On another arm64 computer with Debian 13, [add the TillyOS archive](https://github.com/macg4dave/TillyOS/blob/main/docs/APPS.md#the-tillyos-apt-archive) first, and the same commands work.
+
+On any other computer with Debian 13, such as most PCs, download the `amd64` package from the [latest release](https://github.com/macg4dave/TillyOS_Games/releases/latest). Then, in the folder it is in:
 
 ```sh
 sudo apt install ./tillyos-games_*.deb
 ```
-
-The games then appear in the app menu.
 
 To build the package yourself with [cargo-deb](https://github.com/kornelski/cargo-deb):
 

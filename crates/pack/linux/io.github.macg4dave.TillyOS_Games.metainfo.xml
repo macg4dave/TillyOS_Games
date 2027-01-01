@@ -10,14 +10,18 @@
     <name>TillyOS contributors</name>
   </developer>
   <description>
-    <p>Three games for the keyboard and touchpad, made for small laptops:</p>
+    <p>Three little games starring Ruby and her cats, Dusty and Patches. Play them with the keyboard or touchpad, even on a small laptop:</p>
     <ul>
       <li>Dusty's Wool Chase: run across desks and shelves, and grab the wool</li>
       <li>Patches Pop: join three balls of wool to clear the board</li>
       <li>Cable Tangle: wire up Ruby's PC before the power comes on</li>
     </ul>
-    <p>Each has a relaxed way to play and badges to earn.</p>
+    <p>Each game has a relaxed way to play and twelve badges to earn. You can choose your own keys, and calm motion helps if moving pictures make you feel sick.</p>
   </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#d9c2f0</color>
+    <color type="primary" scheme_preference="dark">#4b2f6b</color>
+  </branding>
   <launchable type="desktop-id">tillyos-games.desktop</launchable>
   <screenshots>
     <screenshot type="default">
@@ -39,9 +43,19 @@
   </screenshots>
   <url type="homepage">https://github.com/macg4dave/TillyOS_Games</url>
   <url type="bugtracker">https://github.com/macg4dave/TillyOS_Games/issues</url>
+  <url type="vcs-browser">https://github.com/macg4dave/TillyOS_Games</url>
   <supports>
     <control>keyboard</control>
     <control>pointing</control>
   </supports>
   <content_rating type="oars-1.1"/>
+  <!-- Newest first. The release workflow checks the first one. -->
+  <releases>
+    <release version="0.9.2" date="2027-01-01">
+      <url type="details">https://github.com/macg4dave/TillyOS_Games/releases/tag/v0.9.2</url>
+    </release>
+    <release version="0.9.0" date="2026-12-29">
+      <url type="details">https://github.com/macg4dave/TillyOS_Games/releases/tag/v0.9.0</url>
+    </release>
+  </releases>
 </component>
